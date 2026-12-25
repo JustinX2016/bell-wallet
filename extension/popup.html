@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>Bell Wallet Extension v2.1</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="assets/icon-48.png" alt="Bell Wallet">
+      <span>Bell <b>Wallet</b></span>
+    </div>
+    <div class="top-actions">
+      <span id="mode-pill" class="pill">STANDARD</span>
+      <button type="button" id="btn-open-full" class="icon-btn" title="Mở Web App đầy đủ">↗ App</button>
+      <button type="button" id="btn-lock" class="icon-btn" title="Khóa ví ngay">🔒</button>
+    </div>
+  </header>
+
+  <!-- PIN / Duress Unlock Screen -->
+  <section id="view-lock" class="lock-screen hidden">
+    <img src="assets/icon-128.png" alt="Bell Wallet">
+    <h3 style="margin:0 0 4px; font-size:16px;">Mở khóa Bell Wallet</h3>
+    <p class="muted" style="margin-bottom:14px;">Nhập PIN 6 số cục bộ (AES-256-GCM) hoặc Duress PIN bảo vệ cưỡng ép.</p>
+    <div class="field">
+      <input id="unlock-pin" type="password" inputmode="numeric" maxlength="6" placeholder="Nhập PIN 6 số…" autocomplete="off">
+    </div>
+    <div class="row" style="justify-content:center; margin-top:10px;">
+      <button type="button" id="btn-unlock-go" class="btn primary full">Mở khóa Ví</button>
+    </div>
+    <p id="unlock-err" class="muted" style="color:#fca5a5; margin-top:8px;"></p>
+  </section>
+
+  <!-- Active Extension Main App -->
+  <main id="view-main" class="main">
+    <!-- Decoy Banner (ONLY when unlocked via Duress PIN) -->
+    <div id="decoy-bar" class="card hidden" style="border-color:rgba(45,212,191,0.4);">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong style="font-size:12px;">Ví Chi Tiêu Cá Nhân (Standard)</strong>
+          <p class="muted">Số dư khả dụng: 12.50 XLM</p>
+        </div>
+        <button type="button" id="btn-decoy-exit" class="btn ghost">Khóa lại</button>
+      </div>
+    </div>
+
+    <!-- Setup Strip when no wallet loaded -->
+    <div id="setup-card" class="card hi">
+      <h3>Bắt đầu Bell Wallet v2.1 (Protocol 30)</h3>
+      <p class="muted" style="margin-bottom:10px;">Tạo ví Testnet mới (30 XLM) hoặc khôi phục từ <code>.bellkey.json</code> để dùng trực tiếp trên trình duyệt &amp; kết nối dApps.</p>
+      <div class="grid2">
+        <button type="button" id="btn-create" class="btn primary">Tạo Ví (30 XLM)</button>
+        <button type="button" id="btn-import" class="btn ghost">Nhập .bellkey.json</button>
+      </div>
+      <input type="file" id="file-import" accept=".json,.bellkey.json" hidden>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab active" data-tab="home">Ví</button>
+      <button type="button" class="tab" data-tab="shield">Bảo mật</button>
+      <button type="button" class="tab" data-tab="recovery">PIN &amp; NFC</button>
+      <button type="button" class="tab" data-tab="dapps">dApps</button>
+    </nav>
+
+    <!-- TAB 1: HOME -->
+    <section id="pane-home" class="pane active">
+      <div class="card hi">
+        <div class="bal-row">
+          <div>
+            <span class="muted">Số dư trên Stellar Protocol 30</span>
+            <div id="bal-xlm" class="bal-big">— XLM</div>
+          </div>
+          <span id="phase-pill" class="pill">Active</span>
+        </div>
+        <p id="wallet-addr" class="muted mono" style="margin-top:4px;">Chưa tạo ví (đang hiển thị mẫu v2)</p>
+        <div style="margin-top:8px;">
+          <div class="row" style="justify-content:space-between; font-size:11px;">
+            <span class="muted">Hạn mức chi tiêu hôm nay</span>
+            <strong id="limit-txt" class="mono">Không giới hạn</strong>
+          </div>
+          <div class="meter"><span id="limit-bar"></span></div>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <button type="button" id="btn-copy" class="btn ghost" disabled>Copy Địa chỉ</button>
+          <button type="button" id="btn-deposit" class="btn ghost" disabled>+ 10 XLM</button>
+          <button type="button" id="btn-export" class="btn ghost" disabled>Backup Key</button>
+        </div>
+        <div class="qr-wrap">
+          <div id="qr-box" class="qr-box"><span style="color:#040914; font-size:10px; font-weight:700;">SEP-7 QR</span></div>
+          <div>
+            <strong style="font-size:11.5px;">Mã QR nhận tiền offline</strong>
+            <p class="muted" style="margin-top:3px;">Quét từ Bell Wallet Mobile hoặc bất kỳ ví Stellar chuẩn SEP-7 nào.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Chuyển tiền &amp; Pre-Flight Guard</h3>
+        <div class="field">
+          <label for="send-to">Địa chỉ người nhận (G… hoặc C…)</label>
+          <input id="send-to" type="text" placeholder="G…" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="send-amt">Số lượng (XLM)</label>
+          <input id="send-amt" type="number" step="0.5" min="0.5" value="2">
+        </div>
+        <div class="pf-box">
+          <strong id="pf-title" style="color:#93c5fd;">Pre-Flight Guard: Sẵn sàng</strong>
+          <div id="pf-detail" class="muted" style="margin-top:2px;">Kiểm tra danh bạ tin cậy &amp; hạn mức trước khi ký.</div>
+        </div>
+        <div class="grid2">
+          <button type="button" id="btn-send" class="btn primary" disabled>Gửi (Chủ ví)</button>
+          <button type="button" id="btn-send-pq" class="btn ok" disabled>Rút Két ML-DSA</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Giao dịch gần nhất</h3>
+        <ul id="tx-log" class="list">
+          <li><span class="muted">Sẵn sàng kết nối Soroban Protocol 30 Testnet.</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- TAB 2: SHIELD & FAST FULL-EXIT -->
+    <section id="pane-shield" class="pane">
+      <div class="card hi">
+        <h3>Bảo vệ Hậu Lượng Tử (ML-DSA-44)</h3>
+        <div class="grid2">
+          <div class="field">
+            <label for="cfg-limit">Hạn mức ngày (XLM)</label>
+            <input id="cfg-limit" type="number" min="1" value="5">
+          </div>
+          <div class="field">
+            <label for="cfg-untrusted">Trần ví lạ (XLM)</label>
+            <input id="cfg-untrusted" type="number" min="0" step="0.5" value="2">
+          </div>
+        </div>
+        <div class="row">
+          <button type="button" id="btn-enable-shield" class="btn primary" disabled>Bật Quantum Shield</button>
+          <button type="button" id="btn-panic" class="btn danger" disabled>Khóa Khẩn</button>
+          <button type="button" id="btn-duress" class="btn danger" disabled>Duress Lock</button>
+          <button type="button" id="btn-unfreeze" class="btn ok" disabled>Mở khóa PQ</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Sổ Danh bạ Tin cậy (Anti-Phishing)</h3>
+        <div class="field">
+          <input id="trust-addr" type="text" placeholder="Địa chỉ tin cậy G…" spellcheck="false">
+        </div>
+        <button type="button" id="btn-add-trusted" class="btn ok full" disabled>+ Thêm vào Danh bạ Tin cậy On-Chain</button>
+      </div>
+
+      <div class="card" style="border-color:rgba(56,189,248,0.45);">
+        <h3>⚡ Rút Toàn Bộ 100% Nhanh (2FA)</h3>
+        <p class="muted" style="margin-bottom:8px;">Tự động kéo gốc Yield về &amp; quét 100% tài sản trong 1 block (~5 giây). Tự chặn khi ví bị Duress Lock.</p>
+        <div class="field">
+          <input id="exit-to" type="text" placeholder="Địa chỉ ví an toàn nhận 100% (G…)" spellcheck="false">
+        </div>
+        <button type="button" id="btn-instant-exit" class="btn primary full" disabled>⚡ Rút 100% Ngay (Owner + ML-DSA-44)</button>
+      </div>
+    </section>
+
+    <!-- TAB 3: PIN, SHAMIR & FULL STUDIO -->
+    <section id="pane-recovery" class="pane">
+      <div class="card hi">
+        <h3>PIN 6 số cục bộ &amp; Duress PIN</h3>
+        <p class="muted" style="margin-bottom:8px;">Mã hóa khóa trong trình duyệt bằng PBKDF2 200k + AES-256-GCM. Tự động khóa sau 15 phút không thao tác.</p>
+        <div class="grid2" style="margin-bottom:8px;">
+          <input id="pin-main" type="password" inputmode="numeric" maxlength="6" placeholder="PIN chính (6 số)">
+          <input id="pin-duress" type="password" inputmode="numeric" maxlength="6" placeholder="Duress PIN (tùy chọn)">
+        </div>
+        <button type="button" id="btn-save-pin" class="btn primary full" disabled>Lưu PIN Vault Cục Bộ</button>
+      </div>
+
+      <div class="card">
+        <h3>Chia mảnh Shamir 2-of-3 (GF256)</h3>
+        <p class="muted" style="margin-bottom:8px;">Chia seed hậu lượng tử thành 3 mảnh độc lập (2/3 ghép lại được).</p>
+        <button type="button" id="btn-shamir" class="btn ok full" disabled>Tạo 3 Mảnh Shamir Offline</button>
+        <pre id="shamir-out" class="out">Bật Shield để chia mảnh khôi phục Shamir 2-of-3.</pre>
+      </div>
+
+      <div class="card">
+        <h3>Tính năng Nâng cao (Tab đầy đủ)</h3>
+        <p class="muted" style="margin-bottom:8px;">Mở ứng dụng Bell Wallet đầy đủ để cấu hình Passkey FaceID/TouchID, Khôi phục 2-of-3 Guardians, Thẻ phụ AI Agent &amp; Kế thừa Merkle.</p>
+        <button type="button" id="btn-open-full-2" class="btn ghost full">Mở Bell Wallet App Đầy Đủ ↗</button>
+      </div>
+    </section>
+
+    <!-- TAB 4: CONNECTED DAPPS & WATCHDOG -->
+    <section id="pane-dapps" class="pane">
+      <div class="card hi">
+        <h3>Website / dApp đã kết nối (<code>window.bellWallet</code>)</h3>
+        <p class="muted" style="margin-bottom:8px;">Mọi dApp muốn đọc địa chỉ hay yêu cầu ký giao dịch đều phải đi qua hộp thoại duyệt Pre-Flight của Bell Wallet.</p>
+        <ul id="dapp-list" class="list">
+          <li><span class="muted">Chưa có dApp nào kết nối.</span></li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h3>Watchdog 24/7 &amp; Hợp đồng Testnet v2</h3>
+        <pre id="relayer-out" class="out">Đang kiểm tra Relayer…</pre>
+        <div class="row" style="margin-top:8px;">
+          <button type="button" id="btn-watchdog" class="btn ok" disabled>Đăng ký Watchdog</button>
+          <a id="expert-link" class="btn ghost" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer">Stellar Expert ↗</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">OK</div>
+  <script src="vendor/stellar-sdk.min.js"></script>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

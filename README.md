@@ -1,13 +1,16 @@
-# Bell Wallet (`v2.0.0`)
+# Bell Wallet (`v2.1.0`)
 
-**Consumer Post-Quantum Smart Wallet on Stellar Protocol 30 — parallel sibling product to [Bell Vault](https://github.com/JustinX2016/bell-vault).**
+**Multi-Platform Consumer Post-Quantum Smart Wallet on Stellar Protocol 30 — parallel sibling product to [Bell Vault](https://github.com/JustinX2016/bell-vault).**
 
 Start immediately as an everyday zero-friction Stellar wallet (`MODE_STANDARD`), or enable **Post-Quantum Shield (`MODE_SHIELD`)** anytime for NIST FIPS 204 `ML-DSA-44` (`CAP-87`) protection, fixed-window daily spending limits, anti-phishing Trusted Contacts, 0-gas Passkey spending with passive check-in, Dual-Path Fast Full-Exit (with automatic Auto-Yield unwind), Duress Silent Lock, `2-of-3` Social Recovery, Family & AI Agent Sub-Cards, and Private Merkle Inheritance.
 
-- **Live PWA App (Mobile + Desktop)**: https://bell.astroteam.site/wallet/
-- **Shared Gasless Relayer & 24/7 Watchdog (`v2.0.0`)**: https://bell.astroteam.site/api/health
+- **Product Homepage**: https://bell.astroteam.site/wallet/
+- **Live Web Wallet App (PWA Offline)**: https://bell.astroteam.site/wallet/app/
+- **Chrome / Brave / Edge Extension (`Manifest V3`)**: [`extension/`](./extension) · [Download `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v2.1.0.zip)
+- **Mobile App (Android `.apk` & iOS Native — Capacitor 6)**: [`mobile/`](./mobile) · [GitHub Releases](https://github.com/JustinX2016/bell-wallet/releases)
+- **Shared Gasless Relayer & 24/7 Watchdog (`v2.1.0`)**: https://bell.astroteam.site/api/health
 - **Security Audit & Penetration Report**: [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md)
-- **SEP-55 Build Provenance**: [`.github/workflows/release.yml`](./.github/workflows/release.yml)
+- **SEP-55 Build Provenance & App CI**: [`release.yml`](./.github/workflows/release.yml) · [`build-apps.yml`](./.github/workflows/build-apps.yml)
 
 ---
 
@@ -81,8 +84,10 @@ npm run deploy:testnet
 
 ```text
 contracts/bell_wallet  Soroban Protocol 30 smart wallet (51 exported functions, 46 KB Wasm)
+extension/             Chrome/Brave/Edge Manifest V3 Extension + window.bellWallet dApp Connector
+mobile/                Capacitor 6 Native Mobile project (Android APK + iOS Xcode + Native Bridge)
+web/                   Product Homepage (/) + Live Offline PWA App (/app/) + Extension ZIP (/downloads/)
 docs/SECURITY_AUDIT.md Full vulnerability audit, remediation log (BW-01..BW-08) & test matrix
-scripts/               deploy-wallet.mjs (live Testnet deployment & 20-TX + 3-adversarial suite)
-web/                   Mobile-first Zero-CDN PWA (crypto-ux.js + wallet.js, live at /wallet/)
-.github/workflows/     SEP-55 signed build provenance attestation (release.yml)
+scripts/               deploy-wallet.mjs, build-extension.mjs, test-extension.mjs, sync-mobile.mjs
+.github/workflows/     SEP-55 provenance (release.yml) + Extension ZIP & Android APK CI (build-apps.yml)
 ```

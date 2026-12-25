@@ -1,11 +1,15 @@
 {
   "name": "bell-wallet",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "cargo test --workspace",
-    "deploy:testnet": "node scripts/deploy-wallet.mjs"
+    "deploy:testnet": "node scripts/deploy-wallet.mjs",
+    "icons": "python scripts/generate-icons.py",
+    "build:extension": "node scripts/build-extension.mjs",
+    "test:extension": "node scripts/test-extension.mjs",
+    "sync:mobile": "node scripts/sync-mobile.mjs"
   },
   "dependencies": {
     "@noble/post-quantum": "^0.8.1",

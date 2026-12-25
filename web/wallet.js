@@ -218,8 +218,18 @@ function log(text, hash = null, isErr = false) {
   ul.prepend(li);
 }
 
+const API_BASE =
+  (typeof window !== "undefined" && (
+    (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ||
+    location.protocol === "chrome-extension:" ||
+    location.protocol === "capacitor:"
+  ))
+    ? "https://bell.astroteam.site"
+    : "";
+
 async function postApi(url, body) {
-  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const fullUrl = url.startsWith("http") ? url : `${API_BASE}${url}`;
+  const r = await fetch(fullUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok || !data.ok) throw new Error(data.error || `Relayer error (${r.status})`);
   return data;
@@ -1019,7 +1029,7 @@ fileIn.addEventListener("change", () => guard(async () => {
 // Relayer, Watchdog & Verify (100% Safe DOM)
 async function refreshRelayer() {
   try {
-    const h = await (await fetch("/api/health")).json();
+    const h = await (await fetch(`${API_BASE}/api/health`)).json();
     el("relayer-out").textContent = JSON.stringify({ status: h.ok ? "ONLINE" : "OFFLINE", version: h.version, sponsor: h.sponsor, balanceXlm: h.balanceXlm, gaslessTxsPaid: h.sponsoredCount, watchedCount: h.watchedCount, latestLedger: h.latestLedger }, null, 2);
   } catch { el("relayer-out").textContent = "Relayer live tại https://bell.astroteam.site/api/health"; }
 }
@@ -1083,3 +1093,30 @@ if (initialId) {
 }
 refreshRelayer();
 updateButtons();
+
+// Mobile Native Bridge (Camera QR Scan + Platform Badge + PWA Service Worker)
+const btnScanQr = el("btn-scan-qr");
+if (btnScanQr) {
+  btnScanQr.addEventListener("click", () => guard(async () => {
+    if (!window.BellNative || typeof window.BellNative.scanStellarQr !== "function") {
+      throw new Error("Module Camera QR chưa sẵn sàng");
+    }
+    const res = await window.BellNative.scanStellarQr();
+    el("send-to").value = res.destination;
+    if (res.amount) el("send-amt").value = res.amount;
+    if (typeof window.BellNative.triggerHaptic === "function") window.BellNative.triggerHaptic("medium");
+    updatePreflight();
+    toast(`Đã quét địa chỉ ${res.destination.slice(0, 6)}…${res.destination.slice(-4)}`);
+  }));
+}
+if (window.BellNative && typeof window.BellNative.getNativeCapabilities === "function") {
+  const caps = window.BellNative.getNativeCapabilities();
+  const np = el("native-pill");
+  if (np && caps.isNative) {
+    np.style.display = "inline-flex";
+    np.textContent = `${caps.platform.toUpperCase()} NATIVE`;
+  }
+  if (!caps.isNative && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+}

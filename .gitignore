@@ -1,5 +1,10 @@
 /target
 **/target
 node_modules
+**/node_modules
 *.wasm
 test_snapshots
+dist/
+mobile/www/
+mobile/android/
+mobile/ios/

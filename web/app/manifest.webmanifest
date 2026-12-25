@@ -1,0 +1,16 @@
+{
+  "name": "Bell Wallet — Post-Quantum Smart Wallet",
+  "short_name": "Bell Wallet",
+  "description": "Consumer Post-Quantum ML-DSA-44 Smart Wallet on Stellar Protocol 30 with Daily Limits, Anti-Phishing Contacts, Dual-Path Fast Full-Exit, Duress PIN, 2-of-3 Recovery, Sub-Cards and Passkey Inheritance.",
+  "start_url": "/wallet/app/",
+  "scope": "/wallet/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050a14",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    { "src": "../assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "../assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "../assets/logo.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

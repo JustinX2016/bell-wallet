@@ -1,0 +1,91 @@
+name: build-apps
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build & verify Chrome MV3 Extension
+        run: |
+          node scripts/build-extension.mjs
+          node scripts/test-extension.mjs
+      - name: Upload Extension ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bell-wallet-extension
+          path: dist/bell-wallet-extension-*.zip
+          if-no-files-found: error
+
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - name: Sync Bell Wallet web bundle to mobile/www
+        run: node scripts/sync-mobile.mjs
+      - name: Generate Capacitor Android project & install Bell icons
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund
+          npx cap add android
+          python3 ../scripts/prepare-android-native.py
+          npx cap sync android
+      - name: Build Android APK (Gradle assembleDebug)
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Stage versioned APK
+        run: |
+          mkdir -p dist
+          VER=$(node -p "require('./mobile/package.json').version")
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "dist/bell-wallet-v${VER}-android-debug.apk"
+          ls -lh "dist/bell-wallet-v${VER}-android-debug.apk"
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bell-wallet-android-apk
+          path: dist/bell-wallet-*-android-debug.apk
+          if-no-files-found: error
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-extension, build-android-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub Release with Extension ZIP & Android APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          ls -la release-assets/
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "Bell Wallet ${TAG} — Chrome Extension + Android APK + Protocol 30" \
+              --notes "Bell Wallet ${TAG} consumer post-quantum smart wallet on Stellar Protocol 30.\n\nIncludes:\n- Chrome/Brave/Edge Extension (Manifest V3)\n- Native Android APK (Capacitor 6)\n- Web PWA & Product Homepage: https://bell.astroteam.site/wallet/"
+          fi

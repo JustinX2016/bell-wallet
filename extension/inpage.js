@@ -1,0 +1,71 @@
+// Bell Wallet Inpage Provider (SEP-43 / Freighter-inspired + Post-Quantum ML-DSA-44)
+(() => {
+  if (window.bellWallet && window.bellWallet.isBellWallet) return;
+
+  const REQ_CH = "BELL_WALLET_INPAGE_REQ";
+  const RES_CH = "BELL_WALLET_INPAGE_RES";
+  let seq = 0;
+  const pending = new Map();
+  const listeners = new Map();
+
+  function emit(event, payload) {
+    const set = listeners.get(event);
+    if (!set) return;
+    for (const cb of set) {
+      try { cb(payload); } catch { /* ignore listener errors */ }
+    }
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window || !event.data || typeof event.data !== "object") return;
+    if (event.data.channel !== RES_CH) return;
+    const { id, ok, result, error, broadcastEvent, broadcastData } = event.data;
+    if (broadcastEvent) {
+      emit(broadcastEvent, broadcastData);
+      return;
+    }
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    clearTimeout(entry.timer);
+    if (ok) entry.resolve(result);
+    else entry.reject(new Error(error || "Bell Wallet request rejected"));
+  });
+
+  function request(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const id = `bw_${Date.now()}_${++seq}`;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error("Bell Wallet request timed out"));
+      }, 120_000);
+      pending.set(id, { resolve, reject, timer });
+      window.postMessage({ channel: REQ_CH, id, method, params }, window.location.origin);
+    });
+  }
+
+  const provider = Object.freeze({
+    isBellWallet: true,
+    version: "2.1.0",
+    protocol: "stellar-protocol-30",
+    isConnected: () => request("isConnected"),
+    requestAccess: () => request("requestAccess"),
+    getAddress: () => request("getAddress"),
+    getNetwork: () => request("getNetwork"),
+    getWalletState: () => request("getWalletState"),
+    signTransaction: (xdr, opts = {}) => request("signTransaction", { xdr: String(xdr || ""), ...opts }),
+    signMessage: (message, opts = {}) => request("signMessage", { message: String(message || ""), ...opts }),
+    on(event, cb) {
+      if (!listeners.has(event)) listeners.set(event, new Set());
+      listeners.get(event).add(cb);
+      return () => listeners.get(event)?.delete(cb);
+    },
+  });
+
+  try {
+    Object.defineProperty(window, "bellWallet", { value: provider, writable: false, configurable: false });
+  } catch {
+    window.bellWallet = provider;
+  }
+  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "2.1.0" } }));
+})();
