@@ -1,0 +1,17 @@
+{
+  "name": "Bell Wallet — Post-Quantum Smart Wallet",
+  "short_name": "Bell Wallet",
+  "description": "Standard or Post-Quantum ML-DSA-44 Wallet with Daily Limits, Dual-Path Fast Full-Exit, and Gasless Passkey Inheritance on Stellar Protocol 30.",
+  "start_url": "/wallet/",
+  "scope": "/wallet/",
+  "display": "standalone",
+  "background_color": "#050a14",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "./assets/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

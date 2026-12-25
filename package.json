@@ -1,0 +1,14 @@
+{
+  "name": "bell-wallet",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "cargo test --workspace",
+    "deploy:testnet": "node scripts/deploy-wallet.mjs"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "^0.8.1",
+    "@stellar/stellar-sdk": "17.5.0"
+  }
+}
