@@ -1053,15 +1053,10 @@ el("btn-inspect").addEventListener("click", async () => {
   } catch (e) { el("inspect-out").textContent = e.message; }
 });
 
-// Tabs & Language
+// Tabs (Language handled cleanly by ./i18n.js with localStorage sync)
 document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
   document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${b.dataset.tab}`));
-}));
-document.querySelectorAll(".lang-btn").forEach((b) => b.addEventListener("click", () => {
-  const d = I18N[b.dataset.lang];
-  document.querySelectorAll(".lang-btn").forEach((x) => x.classList.toggle("active", x === b));
-  document.querySelectorAll("[data-i18n]").forEach((n) => { if (d[n.dataset.i18n]) n.textContent = d[n.dataset.i18n]; });
 }));
 
 // Boot

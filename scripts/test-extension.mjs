@@ -60,6 +60,7 @@ const jsTargets = [
   path.join(webDir, "crypto-ux.js"),
   path.join(webDir, "config.js"),
   path.join(webDir, "app", "native-bridge.js"),
+  path.join(webDir, "app", "i18n.js"),
   path.join(webDir, "app", "sw.js"),
 ];
 for (const f of jsTargets) {

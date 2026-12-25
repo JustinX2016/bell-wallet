@@ -15,7 +15,7 @@ mkdirSync(path.join(wwwDir, "vendor"), { recursive: true });
 for (const file of ["styles.css", "wallet.js", "crypto-ux.js", "config.js"]) {
   copyFileSync(path.join(webDir, file), path.join(wwwDir, file));
 }
-for (const file of ["native-bridge.js"]) {
+for (const file of ["native-bridge.js", "i18n.js"]) {
   copyFileSync(path.join(appDir, file), path.join(wwwDir, file));
 }
 for (const v of ["stellar-sdk.min.js", "pq-bundle.js"]) {
