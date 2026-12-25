@@ -3,406 +3,512 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bell Wallet — Ví Hậu Lượng Tử Thế Hệ Mới trên Stellar Protocol 30</title>
-  <meta name="description" content="Bell Wallet là ví thông minh hậu lượng tử (NIST FIPS 204 ML-DSA-44) đa nền tảng trên Stellar Protocol 30: Chrome Extension, Android/iOS Mobile App và Web PWA. Hạn mức ngày, chống phishing, rút nhanh 100%, Duress PIN, Khôi phục 2-of-3 & Kế thừa Passkey 0 gas.">
-  <meta name="theme-color" content="#1d4ed8">
+  <title>Bell Wallet — Cổng Ví Hậu Lượng Tử cho Stellar Protocol 30</title>
+  <meta name="description" content="Bell Wallet là ví thông minh hậu lượng tử (NIST FIPS 204 ML-DSA-44) đa nền tảng trên Stellar Protocol 30: Chrome Extension MV3, Signed Android APK & Web PWA. Kiểm duyệt 5 lớp on-chain, Attack Lab trực tiếp, x402 AI Agent, Duress PIN và Rút nhanh 100%.">
+  <meta name="theme-color" content="#06090f">
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="./landing.css?v=2.1.0">
+  <link rel="stylesheet" href="./landing.css?v=2.3.0">
 </head>
 <body>
-  <header class="top">
-    <div class="wrap bar">
+  <!-- Minimal Floating Glass Header (Adena x Totient) -->
+  <header class="nav-wrap">
+    <div class="wrap nav-bar">
       <a class="brand" href="#top">
-        <img src="./assets/logo.svg" alt="Bell Wallet Logo" width="36" height="36">
+        <img src="./assets/logo.svg" alt="Bell Wallet" width="34" height="34">
         <span>Bell <b>Wallet</b></span>
       </a>
-      <nav class="nav" aria-label="Primary navigation">
+      <nav class="nav-links" aria-label="Main navigation">
         <a href="#features" data-i18n="nav_feat">Tính năng</a>
-        <a href="#technology" data-i18n="nav_tech">Công nghệ</a>
-        <a href="#security" data-i18n="nav_sec">Bảo mật</a>
-        <a href="#download" data-i18n="nav_dl">Extension &amp; Mobile</a>
-        <a href="/">Bell Vault Pro ↗</a>
+        <a href="#checks" data-i18n="nav_checks">5 Lớp Xác thực</a>
+        <a href="#attack-lab" data-i18n="nav_lab">Attack Lab</a>
+        <a href="#developers" data-i18n="nav_dev">Developers</a>
+        <a href="#download" data-i18n="nav_dl">Tải Extension &amp; App</a>
+        <a href="/" style="color:#7dd3fc;">Bell Vault Pro ↗</a>
       </nav>
-      <div class="bar-right">
-        <div class="lang-group" role="group" aria-label="Language">
+      <div class="nav-right">
+        <div class="lang-pill" role="group" aria-label="Language">
           <button type="button" class="lang-btn active" data-lang="vi">VI</button>
           <button type="button" class="lang-btn" data-lang="en">EN</button>
         </div>
-        <a class="btn primary sm" href="./app/" data-i18n="nav_open">Mở Web Wallet →</a>
+        <a class="btn primary sm" href="./app/" data-i18n="nav_cta">Mở Ví Web →</a>
       </div>
     </div>
   </header>
 
   <main id="top">
-    <!-- HERO -->
-    <section class="hero">
-      <div class="wrap hero-grid">
-        <div>
-          <div class="eyebrow"><span class="dot"></span><span data-i18n="hero_badge">STELLAR PROTOCOL 30 · ML-DSA-44 LIVE ON TESTNET</span></div>
-          <h1><span style="background:none;-webkit-text-fill-color:#f3f7ff;color:#f3f7ff;" data-i18n="hero_h1_a">Ví Hậu Lượng Tử </span><span data-i18n="hero_h1_b">cho mọi người</span></h1>
-          <p class="hero-lead" data-i18n="hero_p">Dùng mượt như ví thường hoặc bật khiên NIST FIPS 204 ML-DSA-44 chỉ với 1 chạm: hạn mức chi tiêu theo ngày, chống lừa đảo ví lạ, rút nhanh 100% hai lộ trình, Duress PIN ví mồi, thẻ phụ AI Agent và kế thừa Passkey 0 gas.</p>
-          <div class="cta-row">
-            <a class="btn primary" href="./app/" data-i18n="cta_web">Mở Web Wallet App →</a>
-            <a class="btn ok" href="./downloads/bell-wallet-extension-v2.2.0.zip" download data-i18n="cta_ext">Tải Chrome Extension (.zip)</a>
-            <a class="btn" href="#download" data-i18n="cta_mob">Tải Mobile App (Android / iOS)</a>
+    <!-- HERO: Centered Editorial + Live Telemetry Strip + Interactive Wallet Stage -->
+    <section class="hero hero-grid-bg">
+      <div class="wrap">
+        <div class="hero-pill">
+          <span class="live-dot"></span>
+          <span data-i18n="hero_pill">STELLAR PROTOCOL 30 · CAP-87 ML-DSA-44 · SEP-55 VERIFIED</span>
+        </div>
+        <h1>
+          <span data-i18n="hero_h1_a">Cổng ví hậu lượng tử</span><br>
+          <span class="grad" data-i18n="hero_h1_b">mượt như ví thường, chắc như két sắt.</span>
+        </h1>
+        <p class="hero-sub" data-i18n="hero_sub">
+          Chi tiêu 0 gas bằng Passkey mỗi ngày, nâng cấp khiên NIST FIPS 204 ML-DSA-44 trong 1 chạm. Tích hợp hạn mức ngày, chống lừa đảo ví lạ, Duress PIN ví mồi, AI Agent x402 và Rút nhanh 100% hai lộ trình.
+        </p>
+
+        <div class="hero-ctas">
+          <a class="btn primary" href="./downloads/bell-wallet-extension-v2.2.0.zip" download data-i18n="cta_ext">Tải Chrome Extension (v2.2)</a>
+          <a class="btn mint" href="./app/" data-i18n="cta_web">Mở Bell Wallet Web App →</a>
+          <a class="btn" href="./downloads/bell-wallet-v2.2.0-android-release-signed.apk" download data-i18n="cta_apk">Tải Android APK (Signed)</a>
+        </div>
+
+        <!-- Totient-Style Live On-Chain Telemetry Strip -->
+        <div class="telemetry-bar" aria-label="Live Protocol 30 Telemetry">
+          <div class="tel-cell">
+            <span class="tel-lbl" data-i18n="tel_1">Block mới nhất trên Stellar Testnet</span>
+            <div class="tel-val"><span id="tel-ledger">#6433547</span><span class="ok">● LIVE</span></div>
           </div>
-          <div class="proof-strip">
-            <div class="proof-item"><strong>20/20 TX</strong><span>Testnet + 3/3 Chặn Exploit</span></div>
-            <div class="proof-item"><strong>8/8 Fixed</strong><span>Audit BW-01 → BW-08</span></div>
-            <div class="proof-item"><strong>10,000+</strong><span>Ca Fuzzing (0 lỗi)</span></div>
-            <div class="proof-item"><strong>SEP-55</strong><span>Build Provenance Xanh</span></div>
+          <div class="tel-cell">
+            <span class="tel-lbl" data-i18n="tel_2">Oracle Price Guard (XLM / USDC)</span>
+            <div class="tel-val"><span id="tel-oracle">$0.1205</span><span id="tel-peg" class="ok">HEALTHY</span></div>
+          </div>
+          <div class="tel-cell">
+            <span class="tel-lbl" data-i18n="tel_3">Quỹ Tài trợ Gas 0 XLM</span>
+            <div class="tel-val"><span id="tel-sponsor">10,000 XLM</span><span class="ok">ACTIVE</span></div>
+          </div>
+          <div class="tel-cell">
+            <span class="tel-lbl" data-i18n="tel_4">Bảo chứng On-Chain &amp; x402</span>
+            <div class="tel-val"><span id="tel-x402">20/20 TX · 8/8 Fix</span><span class="ok">SEP-55</span></div>
           </div>
         </div>
 
-        <!-- Dual Platform Showcase (Mobile App + Chrome Extension) -->
-        <div class="showcase" aria-hidden="true">
-          <div class="phone-frame">
-            <div class="phone-notch"></div>
-            <div class="phone-top">
-              <div style="display:flex;align-items:center;gap:7px;font-weight:800;font-size:13px;">
-                <img src="./assets/icon-32.png" alt="" width="22" height="22" style="border-radius:6px;">
-                <span>Bell Wallet Mobile</span>
-              </div>
-              <span class="mini-pill">PQ SHIELD · ML-DSA</span>
+        <!-- Adena-Style Interactive Wallet Centerpiece Stage -->
+        <div class="stage">
+          <div class="stage-head">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <img src="./assets/icon-32.png" alt="" width="24" height="24" style="border-radius:6px;">
+              <strong style="font-size:14px;">Trải nghiệm 3 chế độ trực tiếp · Bell Wallet Smart Account</strong>
             </div>
-            <div class="phone-bal">
-              <span style="font-size:11px;color:#bfdbfe;">Tài sản được bảo vệ hậu lượng tử</span>
-              <div class="num">12,450.00 XLM</div>
-              <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#cbd5e1;">
-                <span>Hạn mức chi tiêu hôm nay</span>
-                <strong class="mono">200 / 500 XLM</strong>
-              </div>
-              <div class="bar-track"><i></i></div>
-              <span style="font-size:10px;color:#99f6e4;">Passkey 0 gas · Auto check-in ngầm: Còn 89 ngày</span>
-            </div>
-            <div class="phone-actions">
-              <div class="pa-chip">⚡ Rút nhanh 100%<small>2FA ~5s · Auto Unwind Yield</small></div>
-              <div class="pa-chip">📷 Quét QR SEP-7<small>Chặn ví lạ vượt trần</small></div>
-              <div class="pa-chip">🛡 Duress PIN<small>Mở ví mồi + Khóa két</small></div>
-              <div class="pa-chip">💳 Thẻ phụ AI Agent<small>Whitelist + Kill-Switch</small></div>
-            </div>
-            <div class="phone-guard">
-              <strong>✓ Pre-Flight Guard:</strong> Địa chỉ tin cậy · Trong hạn mức ngày · Ký offline trên thiết bị.
+            <div class="mode-switch" role="tablist" aria-label="Wallet mode preview">
+              <button type="button" class="mode-btn" data-preview="standard">1. Standard Mode</button>
+              <button type="button" class="mode-btn active" data-preview="shield">2. PQ Shield (ML-DSA-44)</button>
+              <button type="button" class="mode-btn duress" data-preview="duress">3. Duress PIN (Ví mồi)</button>
             </div>
           </div>
 
-          <div class="ext-float">
-            <h4><span>Chrome Extension MV3</span><span class="mini-pill">v2.2</span></h4>
-            <p>Kết nối dApp Stellar &amp; Bell Vault Pro qua <code>window.bellWallet</code> kèm Multi-Asset Swap &amp; Pre-Flight Guard.</p>
-            <div class="ext-row"><span>Sign Engine</span><span>ML-DSA-44 + Ed25519</span></div>
-            <div class="ext-row"><span>Swap &amp; x402</span><span>DEX + HTTP 402 Ready</span></div>
-            <div class="ext-row"><span>Watchdog</span><span style="color:#5eead4;">24/7 ONLINE</span></div>
+          <div class="stage-grid">
+            <div class="wallet-device">
+              <div>
+                <div class="wd-top">
+                  <span class="mono" style="font-size:11px;color:#93c5fd;">CDXMGX…EXV7</span>
+                  <span id="pv-badge" class="wd-badge">PQ SHIELD · ML-DSA</span>
+                </div>
+                <div id="pv-bal" class="wd-bal">12,450.00 XLM</div>
+                <div id="pv-usd" class="wd-usd">≈ $1,500.85 USD · Yield: 4,000 XLM</div>
+                <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);">
+                  <span id="pv-lim-lbl">Hạn mức chi tiêu hôm nay</span>
+                  <strong id="pv-lim-val" class="mono">200 / 500 XLM</strong>
+                </div>
+                <div class="wd-bar"><span id="pv-bar"></span></div>
+              </div>
+              <div class="wd-rows" id="pv-rows">
+                <div class="wd-row"><span>Passkey 0 Gas</span><b style="color:var(--mint);">✓ Check-in ngầm</b></div>
+                <div class="wd-row"><span>Trần gửi ví lạ</span><b>≤ 50 XLM (Anti-Phishing)</b></div>
+                <div class="wd-row"><span>Rút nhanh 100%</span><b style="color:#7dd3fc;">2FA ~5s · Auto Yield</b></div>
+              </div>
+            </div>
+
+            <div class="stage-right">
+              <div class="stage-explain">
+                <h3 id="pv-title">Khiên Hậu Lượng Tử ML-DSA-44 đang bảo vệ tài sản của bạn</h3>
+                <p id="pv-desc">Chi tiêu hằng ngày dưới hạn mức vẫn chạy mượt 0 gas bằng FaceID/TouchID. Mọi thay đổi giới hạn, thêm người tin cậy, rút vượt trần hay rút 100% tức thì đều yêu cầu chữ ký lượng tử NIST FIPS 204 xác thực ngay trên máy ảo Soroban.</p>
+              </div>
+              <div class="stage-cards" id="pv-cards">
+                <div class="mini-spec"><span>CAP-87 NATIVE</span><strong>Kháng máy tính lượng tử</strong><p>Xác thực ML-DSA-44 trực tiếp trên host function Protocol 30.</p></div>
+                <div class="mini-spec"><span>ANTI-PHISHING</span><strong>Danh bạ tin cậy on-chain</strong><p>Chặn mã độc đổi clipboard rút sạch hạn mức ngày sang ví lạ.</p></div>
+                <div class="mini-spec"><span>FAST FULL-EXIT</span><strong>Rút 100% trong 1 block</strong><p>Tự động kéo gốc từ Yield Adapter về trước khi quét toàn bộ tài sản.</p></div>
+                <div class="mini-spec"><span>PASSIVE INHERIT</span><strong>Kế thừa Merkle riêng tư</strong><p>Mỗi lần tiêu bằng Passkey tự gia hạn đồng hồ thừa kế 2 tuần → 1 năm.</p></div>
+              </div>
+            </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Totient-Style Capability Marquee -->
+      <div class="marquee-wrap" aria-hidden="true">
+        <div class="marquee-track">
+          <span class="m-chip"><b>CAP-87</b> ML-DSA-44 Native</span>
+          <span class="m-chip"><b>0 XLM</b> Gasless Passkey</span>
+          <span class="m-chip"><b>x402</b> AI Agent Sub-Cards</span>
+          <span class="m-chip"><b>5s</b> Dual-Path 100% Exit</span>
+          <span class="m-chip"><b>Duress</b> Silent Decoy PIN</span>
+          <span class="m-chip"><b>2-of-3</b> PQ Social Recovery</span>
+          <span class="m-chip"><b>GF(256)</b> Shamir NFC Cold Card</span>
+          <span class="m-chip"><b>DEX</b> Multi-Asset Swap</span>
+          <span class="m-chip"><b>Oracle</b> Peg Price Guard</span>
+          <span class="m-chip"><b>SEP-55</b> Signed Build Provenance</span>
+          <!-- Repeat for seamless infinite loop -->
+          <span class="m-chip"><b>CAP-87</b> ML-DSA-44 Native</span>
+          <span class="m-chip"><b>0 XLM</b> Gasless Passkey</span>
+          <span class="m-chip"><b>x402</b> AI Agent Sub-Cards</span>
+          <span class="m-chip"><b>5s</b> Dual-Path 100% Exit</span>
+          <span class="m-chip"><b>Duress</b> Silent Decoy PIN</span>
+          <span class="m-chip"><b>2-of-3</b> PQ Social Recovery</span>
+          <span class="m-chip"><b>GF(256)</b> Shamir NFC Cold Card</span>
+          <span class="m-chip"><b>DEX</b> Multi-Asset Swap</span>
+          <span class="m-chip"><b>Oracle</b> Peg Price Guard</span>
+          <span class="m-chip"><b>SEP-55</b> Signed Build Provenance</span>
         </div>
       </div>
     </section>
 
-    <!-- SECTION 1: FLAGSHIP FEATURES -->
+    <!-- SECTION 1: ADENA-STYLE VISUAL BENTO GRID ("The all-in-one wallet") -->
     <section id="features" class="sec">
       <div class="wrap">
-        <div class="sec-head">
-          <span class="sec-tag">TÍNH NĂNG NỔI BẬT</span>
-          <h2>An toàn cấp két sắt lượng tử, mượt mà như ví chi tiêu hằng ngày</h2>
-          <p class="sec-lead">Bell Wallet tách bạch giữa <strong>ngăn chi tiêu tiện lợi</strong> và <strong>két bảo vệ hậu lượng tử</strong> — bạn không bao giờ phải đánh đổi trải nghiệm để lấy bảo mật.</p>
+        <div class="sec-head center">
+          <span class="eyebrow">THE ALL-IN-ONE POST-QUANTUM WALLET</span>
+          <h2>Mọi tính năng bạn cần cho tài sản số — gói gọn trong một giao diện tinh sạch</h2>
+          <p class="sec-lead">Thiết kế cho người dùng phổ thông không cần thuộc lòng seed phrase, nhưng đủ chiều sâu mật mã để bảo vệ tài sản dài hạn nhiều thập kỷ.</p>
         </div>
 
-        <div class="grid-3">
-          <article class="card hi">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L4 5v6c0 5.5 3.4 10.6 8 12 4.6-1.4 8-6.5 8-12V5l-8-3z"/><path d="M9 12l2 2 4-4"/></svg>
-            </div>
-            <h3>1. Hai chế độ: Standard ↔ PQ Shield</h3>
-            <p>Khởi tạo ví và gửi/nhận tiền ngay lập tức như ví Stellar phổ thông. Bất cứ lúc nào tài sản lớn lên, bật <strong>Quantum Shield (ML-DSA-44)</strong> trong 1 giao dịch để khóa chặt két bằng mật mã hậu lượng tử chuẩn NIST FIPS 204.</p>
-            <div class="chip-list"><span class="chip">CAP-87 Native</span><span class="chip">Zero Friction</span></div>
-          </article>
-
-          <article class="card">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-            </div>
-            <h3>2. Hạn mức ngày &amp; Chống Phishing ví lạ</h3>
-            <p>Đặt hạn mức cố định mỗi ngày (<code>budget_epoch</code>) cho chi tiêu nhanh bằng Passkey 0 gas. Thiết lập <strong>Sổ Danh bạ Tin cậy</strong> on-chain và <strong>trần gửi ví lạ</strong> (<code>untrusted_limit</code>) giúp chặn đứng mã độc tráo địa chỉ clipboard.</p>
-            <div class="chip-list"><span class="chip">Pre-Flight Guard</span><span class="chip">0 XLM Gas</span></div>
-          </article>
-
-          <article class="card">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-            </div>
-            <h3>3. Rút nhanh 100% hai lộ trình + Auto-Yield</h3>
-            <p>Cần rút gấp toàn bộ tiền? <strong>Lộ trình A (2FA ~5 giây)</strong> dùng Passkey/Owner + ML-DSA-44 quét sạch 100% mọi token trong 1 block và <strong>tự động kéo gốc từ Yield Adapter về</strong>. <strong>Lộ trình B (Cooldown)</strong> cho phép rút không cần khóa lạnh, kèm báo động Watchdog 24/7.</p>
-            <div class="chip-list"><span class="chip">~5s Instant Exit</span><span class="chip">Auto Unwind</span></div>
-          </article>
-
-          <article class="card">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            </div>
-            <h3>4. Duress PIN (Ví mồi) &amp; Khôi phục 2-of-3</h3>
-            <p>Khi bị ép mở ví ngoài đời thực, nhập <strong>Duress PIN</strong> sẽ hiện ví mồi số dư nhỏ đồng thời kích hoạt khóa cứng <code>duress_lock</code> on-chain (chặn cả rút nhanh 100%). Mất máy? Khôi phục ví an toàn bằng <strong>2-of-3 Guardians ML-DSA</strong> + chia mảnh <strong>Shamir 2-of-3 / Thẻ NFC</strong>.</p>
-            <div class="chip-list"><span class="chip">Duress Alarm</span><span class="chip">GF(256) Shamir</span><span class="chip">NFC Card</span></div>
-          </article>
-
-          <article class="card">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-            </div>
-            <h3>5. Thẻ phụ Gia đình &amp; AI Agent (x402/MPP)</h3>
-            <p>Cấp thẻ chi tiêu phụ cho thành viên gia đình hoặc AI Agent tự động thanh toán API (x402/MPP) với <strong>hạn mức theo chu kỳ</strong>, <strong>danh sách merchant cố định</strong> (tối đa 8 địa chỉ) và nút tắt khẩn cấp 1 chạm (<code>revoke_subcard</code>).</p>
-            <div class="chip-list"><span class="chip">Merchant Whitelist</span><span class="chip">1-Tap Kill Switch</span></div>
-          </article>
-
-          <article class="card">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            </div>
-            <h3>6. Kế thừa Passkey riêng tư (Merkle Root)</h3>
-            <p>Mỗi lần chi tiêu bằng FaceID/TouchID sẽ <strong>tự động điểm danh ngầm</strong> làm mới đồng hồ kế thừa. Nếu chủ ví vắng mặt theo chu kỳ cài sẵn (2 tuần → 1 năm), tài sản tự mở pha Veto và giải ngân nhỏ giọt tuyến tính cho các ví kế thừa ẩn danh sau Merkle Root SHA-256.</p>
-            <div class="chip-list"><span class="chip">Passive Check-In</span><span class="chip">Linear Drip</span></div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECTION 2: CORE TECHNOLOGY & ARCHITECTURE -->
-    <section id="technology" class="sec">
-      <div class="wrap">
-        <div class="sec-head">
-          <span class="sec-tag">CÔNG NGHỆ CỐT LÕI</span>
-          <h2>Kiến trúc 4 tầng xây thuần cho Stellar Protocol 30</h2>
-          <p class="sec-lead">Không phụ thuộc máy chủ tập trung để giữ khóa, không gọi CDN bên thứ ba, mọi xác thực mật mã hậu lượng tử được chạy nguyên bản ngay trong máy ảo Soroban.</p>
-        </div>
-
-        <div class="arch-grid">
-          <div class="arch-card">
-            <span class="arch-num">TẦNG 01 · SMART CONTRACT PROTOCOL 30</span>
-            <h3>Soroban Rust Smart Account (51 hàm · 45.9 KB Wasm)</h3>
-            <ul>
-              <li><strong>CAP-87 Native Post-Quantum:</strong> Gọi thẳng host function <code>ml_dsa_44_verify</code> (NIST FIPS 204) gắn domain context riêng <code>"bell-wallet-v2"</code> + <code>network_id || wallet || action || nonce</code>.</li>
-              <li><strong>CAP-46 Custom Account (<code>__check_auth</code>):</strong> Cho phép Bell Wallet tương tác trực tiếp với dApps Stellar mà vẫn tuân thủ khóa đóng băng và quorum multisig.</li>
-              <li><strong>CAP-51 secp256r1 WebAuthn:</strong> Xác thực FaceID/TouchID on-chain, kiểm tra cờ User Present (UP) và từ chối <code>"crossOrigin":true</code>.</li>
-            </ul>
-          </div>
-
-          <div class="arch-card">
-            <span class="arch-num">TẦNG 02 · MẬT MÃ CLIENT-SIDE ZERO-CDN</span>
-            <h3>Ký Offline 100% trên Trình duyệt, Extension &amp; Mobile</h3>
-            <ul>
-              <li><strong>PIN Vault Cục Bộ:</strong> Khóa ML-DSA-44 được mã hóa trong thiết bị bằng <code>PBKDF2-SHA256</code> (200.000 vòng) + <code>AES-256-GCM</code>, hỗ trợ tách PIN chính và Duress PIN.</li>
-              <li><strong>Shamir 2-of-3 trên Trường hữu hạn GF(256):</strong> Chia và ghép seed 32-byte hoàn toàn offline, tương thích ghi/đọc thẻ cứng NFC.</li>
-              <li><strong>QR SEP-7 Offline:</strong> Bộ mã hóa chuẩn <code>ISO/IEC 18004</code> thuần JS sinh mã SVG ngay trên thiết bị, không lộ địa chỉ qua API tạo QR bên ngoài.</li>
-            </ul>
-          </div>
-
-          <div class="arch-card">
-            <span class="arch-num">TẦNG 03 · GASLESS RELAYER &amp; 24/7 WATCHDOG</span>
-            <h3>Trải nghiệm 0 Gas &amp; Cảnh báo Bảo mật Thời gian thực</h3>
-            <ul>
-              <li><strong>Tài trợ Gas (Fee-Sponsor):</strong> Người dùng chi tiêu Passkey, điểm danh hoặc rút nhanh 2FA không cần giữ XLM trả phí mạng; tự động gia hạn TTL hợp đồng Soroban.</li>
-              <li><strong>Watchdog 24/7:</strong> Quét trạng thái on-chain liên tục, bắn cảnh báo Telegram/Webhook ngay khi phát hiện pha Veto, lệnh Rút nhanh Cooldown hoặc <code>CRITICAL_DURESS_ALARM</code>.</li>
-              <li><strong>Hardened API Gateway:</strong> Khóa chặt kiểm tra <code>Origin</code> chống CSRF tài trợ gas và khóa <code>redirect: "error"</code> chống SSRF 302.</li>
-            </ul>
-          </div>
-
-          <div class="arch-card">
-            <span class="arch-num">TẦNG 04 · ĐA NỀN TẢNG ĐỒNG BỘ</span>
-            <h3>Một lõi mật mã đã Audit cho 3 điểm chạm sản phẩm</h3>
-            <ul>
-              <li><strong>Chrome / Brave / Edge Extension (Manifest V3):</strong> Popup 384×600px, tự khóa sau 15 phút, inject <code>window.bellWallet</code> (chuẩn SEP-43) kèm hộp thoại duyệt giao dịch Pre-Flight.</li>
-              <li><strong>Mobile App Native (Capacitor 6 Android/iOS):</strong> Tích hợp Camera quét QR SEP-7, Haptic feedback, NFC Cold Card và khóa sinh trắc học.</li>
-              <li><strong>Web PWA Offline (<code>/wallet/app/</code>):</strong> Cài ngay vào màn hình chính không cần kho ứng dụng, có Service Worker lưu đệm giao diện.</li>
-            </ul>
-          </div>
-        </div>
-
-        <!-- Bell Wallet vs Bell Vault Pro -->
-        <div class="table-wrap" style="margin-top:20px;">
-          <table>
-            <thead>
-              <tr>
-                <th>Tiêu chí</th>
-                <th>Bell Wallet (Sản phẩm này)</th>
-                <th>Bell Vault Pro (<a href="/" style="color:#7dd3fc;">bell.astroteam.site ↗</a>)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Đối tượng mục tiêu</strong></td>
-                <td>Người dùng cá nhân, gia đình &amp; AI Agent chi tiêu hằng ngày</td>
-                <td>Kho bạc doanh nghiệp, quỹ DAO &amp; quản trị tài sản tổ chức</td>
-              </tr>
-              <tr>
-                <td><strong>Điểm mạnh cốt lõi</strong></td>
-                <td>Dual-Mode (Standard ↔ PQ Shield), Rút nhanh 100% 2 lộ trình, PIN/Duress, Thẻ phụ, Extension &amp; Mobile App</td>
-                <td>Két lạnh tổ chức 2-of-3 / 3-of-5 mặc định, Hàng đợi đề xuất Timelock, Quản lý đa tài sản &amp; Kế thừa quy mô lớn</td>
-              </tr>
-              <tr>
-                <td><strong>Tách biệt mật mã</strong></td>
-                <td>Domain FIPS 204 riêng <code>bell-wallet-v2</code> (chống replay chéo)</td>
-                <td>Domain FIPS 204 riêng <code>bell-vault-v2</code></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECTION 3: SECURITY AUDIT & LIVE ON-CHAIN PROOF -->
-    <section id="security" class="sec">
-      <div class="wrap">
-        <div class="sec-head">
-          <span class="sec-tag">KIỂM THỬ BẢO MẬT &amp; MINH BẠCH ON-CHAIN</span>
-          <h2>8/8 Lỗ hổng đã vá · 10.000 ca Fuzzing · 3/3 Bằng chứng chặn Exploit sống</h2>
-          <p class="sec-lead">Toàn bộ mã nguồn hợp đồng, báo cáo kiểm thử thâm nhập và bằng chứng build <strong>SEP-55</strong> đều công khai để cộng đồng và ban giám khảo xác minh độc lập.</p>
-        </div>
-
-        <div class="card hi" style="margin-bottom:18px;">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+        <div class="bento">
+          <!-- Bento 1 (7 cols): Daily Spend + Pre-Flight Guard -->
+          <article class="b-card span-7 hi">
             <div>
-              <span class="sec-tag" style="margin-bottom:4px;">HỢP ĐỒNG LIVE PROTOCOL 30 TESTNET (v2.0.0)</span>
-              <a id="live-contract" class="mono" href="https://stellar.expert/explorer/testnet/contract/CDXMGXEIYA5BE6HV7SFZ33IYBQCXQ4WKCELCLJQW4EWWC3D4TYEJEXV7" target="_blank" rel="noreferrer" style="font-size:14px;color:#fff;font-weight:700;">CDXMGXEIYA5BE6HV7SFZ33IYBQCXQ4WKCELCLJQW4EWWC3D4TYEJEXV7</a>
-              <p id="live-relayer-pill" style="margin-top:4px;font-size:12.5px;color:#99f6e4;">Đang kiểm tra trạng thái Relayer &amp; Watchdog 24/7…</p>
+              <span class="eyebrow" style="margin-bottom:6px;">01 · CHI TIÊU &amp; CHỐNG LỪA ĐẢO</span>
+              <h3>Chuyển tiền 0 gas với Pre-Flight Guard &amp; Danh bạ Tin cậy</h3>
+              <p>Mô phỏng giao dịch trước khi ký. Địa chỉ quen trong Sổ Tin cậy được chi trọn hạn mức ngày; địa chỉ lạ bị khóa ở trần chống phishing để chặn mã độc tráo clipboard.</p>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" id="btn-live-x402" class="btn sm primary">Thử API x402 (HTTP 402)</button>
-              <a class="btn sm ok" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer">Báo cáo Security Audit ↗</a>
-              <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/DORAHACKS_SUBMISSION.md" target="_blank" rel="noreferrer">DoraHacks Pitch &amp; Demo ↗</a>
-              <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/actions/runs/51761924777" target="_blank" rel="noreferrer">SEP-55 Attestation PASS ↗</a>
+            <div class="b-ui">
+              <div class="ui-line"><span><strong>Gửi 2.00 XLM</strong> → <code>GFRIEND…9K2A</code> (Trusted)</span><span class="tag-ok">✓ 0 XLM Gas · Passkey</span></div>
+              <div class="ui-line"><span><strong>Gửi 5.00 XLM</strong> → <code>GSTRANGER…8X1Q</code> (Ví lạ)</span><span class="tag-red">⛔ Chặn: Vượt trần 2 XLM</span></div>
+              <div class="ui-line"><span><strong>Điểm danh kế thừa ngầm</strong> (Passive Check-In)</span><span class="tag-blue">↻ Tự gia hạn +90 ngày</span></div>
             </div>
-          </div>
-          <div id="live-oracle-strip" class="live-box" style="margin-top:12px;">Đang tải Live Oracle Price Guard &amp; HTTP 402 Paid API…</div>
-          <div id="live-tx-preview" class="chip-list" style="margin-top:12px;"></div>
-        </div>
+          </article>
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Mã</th>
-                <th>Mức độ</th>
-                <th>Lỗ hổng đã phát hiện &amp; xử lý triệt để</th>
-                <th>Trạng thái kiểm chứng</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td class="mono"><strong>BW-01</strong></td>
-                <td><span class="sev crit">CRITICAL</span></td>
-                <td>Chặn tuyệt đối <code>instant_exit_all*</code> khi ví đang ở trạng thái <code>frozen</code> hoặc <code>duress_lock</code>.</td>
-                <td style="color:#5eead4;">✓ Pass Rust + Testnet Revert</td>
-              </tr>
-              <tr>
-                <td class="mono"><strong>BW-02</strong></td>
-                <td><span class="sev crit">CRITICAL</span></td>
-                <td>Khóa đường tắt 1 chữ ký (<code>require_solo</code>) khi bật <code>2-of-3</code>, chặn trùng Guardian &amp; ràng buộc <code>approve_recovery</code> vào payload.</td>
-                <td style="color:#5eead4;">✓ Pass Adversarial Test</td>
-              </tr>
-              <tr>
-                <td class="mono"><strong>BW-03</strong></td>
-                <td><span class="sev high">HIGH</span></td>
-                <td>Vá SSRF Redirect (<code>302</code>) trên Watchdog Webhook bằng <code>redirect: "error"</code> + chặn dải IP nội bộ / metadata.</td>
-                <td style="color:#5eead4;">✓ Pen-test HTTP 400</td>
-              </tr>
-              <tr>
-                <td class="mono"><strong>BW-04</strong></td>
-                <td><span class="sev high">HIGH</span></td>
-                <td>Siết xác thực WebAuthn: bắt buộc khung JSON <code>{...}</code>, chặn <code>"crossOrigin":true</code> và kiểm tra bit <code>UP</code>.</td>
-                <td style="color:#5eead4;">✓ Pass Adversarial Test</td>
-              </tr>
-              <tr>
-                <td class="mono"><strong>BW-05</strong></td>
-                <td><span class="sev med">MEDIUM</span></td>
-                <td>Chặn lạm dụng tài trợ gas xuyên miền (CSRF) bằng <code>isAllowedOrigin(req)</code> trên mọi endpoint <code>POST /api/*</code>.</td>
-                <td style="color:#5eead4;">✓ Pen-test HTTP 403</td>
-              </tr>
-              <tr>
-                <td class="mono"><strong>BW-06</strong></td>
-                <td><span class="sev med">MEDIUM</span></td>
-                <td>Loại bỏ hoàn toàn <code>.innerHTML</code> không tin cậy chống DOM XSS trên cả Bell Wallet PWA, Extension và Bell Vault.</td>
-                <td style="color:#5eead4;">✓ Strict CSP &amp; Safe DOM</td>
-              </tr>
-              <tr>
-                <td class="mono"><strong>BW-07</strong></td>
-                <td><span class="sev med">MEDIUM</span></td>
-                <td>Bổ sung <code>Trusted Contacts</code> + trần chống phishing <code>untrusted_limit</code> chặn rút cạn hạn mức ngày sang ví lạ.</td>
-                <td style="color:#5eead4;">✓ Pass Rust + Testnet Revert</td>
-              </tr>
-              <tr>
-                <td class="mono"><strong>BW-08</strong></td>
-                <td><span class="sev low">LOW</span></td>
-                <td>Tách ngữ cảnh chữ ký FIPS 204 <code>"bell-wallet-v2"</code> khác biệt hoàn toàn với Bell Vault chống ký nhầm chéo sản phẩm.</td>
-                <td style="color:#5eead4;">✓ Pass Cross-Replay Test</td>
-              </tr>
-            </tbody>
-          </table>
+          <!-- Bento 2 (5 cols): Dual-Path Fast Full-Exit + Auto-Yield -->
+          <article class="b-card span-5">
+            <div>
+              <span class="eyebrow" style="margin-bottom:6px;">02 · THANH KHOẢN KHẨN CẤP</span>
+              <h3>Rút 100% trong 5 giây + Tự kéo Yield</h3>
+              <p>Không bao giờ bị kẹt tiền: dùng 2FA (Owner/Passkey + ML-DSA-44) quét sạch mọi tài sản trong 1 block, tự động thu hồi gốc từ Yield Adapter trước khi chuyển đi.</p>
+            </div>
+            <div class="b-ui">
+              <div class="ui-line"><span>Lộ trình A · 2FA Tức thì</span><span class="tag-ok">~5 giây · 100%</span></div>
+              <div class="ui-line"><span>Lộ trình B · Cooldown + Watchdog</span><span class="tag-blue">Không cần khóa lạnh</span></div>
+              <div class="ui-line"><span>Auto-Unwind Yield Adapter</span><span class="tag-ok">✓ Tự động trước sweep</span></div>
+            </div>
+          </article>
+
+          <!-- Bento 3 (4 cols): AI Agent x402 Sub-Cards -->
+          <article class="b-card span-4">
+            <div>
+              <span class="eyebrow" style="margin-bottom:6px;">03 · AI AGENT x402 / GIA ĐÌNH</span>
+              <h3>Thẻ phụ có trần &amp; Whitelist</h3>
+              <p>Cấp thẻ cho con cái hoặc AI Agent tự trả API HTTP 402 trong ngân sách cố định, chỉ tới merchant được duyệt và tắt 1 chạm.</p>
+            </div>
+            <div class="b-ui">
+              <div class="ui-line"><span><code>GET /api/x402</code></span><span class="tag-blue">402 → Pay → 200</span></div>
+              <div class="ui-line"><span>Merchant lạ</span><span class="tag-red">REVERT On-Chain</span></div>
+            </div>
+          </article>
+
+          <!-- Bento 4 (4 cols): Multi-Asset DEX Swap + Oracle Guard -->
+          <article class="b-card span-4">
+            <div>
+              <span class="eyebrow" style="margin-bottom:6px;">04 · DEX SWAP &amp; ORACLE GUARD</span>
+              <h3>Đổi XLM · USDC · EURC tức thì</h3>
+              <p>Báo giá trực tiếp từ Stellar Horizon DEX, bảo vệ trượt giá 1% và giám sát Peg theo thời gian thực.</p>
+            </div>
+            <div class="b-ui">
+              <div class="ui-line"><span>10 XLM → USDC</span><span class="tag-ok">Horizon DEX Live</span></div>
+              <div class="ui-line"><span>USDC Peg Guard</span><span class="tag-ok">✓ HEALTHY (17 bps)</span></div>
+            </div>
+          </article>
+
+          <!-- Bento 5 (4 cols): Duress PIN + 2-of-3 Recovery & Shamir NFC -->
+          <article class="b-card span-4">
+            <div>
+              <span class="eyebrow" style="margin-bottom:6px;">05 · CHỐNG ÉP BUỘC &amp; KHÔI PHỤC</span>
+              <h3>Duress PIN &amp; Thẻ lạnh NFC</h3>
+              <p>Nhập PIN phụ mở ví mồi 12.5 XLM và khóa két ngầm. Mất máy vẫn khôi phục bằng 2-of-3 Guardians ML-DSA &amp; Shamir NFC.</p>
+            </div>
+            <div class="b-ui">
+              <div class="ui-line"><span>Duress PIN nhập vào</span><span class="tag-red">Khóa cả Rút nhanh</span></div>
+              <div class="ui-line"><span>Shamir GF(256)</span><span class="tag-blue">2-of-3 · NFC Card</span></div>
+            </div>
+          </article>
         </div>
       </div>
     </section>
 
-    <!-- SECTION 4: EXTENSION, MOBILE APP & WEB DOWNLOAD HUB -->
+    <!-- SECTION 2: TOTIENT-STYLE INTERACTIVE "5 CHECKS, ONE TRANSACTION" VERIFICATION RING -->
+    <section id="checks" class="sec">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="eyebrow">CÔNG NGHỆ XÁC THỰC ON-CHAIN · PROTOCOL 30</span>
+          <h2>5 lớp kiểm duyệt, trong duy nhất một giao dịch.</h2>
+          <p class="sec-lead">Mọi thao tác trên Bell Wallet đều đi qua đủ 5 chốt chặn mật mã ngay trong hợp đồng Soroban. Chỉ cần 1 chốt không đạt, toàn bộ giao dịch bị hủy tức thì — không có ngoại lệ.</p>
+        </div>
+
+        <div class="ring-layout">
+          <div class="orbital-box">
+            <div class="ring-circle">
+              <button type="button" class="ring-node active" data-idx="0">01 · ML-DSA-44</button>
+              <button type="button" class="ring-node" data-idx="1">02 · WebAuthn</button>
+              <button type="button" class="ring-node" data-idx="2">03 · Duress Lock</button>
+              <button type="button" class="ring-node" data-idx="3">04 · Phishing Cap</button>
+              <button type="button" class="ring-node" data-idx="4">05 · 2-of-3 Quorum</button>
+              <div class="ring-core">
+                <strong id="ring-core-id">CHECK 01 / 05</strong>
+                <span id="ring-core-label">CAP-87 FIPS 204<br>✓ pass</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="check-stack" id="check-stack">
+            <button type="button" class="check-card active" data-idx="0">
+              <div class="cc-top"><strong>01 · Xác thực Hậu Lượng Tử (CAP-87)</strong><span class="cc-pass">✓ pass</span></div>
+              <code class="cc-code">env.crypto().ml_dsa_44_verify(&amp;pk, &amp;msg, &amp;sig, b"bell-wallet-v2")</code>
+              <p class="cc-desc">Ngữ cảnh tách riêng khỏi Bell Vault (BW-08), ràng buộc <code>network_id || wallet_strkey || action || nonce</code> chống replay xuyên chuỗi.</p>
+            </button>
+
+            <button type="button" class="check-card" data-idx="1">
+              <div class="cc-top"><strong>02 · Kiểm duyệt WebAuthn Passkey (CAP-51)</strong><span class="cc-pass">✓ pass</span></div>
+              <code class="cc-code">secp256r1_verify(pk65, sha256(auth || sha256(clientData)), low_s)</code>
+              <p class="cc-desc">Kiểm tra khung JSON <code>{...}</code>, bắt buộc cờ User Present (UP) và từ chối tuyệt đối <code>"crossOrigin":true</code> (BW-04).</p>
+            </button>
+
+            <button type="button" class="check-card" data-idx="2">
+              <div class="cc-top"><strong>03 · Chốt Khóa Khẩn &amp; Duress Guard (BW-01)</strong><span class="cc-pass">✓ pass</span></div>
+              <code class="cc-code">require_not_frozen(&amp;env) // blocks spend, subcard, CAP-46 &amp; instant_exit</code>
+              <p class="cc-desc">Khi kích hoạt Duress PIN hoặc Panic Freeze, kể cả lệnh Rút nhanh 100% cũng bị hợp đồng chặn đứng cho tới khi chủ ví mở khóa an toàn bằng ML-DSA-44.</p>
+            </button>
+
+            <button type="button" class="check-card" data-idx="3">
+              <div class="cc-top"><strong>04 · Trần Chống Phishing &amp; Hạn mức Chu kỳ (BW-07)</strong><span class="cc-pass">✓ pass</span></div>
+              <code class="cc-code">if !is_trusted(to) { assert!(amount &lt;= untrusted_limit) }</code>
+              <p class="cc-desc">Tách biệt hoàn toàn địa chỉ trong Sổ Tin cậy và ví lạ; hạn mức ngày tính theo cửa sổ cố định <code>budget_epoch</code> không thể lách bằng check-in.</p>
+            </button>
+
+            <button type="button" class="check-card" data-idx="4">
+              <div class="cc-top"><strong>05 · Khóa Quorum 2-of-3 &amp; Auto-Yield Unwind (BW-02)</strong><span class="cc-pass">✓ pass</span></div>
+              <code class="cc-code">require_solo(&amp;env) // forces 2-of-3 propose -&gt; approve -&gt; timelock</code>
+              <p class="cc-desc">Một khi nâng cấp 2-of-3 Guardians, mọi đường tắt 1 chữ ký bị vô hiệu hóa; khi rút 100%, hợp đồng tự kéo vốn từ Yield Adapter về trước khi quét sạch.</p>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: TOTIENT-STYLE LIVE ATTACK LAB ("Go ahead, try to break it.") -->
+    <section id="attack-lab" class="sec">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="eyebrow">ATTACK LAB TRỰC TIẾP · ĐÃ VÁ 8/8 LỖ HỔNG (BW-01 → BW-08)</span>
+          <h2>Cứ thử phá vỡ xem — hệ thống sẽ chặn ngay trước mắt bạn.</h2>
+          <p class="sec-lead">Chọn bất kỳ kịch bản tấn công thực tế nào dưới đây để bắn request thật vào hạ tầng live hoặc xem bằng chứng REVERT trực tiếp trên Stellar Protocol 30 Testnet.</p>
+        </div>
+
+        <div class="lab-grid">
+          <div class="attack-list">
+            <button type="button" class="attack-btn active" data-attack="x402_unpaid">
+              <div>
+                <strong>1. Truy cập Paid API x402 không trả phí</strong>
+                <span>Bắn <code>GET /api/x402/market-intel</code> thật → máy chủ từ chối với HTTP 402</span>
+              </div>
+              <span class="attack-tag">LIVE HTTP 402</span>
+            </button>
+
+            <button type="button" class="attack-btn" data-attack="x402_replay">
+              <div>
+                <strong>2. Tái sử dụng biên lai TX đã thanh toán (Replay Attack)</strong>
+                <span>Gửi lại TX thật <code>1b780163…db82d</code> đã dùng → bị chặn chống phát lại</span>
+              </div>
+              <span class="attack-tag">LIVE HTTP 409</span>
+            </button>
+
+            <button type="button" class="attack-btn" data-attack="ssrf_webhook">
+              <div>
+                <strong>3. Tấn công SSRF chèn Webhook trỏ vào <code>127.0.0.1</code> (BW-03)</strong>
+                <span>Bắn <code>POST /api/watchdog/register</code> thật với URL nội bộ / metadata</span>
+              </div>
+              <span class="attack-tag">LIVE HTTP 400</span>
+            </button>
+
+            <button type="button" class="attack-btn" data-attack="duress_exit">
+              <div>
+                <strong>4. Ép ký Rút nhanh 100% khi ví đang bật Duress Lock (BW-01)</strong>
+                <span>Bằng chứng hợp đồng Soroban Protocol 30 REVERT on-chain</span>
+              </div>
+              <span class="attack-tag">ON-CHAIN REVERT</span>
+            </button>
+
+            <button type="button" class="attack-btn" data-attack="phishing_cap">
+              <div>
+                <strong>5. Mã độc tráo clipboard gửi vượt trần sang ví lạ (BW-07)</strong>
+                <span>Bằng chứng hợp đồng chặn cả ví thường lẫn AI Agent gửi merchant lạ</span>
+              </div>
+              <span class="attack-tag">ON-CHAIN REVERT</span>
+            </button>
+          </div>
+
+          <div class="lab-terminal">
+            <div class="term-head">
+              <span class="term-dots"><i></i><i></i><i></i></span>
+              <span id="lab-title">bell-attack-lab · ready</span>
+              <button type="button" id="btn-lab-rerun" class="btn sm rect" style="padding:4px 10px;font-size:11px;">Chạy lại</button>
+            </div>
+            <pre id="lab-out" class="term-body">Bấm bất kỳ kịch bản tấn công nào ở cột bên trái để kiểm chứng thực tế...</pre>
+            <div class="term-foot">
+              <span id="lab-verdict">● 10/10 Rust Adversarial Tests + 10,000 Fuzz Assertions PASS</span>
+              <a href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer" style="color:#93c5fd;text-decoration:none;">Xem Audit Report ↗</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Adena-Style "Reliable and Secure" Pillars -->
+        <div class="pillar-grid">
+          <div class="pillar">
+            <strong>100% Mã nguồn mở &amp; SEP-55</strong>
+            <p>Mỗi bản Wasm phát hành đều gắn chữ ký chứng thực nguồn build trên GitHub Actions.</p>
+          </div>
+          <div class="pillar">
+            <strong>Tự quản hoàn toàn (Zero Custody)</strong>
+            <p>Khóa ML-DSA-44 mã hóa cục bộ PBKDF2 200k + AES-256-GCM, không bao giờ rời thiết bị.</p>
+          </div>
+          <div class="pillar">
+            <strong>Luôn biết mình đang ký gì</strong>
+            <p>Pre-Flight Guard giải mã rõ người nhận, hạn mức và Origin trước khi cho phép ký.</p>
+          </div>
+          <div class="pillar">
+            <strong>Kháng Lượng Tử &amp; Thẻ Lạnh NFC</strong>
+            <p>Hỗ trợ chia mảnh Shamir 2-of-3 lên thẻ NFC cứng và bảo vệ cưỡng ép Duress PIN.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: TOTIENT-STYLE DEVELOPER BUILDER (dApp Integration & x402) -->
+    <section id="developers" class="sec">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="eyebrow">DÀNH CHO NHÀ PHÁT TRIỂN STELLAR</span>
+          <h2>Tích hợp Bell Wallet &amp; thanh toán AI Agent chỉ trong vài dòng code.</h2>
+          <p class="sec-lead">Extension tự tiêm <code>window.bellWallet</code> (tương thích chuẩn SEP-43 / Freighter) cho mọi dApp Stellar, hỗ trợ ký cả Ed25519 lẫn chữ ký hậu lượng tử ML-DSA-44.</p>
+        </div>
+
+        <div class="ide-box">
+          <div class="ide-tabs">
+            <div class="ide-tab-group">
+              <button type="button" class="ide-tab active" data-code="connect">connect-dapp.ts</button>
+              <button type="button" class="ide-tab" data-code="x402">ai-agent-x402.ts</button>
+              <button type="button" class="ide-tab" data-code="cap46">soroban-cap46.rs</button>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" id="btn-copy-code" class="btn sm rect">Copy Code</button>
+              <a class="btn sm rect mint" href="/" target="_blank" rel="noreferrer">Thử trên Bell Vault Pro ↗</a>
+            </div>
+          </div>
+          <pre id="ide-code" class="ide-code"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: DOWNLOAD HUB (Extension MV3, Signed Android APK, Web App) -->
     <section id="download" class="sec">
       <div class="wrap">
-        <div class="sec-head">
-          <span class="sec-tag">TẢI XUỐNG &amp; TRẢI NGHIỆM ĐA NỀN TẢNG</span>
-          <h2>Cài Bell Wallet trên Trình duyệt, Điện thoại hoặc dùng ngay trên Web</h2>
-          <p class="sec-lead">Tất cả phiên bản đều đồng bộ chuẩn ví backup <code>.bellkey.json</code> (AES-256-GCM) và cùng tương tác trực tiếp trên Stellar Protocol 30 Testnet.</p>
+        <div class="sec-head center">
+          <span class="eyebrow">ĐA NỀN TẢNG · ĐỒNG BỘ MỘT FILE BACKUP</span>
+          <h2>Cài đặt Bell Wallet trên Trình duyệt, Điện thoại hoặc chạy ngay trên Web</h2>
+          <p class="sec-lead">Di chuyển tài khoản linh hoạt giữa Chrome Extension, Android/iOS và Web PWA bằng file mã hóa <code>.bellkey.json</code> (AES-256-GCM).</p>
         </div>
 
-        <div class="grid-3">
-          <!-- Card 1: Chrome/Brave/Edge Extension -->
-          <article class="card hi">
-            <span class="sec-tag" style="margin-bottom:6px;">BROWSER EXTENSION · MANIFEST V3</span>
-            <h3>Chrome / Brave / Edge Extension</h3>
-            <p>Ví tiện ích mở rộng đầy đủ PIN/Duress, Pre-Flight Guard, Rút nhanh 100%, Shamir 2-of-3 và dApp Connector <code>window.bellWallet</code>.</p>
-            <ol class="step-list">
-              <li>Tải gói <code>bell-wallet-extension-v2.2.0.zip</code> và giải nén.</li>
-              <li>Mở <code>chrome://extensions</code> → bật <strong>Developer mode</strong>.</li>
-              <li>Chọn <strong>Load unpacked</strong> → trỏ vào thư mục vừa giải nén.</li>
-            </ol>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <a class="btn primary sm" href="./downloads/bell-wallet-extension-v2.2.0.zip" download>Tải Extension v2.2 (.zip)</a>
-              <button type="button" id="btn-test-ext" class="btn ok sm">Kết nối thử Extension</button>
-              <button type="button" id="btn-test-ext-sign" class="btn sm" disabled>Ký thử ML-DSA-44</button>
+        <div class="dl-grid">
+          <!-- Extension MV3 -->
+          <article class="dl-card featured">
+            <div>
+              <span class="eyebrow" style="margin-bottom:6px;">CHROME · BRAVE · EDGE (MV3)</span>
+              <h3>Browser Extension v2.2</h3>
+              <p>Popup bảo mật PIN/Duress, Multi-Asset Swap trên Stellar DEX, Pre-Flight Guard và dApp Connector <code>window.bellWallet</code>.</p>
+              <ol style="margin:12px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);display:grid;gap:4px;">
+                <li>Tải file <code>bell-wallet-extension-v2.2.0.zip</code> và giải nén.</li>
+                <li>Mở <code>chrome://extensions</code> → bật <strong>Developer mode</strong>.</li>
+                <li>Chọn <strong>Load unpacked</strong> → chọn thư mục vừa giải nén.</li>
+              </ol>
             </div>
-            <div id="ext-demo-out" class="live-box">Sau khi cài Extension, bấm "Kết nối thử Extension" ngay tại đây để kiểm thử luồng dApp Connector.</div>
+            <div style="display:grid;gap:10px;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a class="btn primary sm" href="./downloads/bell-wallet-extension-v2.2.0.zip" download>Tải Extension (.zip)</a>
+                <button type="button" id="btn-test-ext" class="btn mint sm">Kết nối thử</button>
+                <button type="button" id="btn-test-ext-sign" class="btn sm" disabled>Ký ML-DSA-44</button>
+              </div>
+              <div id="ext-demo-out" class="ext-console">Cài Extension rồi bấm "Kết nối thử" để mở hộp thoại duyệt trực tiếp ngay tại đây.</div>
+            </div>
           </article>
 
-          <!-- Card 2: Mobile App (Android APK + iOS Capacitor / PWA) -->
-          <article class="card">
-            <span class="sec-tag" style="margin-bottom:6px;">MOBILE APP · ANDROID &amp; iOS</span>
-            <h3>Android APK &amp; iOS Native (Capacitor 6)</h3>
-            <p>Hỗ trợ Camera quét QR SEP-7, khóa sinh trắc học FaceID/Vân tay, rung Haptic và ghi/đọc thẻ lạnh NFC Shamir 2-of-3.</p>
-            <div style="display:flex;gap:12px;align-items:center;margin:12px 0;">
-              <div id="mobile-qr" class="dl-qr"><span style="color:#040914;font-size:11px;font-weight:700;">QR App</span></div>
-              <div style="font-size:12.5px;color:var(--muted);">
-                <strong style="color:#fff;display:block;margin-bottom:4px;">Quét mở trên điện thoại</strong>
-                Dùng Camera iPhone/Android quét mã QR này để mở Bell Wallet App và bấm <em>"Thêm vào màn hình chính"</em>.
+          <!-- Mobile Native Android APK & iOS -->
+          <article class="dl-card">
+            <div>
+              <span class="eyebrow" style="margin-bottom:6px;">ANDROID SIGNED APK · iOS CAPACITOR</span>
+              <h3>Mobile App v2.2 (Native)</h3>
+              <p>Tích hợp Camera quét QR SEP-7, thông báo bảo mật màn hình khóa, rung Haptic và thẻ lạnh NFC Shamir 2-of-3.</p>
+              <div style="display:flex;gap:12px;align-items:center;margin-top:14px;">
+                <div id="mobile-qr" class="dl-qr"><span style="color:#06090f;font-size:10px;font-weight:700;">QR</span></div>
+                <div style="font-size:12.5px;color:var(--muted);">
+                  <strong style="color:#fff;display:block;margin-bottom:4px;">Quét mở trên iPhone / Android</strong>
+                  Mở Camera điện thoại quét QR để chạy bản PWA Offline &amp; thêm vào màn hình chính.
+                </div>
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <a class="btn primary sm" href="./downloads/bell-wallet-v2.2.0-android-release-signed.apk" download>Tải Android Signed APK</a>
-              <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/releases/latest" target="_blank" rel="noreferrer">GitHub Release v2.2 ↗</a>
-              <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/tree/main/mobile" target="_blank" rel="noreferrer">Mã nguồn iOS/Android ↗</a>
+              <a class="btn primary sm" href="./downloads/bell-wallet-v2.2.0-android-release-signed.apk" download>Tải Android APK (3.4 MB)</a>
+              <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/releases/tag/v2.2.0" target="_blank" rel="noreferrer">GitHub Release ↗</a>
             </div>
           </article>
 
-          <!-- Card 3: Web App Instant -->
-          <article class="card">
-            <span class="sec-tag" style="margin-bottom:6px;">WEB APP · KHÔNG CẦN CÀI ĐẶT</span>
-            <h3>Bell Wallet Web App (Full Studio)</h3>
-            <p>Khởi tạo ví Testnet 30 XLM trong 15 giây ngay trên trình duyệt, trải nghiệm đủ cả 5 tab tính năng A + B + C: Passkey WebAuthn, Khôi phục 2-of-3, Thẻ phụ AI Agent, Auto-Yield &amp; Kế thừa Merkle.</p>
-            <ul class="step-list">
-              <li>100% Zero-CDN — tải offline qua Service Worker.</li>
-              <li>Chạy thật trên Stellar Protocol 30 Testnet (không mô phỏng giả).</li>
-              <li>Chuyển đổi ví linh hoạt giữa Web, Extension và Mobile qua <code>.bellkey.json</code>.</li>
-            </ul>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+          <!-- Web App Full Studio -->
+          <article class="dl-card">
+            <div>
+              <span class="eyebrow" style="margin-bottom:6px;">WEB PWA · KHÔNG CẦN CÀI ĐẶT</span>
+              <h3>Bell Wallet Web Studio</h3>
+              <p>Tạo ví Testnet 30 XLM trong 15 giây, trải nghiệm trọn bộ 5 tab tính năng: Passkey WebAuthn, AI Agent x402, Swap DEX, 2-of-3 Social Recovery &amp; Kế thừa Merkle.</p>
+              <ul style="margin:12px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);display:grid;gap:4px;">
+                <li>100% Zero-CDN · Service Worker chạy offline.</li>
+                <li>Tương tác thật trên Stellar Protocol 30 Testnet.</li>
+                <li>Kiểm tra hợp đồng trực tiếp: <a id="live-contract-inline" href="https://stellar.expert/explorer/testnet/contract/CDXMGXEIYA5BE6HV7SFZ33IYBQCXQ4WKCELCLJQW4EWWC3D4TYEJEXV7" target="_blank" rel="noreferrer" class="mono" style="color:#7dd3fc;">CDXMGX…EXV7 ↗</a></li>
+              </ul>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <a class="btn primary sm" href="./app/">Mở Bell Wallet App Ngay →</a>
-              <a class="btn sm" href="/">Xem Bell Vault Pro ↗</a>
+              <a class="btn sm" href="/">Bell Vault Pro ↗</a>
             </div>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: ADENA-STYLE RESOURCE HUB -->
+    <section class="sec" style="padding-top:60px;">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="eyebrow">RESOURCE HUB</span>
+          <h2>Tài liệu kiểm chứng &amp; Hệ sinh thái mở</h2>
+        </div>
+        <div class="res-grid">
+          <a class="res-card" href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">
+            <div><strong>GitHub Repository</strong><p>Toàn bộ mã nguồn hợp đồng Rust Protocol 30, Chrome Extension &amp; Capacitor Mobile.</p></div>
+            <span class="res-arrow">JustinX2016/bell-wallet ↗</span>
+          </a>
+          <a class="res-card" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer">
+            <div><strong>Security Audit Report</strong><p>Báo cáo 8/8 lỗ hổng đã vá (BW-01 → BW-08), 10K ca fuzzing và kết quả pen-test.</p></div>
+            <span class="res-arrow">docs/SECURITY_AUDIT.md ↗</span>
+          </a>
+          <a class="res-card" href="https://github.com/JustinX2016/bell-wallet/actions/runs/51763707447" target="_blank" rel="noreferrer">
+            <div><strong>SEP-55 Build Provenance</strong><p>Chứng thực chữ ký Wasm tái lập tự động qua GitHub Actions + stellar-cli v30.</p></div>
+            <span class="res-arrow">Attestation PASS ↗</span>
+          </a>
+          <a class="res-card" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/DORAHACKS_SUBMISSION.md" target="_blank" rel="noreferrer">
+            <div><strong>DoraHacks Pitch &amp; Demo</strong><p>Bản trình bày giải pháp, kịch bản video 3 phút và liên kết kiểm chứng giám khảo.</p></div>
+            <span class="res-arrow">DORAHACKS_SUBMISSION.md ↗</span>
+          </a>
         </div>
       </div>
     </section>
@@ -410,21 +516,21 @@
 
   <footer class="foot">
     <div class="wrap foot-in">
-      <div>
-        <strong style="color:#fff;">Bell Wallet v2.2</strong> · Post-Quantum Consumer Smart Wallet on Stellar Protocol 30
+      <div style="display:flex;align-items:center;gap:10px;">
+        <img src="./assets/icon-32.png" alt="" width="24" height="24" style="border-radius:6px;">
+        <span><strong style="color:#fff;">Bell Wallet v2.2</strong> · Post-Quantum Smart Wallet on Stellar Protocol 30</span>
       </div>
       <div class="foot-links">
         <a href="./app/">Web App</a>
         <a href="./downloads/bell-wallet-extension-v2.2.0.zip" download>Chrome Extension</a>
         <a href="./downloads/bell-wallet-v2.2.0-android-release-signed.apk" download>Android APK</a>
-        <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
-        <a href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer">Security Audit</a>
         <a href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/PRIVACY.md" target="_blank" rel="noreferrer">Privacy Policy</a>
+        <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
         <a href="/">Bell Vault Pro</a>
       </div>
     </div>
   </footer>
 
-  <script type="module" src="./landing.js?v=2.2.0"></script>
+  <script type="module" src="./landing.js?v=2.3.0"></script>
 </body>
 </html>
