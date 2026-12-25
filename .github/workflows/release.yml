@@ -1,0 +1,33 @@
+name: release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  id-token: write
+  contents: write
+  attestations: write
+
+jobs:
+  attest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: stellar/stellar-cli@v30.0.1
+      - name: Add wasm32v1-none target
+        run: rustup target add wasm32v1-none
+      - name: Build contract
+        run: stellar contract build --meta source_repo=github:${{ github.repository }}
+      - name: Attest wasm
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: bell_wallet.wasm
+          subject-path: target/wasm32v1-none/release/bell_wallet.wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bell_wallet-wasm
+          path: target/wasm32v1-none/release/bell_wallet.wasm
+          if-no-files-found: error
