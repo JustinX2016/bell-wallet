@@ -96,13 +96,14 @@ async function main() {
   const { got: createGot } = await sendTx(owner, [
     Operation.createCustomContract({ address: new Address(owner.publicKey()), wasmHash: Buffer.from(dep.wasmHash, "hex"), salt }),
   ], "deploy_agent_wallet");
-  const walletId = Address.fromScVal(createGot.resultMetaXdr.v3().sorobanMeta().returnValue()).toString();
+  const rv = createGot.returnValue ?? (createGot.resultMetaXdr?.v4 ? createGot.resultMetaXdr.v4().sorobanMeta().returnValue() : createGot.resultMetaXdr.v3().sorobanMeta().returnValue());
+  const walletId = Address.fromScVal(rv).toString();
   const c = new Contract(walletId);
-  await sendTx(owner, [c.call("init", scAddr(owner.publicKey()), scAddr(dep.nativeSac), scAddr(dep.nativeSac))], "init_wallet");
-  await sendTx(owner, [new Contract(dep.nativeSac).call("transfer", scAddr(owner.publicKey()), scAddr(walletId), scI128(100_000_000n))], "deposit_10_xlm");
+  await sendTx(owner, [c.call("init", scAddr(owner.publicKey()), scAddr(dep.circleUsdcSac), scAddr(dep.nativeSac))], "init_wallet");
+  await sendTx(owner, [c.call("deposit", scAddr(owner.publicKey()), scU32(ASSET_XLM), scI128(100_000_000n))], "deposit_10_xlm");
 
   const pq = ml_dsa44.keygen(randomBytes(32));
-  await sendTx(owner, [c.call("enable_pq_shield", scBytes(pq.publicKey), scI128(50_000_000n), scU32(17280), scU32(4))], "enable_pq_shield");
+  await sendTx(owner, [c.call("enable_pq_shield", scBytes(pq.publicKey), scI128(50_000_000n), scU32(17280), scU32(90 * 17280), scU32(14 * 17280), scU32(90 * 17280), scU32(4))], "enable_pq_shield");
 
   const amount = BigInt(invoice.amountStroops);
   const subLimit = amount * 2n; // 2 XLM cap
@@ -111,10 +112,10 @@ async function main() {
   const subPayload = Buffer.concat([u16be(hb.length), hb, i128be(subLimit), u32be(17280), Buffer.from([1]), u16be(1), u16be(mb.length), mb]);
   const msg = Buffer.concat([sha256(Buffer.from(PASSPHRASE, "utf8")), Buffer.from(walletId, "utf8"), u32be(ACT_SET_SUBCARD), u64be(0n), subPayload]);
   const sig = ml_dsa44.sign(msg, pq.secretKey, { context: CONTEXT });
-  await sendTx(owner, [c.call("set_subcard", scAddr(agent.publicKey()), scI128(subLimit), scU32(17280), scBool(true), xdr.ScVal.scvVec([scAddr(invoice.payTo)]), scBytes(sig))], "issue_x402_subcard");
+  await sendTx(owner, [c.call("set_subcard", scAddr(agent.publicKey()), scI128(subLimit), scU32(17280), xdr.ScVal.scvVec([scAddr(invoice.payTo)]), scBool(true), scBytes(sig))], "issue_x402_subcard");
 
   console.log("=== 3. AI Agent settles HTTP 402 invoice autonomously via subcard_pay ===");
-  const { hash: payHash } = await sendTx(agent, [c.call("subcard_pay", scAddr(agent.publicKey()), scU32(ASSET_XLM), scAddr(invoice.payTo), scI128(amount))], "agent_x402_subcard_pay");
+  const { hash: payHash } = await sendTx(agent, [c.call("subcard_pay", scAddr(agent.publicKey()), scAddr(invoice.payTo), scU32(ASSET_XLM), scI128(amount))], "agent_x402_subcard_pay");
 
   console.log("=== 4. AI Agent retries Paid API with X-Payment-Tx -> expects HTTP 200 + Intel ===");
   const r2 = await fetch(`${API_BASE}/api/x402/market-intel`, { headers: { "x-payment-tx": payHash } });

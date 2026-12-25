@@ -1142,10 +1142,10 @@ el("btn-x402-run")?.addEventListener("click", () => guard(async () => {
   const payload = subcardPayload(agentKp.publicKey(), cap, DAY_LEDGERS, true, [inv.payTo]);
   const sig = ml_dsa44.sign(await walletMsg(state.walletId, ACT_SET_SUBCARD, st.nonce, payload), state.mldsaSk, { context: CONTEXT_BYTES });
   const wallet = new sdk.Contract(state.walletId);
-  await submitTx(state.ownerKp, [wallet.call("set_subcard", scAddr(agentKp.publicKey()), scI128(cap), scU32(DAY_LEDGERS), scBool(true), sdk.xdr.ScVal.scvVec([scAddr(inv.payTo)]), scBytes(sig))], "x402: Cấp Thẻ AI Agent (whitelist Merchant)");
+  await submitTx(state.ownerKp, [wallet.call("set_subcard", scAddr(agentKp.publicKey()), scI128(cap), scU32(DAY_LEDGERS), sdk.xdr.ScVal.scvVec([scAddr(inv.payTo)]), scBool(true), scBytes(sig))], "x402: Cấp Thẻ AI Agent (whitelist Merchant)");
 
   out.textContent += `\n\nBước 3/4: AI Agent tự động trả ${inv.amountDisplay} qua subcard_pay…`;
-  const payRes = await submitTx(agentKp, [wallet.call("subcard_pay", scAddr(agentKp.publicKey()), scU32(ASSET_XLM), scAddr(inv.payTo), scI128(amount))], `x402: AI Agent subcard_pay (${inv.amountDisplay})`);
+  const payRes = await submitTx(agentKp, [wallet.call("subcard_pay", scAddr(agentKp.publicKey()), scAddr(inv.payTo), scU32(ASSET_XLM), scI128(amount))], `x402: AI Agent subcard_pay (${inv.amountDisplay})`);
   const txHash = payRes.txHash || payRes.hash;
 
   out.textContent += `\n\nBước 4/4: Gửi lại Paid API kèm X-Payment-Tx: ${txHash.slice(0, 12)}…`;

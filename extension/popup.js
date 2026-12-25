@@ -322,13 +322,12 @@ el("btn-create").addEventListener("click", () => guard(async () => {
     salt,
   });
   const got = await submitTx(kp, [createOp], "Triển khai Bell Wallet v2");
-  const meta = S.xdr.TransactionMeta.fromXDR(got.resultMetaXdr, "base64");
-  const created = meta.v3().sorobanMeta().returnValue();
+  const created = got.returnValue ?? (got.resultMetaXdr?.v4 ? got.resultMetaXdr.v4().sorobanMeta().returnValue() : got.resultMetaXdr.v3().sorobanMeta().returnValue());
   const walletId = S.Address.fromScVal(created).toString();
 
   const c = new S.Contract(walletId);
-  await submitTx(kp, [c.call("init", scAddr(kp.publicKey()), scAddr(WALLET_CONFIG.nativeSac), scAddr(WALLET_CONFIG.nativeSac))], "Khởi tạo Standard Mode");
-  await submitTx(kp, [new S.Contract(WALLET_CONFIG.nativeSac).call("transfer", scAddr(kp.publicKey()), scAddr(walletId), scI128(300_000_000n))], "Nạp 30 XLM vào Bell Wallet");
+  await submitTx(kp, [c.call("init", scAddr(kp.publicKey()), scAddr(WALLET_CONFIG.circleUsdcSac), scAddr(WALLET_CONFIG.nativeSac))], "Khởi tạo Standard Mode");
+  await submitTx(kp, [c.call("deposit", scAddr(kp.publicKey()), scU32(ASSET_XLM), scI128(300_000_000n))], "Nạp 30 XLM vào Bell Wallet");
 
   state.walletId = walletId;
   state.ownerSecret = kp.secret();
@@ -343,7 +342,7 @@ el("btn-create").addEventListener("click", () => guard(async () => {
 
 el("btn-deposit").addEventListener("click", () => guard(async () => {
   const kp = sdk().Keypair.fromSecret(state.ownerSecret);
-  await submitTx(kp, [new (sdk().Contract)(WALLET_CONFIG.nativeSac).call("transfer", scAddr(kp.publicKey()), scAddr(state.walletId), scI128(100_000_000n))], "Nạp +10 XLM");
+  await submitTx(kp, [new (sdk().Contract)(state.walletId).call("deposit", scAddr(kp.publicKey()), scU32(ASSET_XLM), scI128(100_000_000n))], "Nạp +10 XLM");
   await refreshStatus();
 }));
 
@@ -358,7 +357,7 @@ el("btn-send").addEventListener("click", () => guard(async () => {
   const amt = BigInt(Math.round(Number(el("send-amt").value || 0) * 1e7));
   if (!/^[GC][A-Z2-7]{55}$/.test(to) || amt <= 0n) throw new Error("Nhập địa chỉ và số lượng hợp lệ");
   const kp = sdk().Keypair.fromSecret(state.ownerSecret);
-  await submitTx(kp, [new (sdk().Contract)(state.walletId).call("send", scU32(ASSET_XLM), scAddr(to), scI128(amt))], `Gửi ${(Number(amt) / 1e7).toFixed(2)} XLM`);
+  await submitTx(kp, [new (sdk().Contract)(state.walletId).call("send", scAddr(to), scU32(ASSET_XLM), scI128(amt))], `Gửi ${(Number(amt) / 1e7).toFixed(2)} XLM`);
   await refreshStatus();
 }));
 
@@ -369,7 +368,7 @@ el("btn-send-pq").addEventListener("click", () => guard(async () => {
   const nonce = BigInt(state.status.nonce);
   const payload = concatBytes(new Uint8Array([ASSET_XLM]), i128be(amt), enc.encode(to));
   const sig = ml_dsa44.sign(await walletMsg(state.walletId, ACT_SEND_PQ, nonce, payload), fromHex(state.pqSkHex), { context: CONTEXT_BYTES });
-  await submitTx(kp, [new (sdk().Contract)(state.walletId).call("send_pq", scU32(ASSET_XLM), scAddr(to), scI128(amt), scBytes(sig))], `Rút Két PQ ${(Number(amt) / 1e7).toFixed(2)} XLM`);
+  await submitTx(kp, [new (sdk().Contract)(state.walletId).call("send_pq", scAddr(to), scU32(ASSET_XLM), scI128(amt), scBytes(sig))], `Rút Két PQ ${(Number(amt) / 1e7).toFixed(2)} XLM`);
   await refreshStatus();
 }));
 
@@ -380,7 +379,7 @@ el("btn-enable-shield").addEventListener("click", () => guard(async () => {
   const limit = BigInt(Math.round(Number(el("cfg-limit").value || 5) * 1e7));
   const untrusted = BigInt(Math.round(Number(el("cfg-untrusted").value || 2) * 1e7));
   const c = new (sdk().Contract)(state.walletId);
-  await submitTx(kp, [c.call("enable_pq_shield", scBytes(pq.publicKey), scI128(limit), scU32(17280), scU32(4))], "Bật Quantum Shield (ML-DSA-44)");
+  await submitTx(kp, [c.call("enable_pq_shield", scBytes(pq.publicKey), scI128(limit), scU32(17280), scU32(90 * 17280), scU32(14 * 17280), scU32(90 * 17280), scU32(4))], "Bật Quantum Shield (ML-DSA-44)");
   state.pqSeedHex = toHex(seed);
   state.pqPkHex = toHex(pq.publicKey);
   state.pqSkHex = toHex(pq.secretKey);
