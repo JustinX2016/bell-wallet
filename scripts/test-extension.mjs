@@ -100,4 +100,22 @@ if (existsSync(mobWww)) {
   assert.ok(!mobHtml.includes("../vendor/"), "mobile/www/index.html still has unrewritten ../vendor/ path");
 }
 
+// 6. Verify 100% VI/EN i18n parity across Homepage and Web App
+function assertI18nParity(htmlPath, jsPath, label) {
+  const html = readFileSync(htmlPath, "utf8");
+  const js = readFileSync(jsPath, "utf8");
+  const keys = [...new Set([...html.matchAll(/data-i18n(?:-ph)?="([^"]+)"/g)].map((m) => m[1]))];
+  const enIdx = js.indexOf("  en: {");
+  assert.ok(enIdx > 0, `${label}: missing en dictionary`);
+  const viPart = js.slice(0, enIdx);
+  const enPart = js.slice(enIdx);
+  const missVi = keys.filter((k) => !viPart.includes(`${k}:`));
+  const missEn = keys.filter((k) => !enPart.includes(`${k}:`));
+  assert.deepEqual(missVi, [], `${label} missing VI keys: ${missVi.join(", ")}`);
+  assert.deepEqual(missEn, [], `${label} missing EN keys: ${missEn.join(", ")}`);
+  console.log(`I18N_PARITY_OK ${label} keys=${keys.length}`);
+}
+assertI18nParity(path.join(webDir, "index.html"), path.join(webDir, "landing.js"), "HOMEPAGE");
+assertI18nParity(path.join(webDir, "app", "index.html"), path.join(webDir, "app", "i18n.js"), "WEB_APP");
+
 console.log(`ALL_EXTENSION_MOBILE_WEB_TESTS_PASS version=${manifest.version} filesChecked=${jsTargets.length + htmlTargets.length}`);
