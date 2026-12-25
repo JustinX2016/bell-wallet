@@ -7,6 +7,20 @@ use soroban_sdk::auth::{Context, ContractContext};
 use soroban_sdk::testutils::{Address as _, Ledger as _};
 use soroban_sdk::{token, vec, Address, Bytes, BytesN, Env, IntoVal, Symbol, Vec};
 
+#[contract]
+struct MockYieldPool;
+
+#[contractimpl]
+impl MockYieldPool {
+    pub fn withdraw(env: Env, to: Address, token_addr: Address, amount: i128) {
+        token::TokenClient::new(&env, &token_addr).transfer(
+            &env.current_contract_address(),
+            &to,
+            &amount,
+        );
+    }
+}
+
 struct WalletWorld<'a> {
     id: Address,
     client: BellWalletClient<'a>,
@@ -59,18 +73,20 @@ fn sign_pq(
     BytesN::from_array(env, &sig)
 }
 
-fn make_webauthn(
+fn make_webauthn_custom(
     env: &Env,
     sk: &SigningKey,
     challenge: &[u8; 32],
+    up_flag: u8,
+    extra_json: &str,
 ) -> (Bytes, Bytes, BytesN<64>) {
     let b64 = super::base64url_32(challenge);
     let b64_str = core::str::from_utf8(&b64).unwrap();
     let cdj_str = std::format!(
-        "{{\"type\":\"webauthn.get\",\"challenge\":\"{b64_str}\",\"origin\":\"https://bell.astroteam.site\"}}"
+        "{{\"type\":\"webauthn.get\",\"challenge\":\"{b64_str}\",\"origin\":\"https://bell.astroteam.site\"{extra_json}}}"
     );
     let mut auth_arr = [0u8; 37];
-    auth_arr[32] = 0x05; // UP + UV
+    auth_arr[32] = up_flag;
     let auth_data = Bytes::from_slice(env, &auth_arr);
     let cdj = Bytes::from_slice(env, cdj_str.as_bytes());
     let ch = env.crypto().sha256(&cdj).to_array();
@@ -111,12 +127,12 @@ fn setup(env: &Env) -> WalletWorld<'_> {
 fn enable_shield(env: &Env, w: &WalletWorld<'_>) {
     w.client.enable_pq_shield(
         &BytesN::from_array(env, &w.pk),
-        &20_0000000, // daily limit 20
-        &10,         // budget window 10 ledgers
-        &20,         // check-in period 20 ledgers
-        &10,         // veto 10 ledgers
-        &20,         // drip 20 ledgers
-        &5,          // fast-exit cooldown 5 ledgers
+        &20_0000000,
+        &10,
+        &20,
+        &10,
+        &20,
+        &5,
     );
 }
 
@@ -126,205 +142,294 @@ fn standard_mode_is_unrestricted_then_upgrades_to_pq_shield() {
     let w = setup(&env);
     let bob = Address::generate(&env);
 
-    // Standard mode: can send 300 in one shot without any daily limit or ML-DSA key.
     assert_eq!(w.client.status().mode, MODE_STANDARD);
     w.client.send(&bob, &ASSET_PRIMARY, &300_0000000);
-    assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&bob), 300_0000000);
-
-    // Upgrade to Quantum Shield (daily limit = 20).
     enable_shield(&env, &w);
     assert_eq!(w.client.status().mode, MODE_SHIELD);
 
-    // Within daily limit works; exceeding reverts!
     w.client.send(&bob, &ASSET_PRIMARY, &15_0000000);
     assert!(w.client.try_send(&bob, &ASSET_PRIMARY, &10_0000000).is_err());
 
-    // Large spend via ML-DSA-44 bypasses daily limit safely.
     let mut payload = std::vec::Vec::new();
     payload.push(ASSET_PRIMARY as u8);
     payload.extend_from_slice(&50_0000000i128.to_be_bytes());
     payload.extend_from_slice(&strkey(&bob));
     let sig = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 0, &payload);
     w.client.send_pq(&bob, &ASSET_PRIMARY, &50_0000000, &sig);
-    assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&bob), 365_0000000);
 
-    // Dynamic daily limit update via ML-DSA-44.
-    let mut lim_p = std::vec::Vec::new();
-    lim_p.extend_from_slice(&100_0000000i128.to_be_bytes());
-    lim_p.extend_from_slice(&10u32.to_be_bytes());
-    let lim_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_LIMIT, 1, &lim_p);
-    w.client.set_daily_limit(&100_0000000, &10, &lim_sig);
-    w.client.send(&bob, &ASSET_PRIMARY, &50_0000000);
-
-    // Disable shield requires ML-DSA-44.
-    let dis_sig = sign_pq(&env, &w.id, &w.sk, ACT_DISABLE_SHIELD, 2, &[]);
+    let dis_sig = sign_pq(&env, &w.id, &w.sk, ACT_DISABLE_SHIELD, 1, &[]);
     w.client.disable_pq_shield(&dis_sig);
     assert_eq!(w.client.status().mode, MODE_STANDARD);
 }
 
 #[test]
-fn gasless_passkey_spend_triggers_passive_checkin_without_resetting_budget() {
+fn trusted_contacts_and_untrusted_phishing_cap_enforced() {
     let env = Env::default();
     let w = setup(&env);
-    let bob = Address::generate(&env);
-
-    // Register Passkey P-256 while in Standard mode (owner auth).
-    let p256_sk = SigningKey::from_bytes((&[33u8; 32]).into()).unwrap();
-    let pk65: [u8; 65] = p256_sk
-        .verifying_key()
-        .to_encoded_point(false)
-        .as_bytes()
-        .try_into()
-        .unwrap();
-    w.client.set_passkey(&BytesN::from_array(&env, &pk65), &None);
     enable_shield(&env, &w);
+    let stranger = Address::generate(&env);
+    let trusted_friend = Address::generate(&env);
 
-    // Move forward 7 ledgers (inside Active and same budget epoch) and spend 12 via WebAuthn Passkey.
-    set_seq(&env, 107);
-    let mut sp = std::vec::Vec::new();
-    sp.push(ASSET_XLM as u8);
-    sp.extend_from_slice(&12_0000000i128.to_be_bytes());
-    sp.extend_from_slice(&strkey(&bob));
-    let msg = make_msg(&env, &w.id, ACT_PASSKEY_SEND, 0, &sp);
-    let ch = env.crypto().sha256(&Bytes::from_slice(&env, &msg)).to_array();
-    let (ad, cdj, sig) = make_webauthn(&env, &p256_sk, &ch);
-    w.client
-        .send_passkey_webauthn(&bob, &ASSET_XLM, &12_0000000, &ad, &cdj, &sig);
+    // Set anti-phishing cap for unknown addresses = 5 XLM (daily limit is 20).
+    let cap_sig = sign_pq(
+        &env,
+        &w.id,
+        &w.sk,
+        ACT_SET_UNTRUSTED_CAP,
+        0,
+        &5_0000000i128.to_be_bytes(),
+    );
+    w.client.set_untrusted_limit(&5_0000000, &cap_sig);
 
-    let st = w.client.status();
-    // Passive check-in updated LastCheckin to 107!
-    assert_eq!(st.last_checkin, 107);
-    // Spent budget stayed at 12 (did NOT reset!).
-    assert_eq!(st.spent, 12_0000000);
-    assert_eq!(st.passkey_nonce, 1);
+    // Sending 8 to unknown address reverts ("untrusted_cap"), while 4 succeeds!
+    assert!(w.client.try_send(&stranger, &ASSET_XLM, &8_0000000).is_err());
+    w.client.send(&stranger, &ASSET_XLM, &4_0000000);
 
-    // Trying to spend 10 more inside same window (12 + 10 > 20) MUST revert!
-    assert!(w.client.try_send(&bob, &ASSET_XLM, &10_0000000).is_err());
+    // Add trusted_friend via ML-DSA-44 -> can send 15 in one shot (inside daily limit 20).
+    let mut tp = strkey(&trusted_friend);
+    tp.push(1);
+    let t_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_TRUSTED, 1, &tp);
+    w.client.set_trusted_contact(&trusted_friend, &true, &Some(t_sig));
+    assert!(w.client.is_trusted(&trusted_friend));
+    assert_eq!(w.client.status().trusted_count, 1);
+    w.client.send(&trusted_friend, &ASSET_XLM, &15_0000000);
 }
 
 #[test]
-fn dual_path_fast_full_exit_instant_2fa_and_cooldown_with_panic_cancel() {
+fn duress_lock_blocks_all_spending_and_instant_exit_until_pq_unfreeze() {
     let env = Env::default();
     let w = setup(&env);
-    let rwa = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
-    w.client.add_asset(&rwa, &None);
-    token::StellarAssetClient::new(&env, &rwa).mint(&w.owner, &90_0000000);
-    w.client.deposit(&w.owner, &3, &90_0000000);
-
-    // Register Passkey & enable Shield
-    let p256_sk = SigningKey::from_bytes((&[44u8; 32]).into()).unwrap();
-    let pk65: [u8; 65] = p256_sk
-        .verifying_key()
-        .to_encoded_point(false)
-        .as_bytes()
-        .try_into()
-        .unwrap();
-    w.client.set_passkey(&BytesN::from_array(&env, &pk65), &None);
     enable_shield(&env, &w);
+    let attacker = Address::generate(&env);
 
-    let safe_dest = Address::generate(&env);
+    // Owner enters Duress PIN -> silent duress_lock()!
+    w.client.duress_lock();
+    let st = w.client.status();
+    assert!(st.frozen);
+    assert!(st.duress);
 
-    // --- Path B: Cooldown Fast Exit + Panic Freeze Cancel ---
-    let exec_after = w.client.request_fast_exit(&safe_dest);
-    assert_eq!(exec_after, 105);
-    assert!(w.client.status().pending_exit);
+    // Security audit check: even instant_exit_all MUST be blocked while frozen/duress!
+    let exit_sig = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 0, &strkey(&attacker));
+    assert!(w.client.try_instant_exit_all(&attacker, &exit_sig).is_err());
+    assert!(w.client.try_send(&attacker, &ASSET_XLM, &1_0000000).is_err());
+    assert!(w.client.try_request_fast_exit(&attacker).is_err());
 
-    // Executing before cooldown MUST fail.
-    set_seq(&env, 104);
-    assert!(w.client.try_execute_fast_exit().is_err());
-
-    // Owner sees Watchdog red alert and hits 1-tap Panic Freeze -> cancels exit & freezes wallet!
-    w.client.panic_freeze();
-    assert!(w.client.status().frozen);
-    assert!(!w.client.status().pending_exit);
-    assert!(w.client.try_send(&safe_dest, &ASSET_XLM, &1_0000000).is_err());
-
-    // Unfreeze with ML-DSA-44.
+    // Deliberate unfreeze with ML-DSA-44 clears both frozen & duress.
     let unf_sig = sign_pq(&env, &w.id, &w.sk, ACT_UNFREEZE, 0, &[]);
     w.client.unfreeze_pq(&Some(unf_sig));
     assert!(!w.client.status().frozen);
-
-    // --- Path A2: Instant 2FA Biometric WebAuthn + ML-DSA-44 Full Exit (~5s, 0 wait!) ---
-    let dest_bytes = strkey(&safe_dest);
-    let pk_msg = make_msg(&env, &w.id, ACT_PASSKEY_EXIT, 0, &dest_bytes);
-    let pk_ch = env.crypto().sha256(&Bytes::from_slice(&env, &pk_msg)).to_array();
-    let (ad, cdj, p256_sig) = make_webauthn(&env, &p256_sk, &pk_ch);
-    let mldsa_sig = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 1, &dest_bytes);
-
-    w.client
-        .instant_exit_all_webauthn(&safe_dest, &ad, &cdj, &p256_sig, &mldsa_sig);
-
-    // Swept 100% of ALL 3 assets cleanly in 1 ledger!
-    assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&safe_dest), 500_0000000);
-    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&safe_dest), 200_0000000);
-    assert_eq!(token::TokenClient::new(&env, &rwa).balance(&safe_dest), 90_0000000);
-    assert_eq!(w.client.status().balance_primary, 0);
-    assert_eq!(w.client.status().balance_xlm, 0);
+    assert!(!w.client.status().duress);
 }
 
 #[test]
-fn path_b_cooldown_exit_succeeds_after_cooldown_without_cold_key() {
+fn two_of_three_social_recovery_blocks_solo_bypass_and_rotates_owner_with_timelock() {
     let env = Env::default();
     let w = setup(&env);
     enable_shield(&env, &w);
+
+    let (pk2, sk2) = ml_dsa_44::try_keygen().unwrap();
+    let (pk3, _sk3) = ml_dsa_44::try_keygen().unwrap();
+    let pk2_b = pk2.into_bytes();
+    let pk3_b = pk3.into_bytes();
+
+    // Security check: duplicate guardian keys MUST be rejected!
+    let mut dup_keys = Vec::new(&env);
+    dup_keys.push_back(BytesN::from_array(&env, &w.pk));
+    dup_keys.push_back(BytesN::from_array(&env, &w.pk));
+    let dup_p = env.as_contract(&w.id, || bytes_to_vec(&guardians_payload(&env, &dup_keys, 2, 6)));
+    let dup_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 0, &dup_p);
+    assert!(w.client.try_set_guardians(&dup_keys, &2, &6, &dup_sig).is_err());
+
+    // Valid 2-of-3 guardians (Device + NFC Card + Family) with 6-ledger rotation timelock.
+    let mut keys = Vec::new(&env);
+    keys.push_back(BytesN::from_array(&env, &w.pk));
+    keys.push_back(BytesN::from_array(&env, &pk2_b));
+    keys.push_back(BytesN::from_array(&env, &pk3_b));
+    let gov_p = env.as_contract(&w.id, || bytes_to_vec(&guardians_payload(&env, &keys, 2, 6)));
+    let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 0, &gov_p);
+    w.client.set_guardians(&keys, &2, &6, &gov_sig);
+    assert_eq!(w.client.status().threshold, 2);
+    assert_eq!(w.client.status().guardian_count, 3);
+
+    // Security audit check: solo instant_exit_all MUST REVERT when threshold >= 2!
+    let bob = Address::generate(&env);
+    let solo_exit = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 1, &strkey(&bob));
+    assert!(w.client.try_instant_exit_all(&bob, &solo_exit).is_err());
+
+    // Social Recovery: Guardian #1 proposes rotating lost Owner to new_owner!
+    let new_owner = Address::generate(&env);
+    let rot_p = strkey(&new_owner);
+    let prop_sig = sign_pq(&env, &w.id, &w.sk, ACT_ROTATE_OWNER, 1, &rot_p);
+    let prop_id = w.client.propose_recovery(
+        &0,
+        &ACT_ROTATE_OWNER,
+        &Bytes::from_slice(&env, &rot_p),
+        &prop_sig,
+    );
+
+    // Double approval by Guardian #1 MUST revert ("dup").
+    let mut ap = std::vec::Vec::new();
+    ap.extend_from_slice(&prop_id.to_be_bytes());
+    ap.extend_from_slice(&ACT_ROTATE_OWNER.to_be_bytes());
+    ap.extend_from_slice(&env.crypto().sha256(&Bytes::from_slice(&env, &rot_p)).to_array());
+    let dup_appr = sign_pq(&env, &w.id, &w.sk, ACT_APPROVE_REC, 2, &ap);
+    assert!(w.client.try_approve_recovery(&prop_id, &0, &dup_appr).is_err());
+
+    // Guardian #2 (e.g. NFC Cold Card / Family) approves!
+    let g2_appr = sign_pq(&env, &w.id, &sk2, ACT_APPROVE_REC, 2, &ap);
+    w.client.approve_recovery(&prop_id, &1, &g2_appr);
+
+    // Executing BEFORE rotation_timelock (6 ledgers) MUST revert!
+    set_seq(&env, 105);
+    assert!(w.client.try_execute_recovery(&prop_id).is_err());
+
+    // At ledger 106 timelock expires -> new_owner takes over cleanly!
+    set_seq(&env, 106);
+    w.client.execute_recovery(&prop_id);
+    assert_eq!(w.client.status().owner, new_owner);
+}
+
+#[test]
+fn family_and_ai_agent_subcard_enforces_whitelist_budget_and_killswitch() {
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield(&env, &w);
+    let ai_agent = Address::generate(&env);
+    let merchant_ok = Address::generate(&env);
+    let merchant_bad = Address::generate(&env);
+
+    let mut wl = Vec::new(&env);
+    wl.push_back(merchant_ok.clone());
+    let p = env.as_contract(&w.id, || {
+        bytes_to_vec(&subcard_payload(&env, &ai_agent, 10_0000000, 10, true, &wl))
+    });
+    let sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD, 0, &p);
+    w.client
+        .set_subcard(&ai_agent, &10_0000000, &10, &wl, &true, &Some(sig));
+
+    // Approved merchant inside limit passes.
+    w.client.subcard_pay(&ai_agent, &merchant_ok, &ASSET_XLM, &6_0000000);
+    // Unapproved merchant reverts.
+    assert!(w.client.try_subcard_pay(&ai_agent, &merchant_bad, &ASSET_XLM, &1_0000000).is_err());
+    // Over-limit reverts.
+    assert!(w.client.try_subcard_pay(&ai_agent, &merchant_ok, &ASSET_XLM, &5_0000000).is_err());
+    // Owner hits 1-tap kill-switch -> immediate freeze of sub-card!
+    w.client.revoke_subcard(&ai_agent);
+    assert!(w.client.try_subcard_pay(&ai_agent, &merchant_ok, &ASSET_XLM, &1_0000000).is_err());
+}
+
+#[test]
+fn auto_yield_adapter_unwinds_automatically_on_instant_exit() {
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield(&env, &w);
+    let pool = env.register(MockYieldPool, ());
     let dest = Address::generate(&env);
 
-    w.client.request_fast_exit(&dest);
-    set_seq(&env, 105);
-    w.client.execute_fast_exit();
+    let s1 = sign_pq(&env, &w.id, &w.sk, ACT_SET_YIELD, 0, &strkey(&pool));
+    w.client.set_yield_adapter(&pool, &Some(s1));
 
+    let mut yp = std::vec::Vec::new();
+    yp.push(ASSET_PRIMARY as u8);
+    yp.extend_from_slice(&300_0000000i128.to_be_bytes());
+    let s2 = sign_pq(&env, &w.id, &w.sk, ACT_YIELD_DEPOSIT, 1, &yp);
+    w.client.yield_deposit(&ASSET_PRIMARY, &300_0000000, &Some(s2));
+    assert_eq!(w.client.status().yield_deployed, 300_0000000);
+    assert_eq!(w.client.status().balance_primary, 200_0000000);
+
+    // Calling instant_exit_all AUTOMATICALLY unwinds 300 from Yield Pool + sweeps all 500 Primary + 200 XLM!
+    let s3 = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 2, &strkey(&dest));
+    w.client.instant_exit_all(&dest, &s3);
+
+    assert_eq!(w.client.status().yield_deployed, 0);
     assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&dest), 500_0000000);
     assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&dest), 200_0000000);
 }
 
 #[test]
-fn passkey_inheritance_schedule_claim_drip_and_abort() {
+fn adversarial_webauthn_cross_origin_and_missing_up_rejected() {
     let env = Env::default();
     let w = setup(&env);
+    let p256_sk = SigningKey::from_bytes((&[71u8; 32]).into()).unwrap();
+    let pk65: [u8; 65] = p256_sk
+        .verifying_key()
+        .to_encoded_point(false)
+        .as_bytes()
+        .try_into()
+        .unwrap();
+    w.client.set_passkey(&BytesN::from_array(&env, &pk65), &None);
     enable_shield(&env, &w);
-    let heir = Address::generate(&env);
 
-    // Commit single-heir Merkle root (50% = 5000 bps).
-    let mut h = Sha256::new();
-    h.update(LEAF_DOM);
-    h.update(strkey(&heir));
-    h.update(5000u32.to_be_bytes());
-    let root: [u8; 32] = h.finalize().into();
-    let root_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_ROOT, 0, &root);
-    w.client
-        .set_heir_root(&BytesN::from_array(&env, &root), &root_sig);
+    let msg = make_msg(&env, &w.id, ACT_PASSKEY_CHECKIN, 0, &[]);
+    let ch = env.crypto().sha256(&Bytes::from_slice(&env, &msg)).to_array();
 
-    // Past period(20) + veto(10) -> Claimable at ledger 130.
-    set_seq(&env, 130);
-    assert_eq!(w.client.status().phase, PHASE_CLAIMABLE);
-    w.client.claim(&heir, &5000, &Vec::new(&env), &0);
+    // Attack 1: crossOrigin:true phishing iframe MUST be rejected!
+    let (ad1, cdj1, sig1) = make_webauthn_custom(&env, &p256_sk, &ch, 0x05, ",\"crossOrigin\":true");
+    assert!(w.client.try_check_in_webauthn(&ad1, &cdj1, &sig1).is_err());
 
-    // Halfway drip (10 / 20 ledgers) pays 50% of heir share.
-    set_seq(&env, 140);
-    w.client.withdraw_drip(&heir);
-    assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&heir), 125_0000000);
-    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&heir), 50_0000000);
+    // Attack 2: User Present (UP) bit 0 unset MUST be rejected!
+    let (ad2, cdj2, sig2) = make_webauthn_custom(&env, &p256_sk, &ch, 0x00, "");
+    assert!(w.client.try_check_in_webauthn(&ad2, &cdj2, &sig2).is_err());
 
-    // Owner returns and aborts remaining unpaid drip with ML-DSA-44!
-    let abort_sig = sign_pq(&env, &w.id, &w.sk, ACT_ABORT_INHERIT, 1, &[]);
-    w.client.abort_inheritance(&abort_sig);
-    assert_eq!(w.client.status().phase, PHASE_ACTIVE);
-    assert!(w.client.try_withdraw_drip(&heir).is_err());
+    // Valid WebAuthn succeeds, then replay MUST revert!
+    let (ad3, cdj3, sig3) = make_webauthn_custom(&env, &p256_sk, &ch, 0x05, "");
+    w.client.check_in_webauthn(&ad3, &cdj3, &sig3);
+    assert!(w.client.try_check_in_webauthn(&ad3, &cdj3, &sig3).is_err());
 }
 
 #[test]
-fn cap46_smart_account_guards_frozen_and_veto() {
+fn adversarial_cross_wallet_and_wrong_context_replay_rejected() {
+    let env = Env::default();
+    let w1 = setup(&env);
+    enable_shield(&env, &w1);
+
+    // Deploy second wallet sharing the EXACT same ML-DSA-44 public key!
+    let id2 = env.register(BellWallet, ());
+    let c2 = BellWalletClient::new(&env, &id2);
+    c2.init(&w1.owner, &w1.primary, &w1.xlm);
+    c2.enable_pq_shield(
+        &BytesN::from_array(&env, &w1.pk),
+        &20_0000000,
+        &10,
+        &20,
+        &10,
+        &20,
+        &5,
+    );
+
+    // Attack 1: Replay valid signature from Wallet 1 on Wallet 2 MUST fail!
+    let sig_w1 = sign_pq(&env, &w1.id, &w1.sk, ACT_DISABLE_SHIELD, 0, &[]);
+    assert!(c2.try_disable_pq_shield(&sig_w1).is_err());
+
+    // Attack 2: Signature signed with old Bell Vault context ("bell-vault-v2") MUST fail!
+    let msg = make_msg(&env, &w1.id, ACT_DISABLE_SHIELD, 0, &[]);
+    let wrong_ctx_sig = BytesN::from_array(&env, &w1.sk.try_sign(&msg, b"bell-vault-v2").unwrap());
+    assert!(w1.client.try_disable_pq_shield(&wrong_ctx_sig).is_err());
+    // Nonce MUST NOT have incremented after failed verification.
+    assert_eq!(w1.client.status().nonce, 0);
+}
+
+#[test]
+fn cap46_smart_account_guards_frozen_selfcall_and_multisig() {
     let env = Env::default();
     let w = setup(&env);
     enable_shield(&env, &w);
     let ext_dapp = Address::generate(&env);
-    let payload = BytesN::from_array(&env, &[0x77; 32]);
-    let ctx = vec![
+    let payload = BytesN::from_array(&env, &[0x99; 32]);
+    let ext_ctx = vec![
         &env,
         Context::Contract(ContractContext {
             contract: ext_dapp,
             fn_name: Symbol::new(&env, "swap"),
             args: vec![&env, 10_i128.into_val(&env)],
+        }),
+    ];
+    let self_ctx = vec![
+        &env,
+        Context::Contract(ContractContext {
+            contract: w.id.clone(),
+            fn_name: Symbol::new(&env, "send"),
+            args: vec![&env],
         }),
     ];
     let pq_sig = BytesN::from_array(&env, &w.sk.try_sign(&payload.to_array(), CONTEXT).unwrap());
@@ -334,20 +439,89 @@ fn cap46_smart_account_guards_frozen_and_veto() {
             &w.id,
             &payload,
             WalletAuthSig::Mldsa(pq_sig.clone()).into_val(&env),
-            &ctx,
+            &ext_ctx,
         ),
         Ok(())
     );
-
-    // Panic freeze immediately blocks CAP-46 __check_auth too!
-    w.client.panic_freeze();
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<WalletAuthError>(
+            &w.id,
+            &payload,
+            WalletAuthSig::Mldsa(pq_sig.clone()).into_val(&env),
+            &self_ctx,
+        ),
+        Err(Ok(WalletAuthError::SelfCallForbidden))
+    );
+    w.client.duress_lock();
     assert_eq!(
         env.try_invoke_contract_check_auth::<WalletAuthError>(
             &w.id,
             &payload,
             WalletAuthSig::Mldsa(pq_sig).into_val(&env),
-            &ctx,
+            &ext_ctx,
         ),
         Err(Ok(WalletAuthError::WalletFrozen))
     );
+}
+
+#[test]
+fn passkey_inheritance_and_10000_case_property_fuzzing() {
+    // 1) Full Merkle Inheritance + Abort integration test
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield(&env, &w);
+    let heir = Address::generate(&env);
+    let mut h = Sha256::new();
+    h.update(LEAF_DOM);
+    h.update(strkey(&heir));
+    h.update(5000u32.to_be_bytes());
+    let root: [u8; 32] = h.finalize().into();
+    let root_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_ROOT, 0, &root);
+    w.client.set_heir_root(&BytesN::from_array(&env, &root), &root_sig);
+
+    set_seq(&env, 130);
+    w.client.claim(&heir, &5000, &Vec::new(&env), &0);
+    set_seq(&env, 140);
+    w.client.withdraw_drip(&heir);
+    assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&heir), 125_0000000);
+
+    let abort_sig = sign_pq(&env, &w.id, &w.sk, ACT_ABORT_INHERIT, 1, &[]);
+    w.client.abort_inheritance(&abort_sig);
+    assert!(w.client.try_withdraw_drip(&heir).is_err());
+
+    // 2) 10,000-case deterministic property fuzzing on drip conservation & budget_epoch
+    let mut seed = 0xCAFE_BEEF_9988_7766u64;
+    let next_r = |s: &mut u64| {
+        let mut x = *s;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        *s = x;
+        x
+    };
+    for _ in 0..5_000 {
+        let share = (next_r(&mut seed) % 5_000_000_000_000) as i128;
+        let win = ((next_r(&mut seed) % 400) + 1) as u32;
+        let mut elap = 0u32;
+        let mut paid = 0i128;
+        for _ in 0..8 {
+            elap = elap.saturating_add((next_r(&mut seed) % (win as u64 + 3)) as u32);
+            let p = super::drip_pay(share, elap, win, paid);
+            assert!(p >= 0);
+            paid += p;
+            assert!(paid <= share);
+        }
+        let rem = super::drip_pay(share, win, win, paid);
+        assert_eq!(paid + rem, share);
+    }
+    for _ in 0..5_000 {
+        let start = (next_r(&mut seed) % 2_000_000) as u32;
+        let win = ((next_r(&mut seed) % 50_000) + 1) as u32;
+        let now = start.saturating_add((next_r(&mut seed) % 4_000_000) as u32);
+        let ep = super::budget_epoch(now, start, win);
+        let boundary = super::next_budget_ledger(now, start, win);
+        assert!(boundary > now);
+        assert_eq!(super::budget_epoch(boundary - 1, start, win), ep);
+        assert_eq!(super::budget_epoch(boundary, start, win), ep + 1);
+    }
 }

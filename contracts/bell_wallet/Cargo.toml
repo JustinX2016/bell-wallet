@@ -1,6 +1,6 @@
 [package]
 name = "bell_wallet"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2021"
 publish = false
 description = "Bell Wallet — Consumer Post-Quantum Smart Wallet with Standard/Shield modes, Daily Limits, Dual-Path Fast Full-Exit, and Passive Passkey Inheritance on Stellar Protocol 30"

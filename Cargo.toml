@@ -8,6 +8,10 @@ members = [
 soroban-sdk = "=30.0.0"
 fips204 = { version = "0.4", default-features = false, features = ["ml-dsa-44", "default-rng"] }
 
+[profile.dev]
+debug = 0
+codegen-units = 1
+
 [profile.release]
 opt-level = "z"
 overflow-checks = true
