@@ -1,12 +1,14 @@
 {
   "name": "bell-wallet",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "cargo test --workspace",
     "deploy:testnet": "node scripts/deploy-wallet.mjs",
+    "demo:x402": "node scripts/x402-agent-demo.mjs",
     "icons": "python scripts/generate-icons.py",
+    "store:assets": "python scripts/generate-store-assets.py",
     "build:extension": "node scripts/build-extension.mjs",
     "test:extension": "node scripts/test-extension.mjs",
     "sync:mobile": "node scripts/sync-mobile.mjs"

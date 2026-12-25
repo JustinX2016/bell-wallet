@@ -198,6 +198,7 @@ function updateButtons() {
   el("btn-save-pin").disabled = !has;
   el("btn-shamir").disabled = !has || !state.pqSeedHex;
   el("btn-watchdog").disabled = !has;
+  if (el("btn-swap-exec")) el("btn-swap-exec").disabled = !has || frozen;
 }
 
 function renderStatus(st) {
@@ -236,6 +237,14 @@ function renderStatus(st) {
     el("wallet-addr").textContent = state.walletId;
     el("expert-link").href = `${EXPERT_BASE}/contract/${encodeURIComponent(state.walletId)}`;
     renderSafeQr(el("qr-box"), `web+stellar:pay?destination=${state.walletId}`);
+  }
+  const ma = el("multi-asset-strip");
+  if (ma) {
+    const xlmNum = Number(st.bal_xlm || 0) / 1e7;
+    const priNum = Number(st.bal_primary || 0) / 1e7;
+    const yldNum = Number(st.yield_deployed || 0) / 1e7;
+    const usdStr = state.oraclePrice ? ` · ~$${(xlmNum * state.oraclePrice).toFixed(2)} USD (${state.pegStatus || "OK"})` : "";
+    ma.textContent = `Primary: ${priNum.toFixed(2)} · Yield: ${yldNum.toFixed(2)}${usdStr}`;
   }
   updateButtons();
   updatePreflight();
@@ -623,6 +632,67 @@ document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () 
   if (b.dataset.tab === "dapps") { renderDapps(); refreshRelayer(); }
 }));
 
+// Multi-Asset Oracle Price Guard + Stellar DEX Swap + x402 API Probe
+async function refreshOracleAndQuote() {
+  try {
+    const o = await (await fetch(`${API_BASE}/api/oracle/prices`)).json();
+    if (o.ok) {
+      state.oraclePrice = o.xlmUsd;
+      state.pegStatus = o.pegStatus;
+      if (state.status) renderStatus(state.status);
+    }
+    const pair = (el("swap-pair")?.value || "XLM:USDC").split(":");
+    const amt = Number(el("swap-amt")?.value || 10);
+    const q = await (await fetch(`${API_BASE}/api/dex/quote?from=${encodeURIComponent(pair[0])}&to=${encodeURIComponent(pair[1])}&amount=${encodeURIComponent(amt)}`)).json();
+    if (q.ok) {
+      el("swap-quote-title").textContent = `${q.amountIn} ${q.from} ≈ ${q.estimatedOut} ${q.to} (Min: ${q.minOut})`;
+      el("swap-quote-detail").textContent = `Tỷ giá ${q.rate} · Peg: ${q.pegStatus} · Slippage 1%`;
+    }
+  } catch {
+    if (el("swap-quote-title")) el("swap-quote-title").textContent = "Tỷ giá DEX: bấm Cập nhật để thử lại";
+  }
+}
+
+el("btn-swap-quote")?.addEventListener("click", refreshOracleAndQuote);
+el("swap-pair")?.addEventListener("change", refreshOracleAndQuote);
+el("swap-amt")?.addEventListener("input", refreshOracleAndQuote);
+el("btn-swap-exec")?.addEventListener("click", () => guard(async () => {
+  const pair = (el("swap-pair").value || "XLM:USDC").split(":");
+  const amt = Number(el("swap-amt").value || 10);
+  const q = await (await fetch(`${API_BASE}/api/dex/quote?from=${encodeURIComponent(pair[0])}&to=${encodeURIComponent(pair[1])}&amount=${encodeURIComponent(amt)}`)).json();
+  if (!q.ok) throw new Error(q.error || "Quote failed");
+  if (q.pegStatus !== "HEALTHY") throw new Error("Oracle Price Guard: phát hiện lệch peg, đã tạm chặn Swap!");
+  if (!q.testnetPoolAvailable) {
+    toast(`Đã mô phỏng Pre-Flight Swap: ${q.amountIn} ${q.from} → ${q.estimatedOut} ${q.to} (Min ${q.minOut} · cần pool thanh khoản DEX Testnet cho cặp này)`);
+    logTx(`✓ Swap Pre-Flight: ${q.amountIn} ${q.from} → ${q.estimatedOut} ${q.to}`);
+    return;
+  }
+  const S = sdk();
+  const kp = S.Keypair.fromSecret(state.ownerSecret);
+  const usdc = new S.Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
+  await submitTx(kp, [
+    S.Operation.changeTrust({ asset: usdc }),
+    S.Operation.pathPaymentStrictSend({
+      sendAsset: S.Asset.native(),
+      sendAmount: amt.toFixed(7),
+      destination: kp.publicKey(),
+      destAsset: usdc,
+      destMin: q.minOut.toFixed(7),
+      path: [],
+    }),
+  ], `DEX Swap ${amt} XLM → USDC`);
+  await refreshStatus();
+}));
+
+el("btn-x402-probe")?.addEventListener("click", () => guard(async () => {
+  const out = el("x402-ext-out");
+  out.classList.remove("hidden");
+  out.textContent = "Đang gọi GET /api/x402/market-intel…";
+  const r = await fetch(`${API_BASE}/api/x402/market-intel`);
+  const d = await r.json().catch(() => ({}));
+  out.textContent = `HTTP ${r.status} ${r.status === 402 ? "(Payment Required — Chuẩn x402!)" : ""}\n` + JSON.stringify(d.accepts?.[0] || d, null, 2);
+}));
+
 // Boot
 async function boot() {
   const sess = await chrome.storage.session.get(["activeWallet", "decoyMode"]);
@@ -637,5 +707,6 @@ async function boot() {
   }
   renderDapps();
   refreshRelayer();
+  refreshOracleAndQuote();
 }
 boot();

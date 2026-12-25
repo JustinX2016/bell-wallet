@@ -45,9 +45,36 @@ async function hydrateLiveTelemetry() {
     const h = await res.json();
     const box = el("live-relayer-pill");
     if (box && h.ok) {
-      box.textContent = `Relayer v${h.version} ONLINE · Ledger #${h.latestLedger} · ${h.balanceXlm} XLM Sponsor`;
+      box.textContent = `Relayer v${h.version} ONLINE · Ledger #${h.latestLedger} · ${h.balanceXlm} XLM Sponsor · x402 Paid: ${h.x402PaidCalls || 0}`;
     }
   } catch { /* keep static fallback */ }
+
+  try {
+    const o = await (await fetch("/api/oracle/prices")).json();
+    const strip = el("live-oracle-strip");
+    if (strip && o.ok) {
+      strip.textContent = `✓ Oracle Price Guard (${o.pegStatus}): 1 XLM = $${o.xlmUsd} · USDC = $${o.usdcUsd} · Spread ${o.spreadBps} bps (${o.source})`;
+    }
+  } catch {}
+
+  el("btn-live-x402")?.addEventListener("click", async () => {
+    const strip = el("live-oracle-strip");
+    if (!strip) return;
+    strip.textContent = "Đang gọi GET /api/x402/market-intel (chưa kèm X-Payment-Tx)…";
+    try {
+      const r = await fetch("/api/x402/market-intel");
+      const d = await r.json().catch(() => ({}));
+      const inv = d.accepts?.[0];
+      strip.textContent = `HTTP ${r.status} Payment Required (x402 Live Challenge):\n` + JSON.stringify({
+        scheme: inv?.scheme,
+        amount: inv?.amountDisplay,
+        payToMerchant: inv?.payTo,
+        howToPay: "Mở Bell Wallet App (/wallet/app/) -> Tab 4 -> Chạy Live x402 AI Agent (subcard_pay) hoặc chạy 'npm run demo:x402'",
+      }, null, 2);
+    } catch (e) {
+      strip.textContent = e.message || String(e);
+    }
+  });
 }
 
 // Live Chrome Extension Connector Tester (detects window.bellWallet from extension/inpage.js)

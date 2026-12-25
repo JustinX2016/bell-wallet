@@ -481,6 +481,8 @@ function updateButtons() {
   dis("btn-shamir-verify", !state.shamirShares);
   dis("btn-nfc-write", !state.shamirShares);
 
+  dis("btn-x402-run", !hasW || !solo || frozen || !hasPq);
+  dis("btn-dex-swap", !hasW || frozen);
   dis("btn-sc-create", !hasW || (isShield && (!solo || !hasPq)));
   dis("btn-sc-pay", !hasW || frozen || !state.subCardKp);
   dis("btn-sc-bad", !hasW || frozen || !state.subCardKp);
@@ -1105,7 +1107,7 @@ if (btnScanQr) {
     el("send-to").value = res.destination;
     if (res.amount) el("send-amt").value = res.amount;
     if (typeof window.BellNative.triggerHaptic === "function") window.BellNative.triggerHaptic("medium");
-    updatePreflight();
+    updatePreFlight();
     toast(`Đã quét địa chỉ ${res.destination.slice(0, 6)}…${res.destination.slice(-4)}`);
   }));
 }
@@ -1120,3 +1122,95 @@ if (window.BellNative && typeof window.BellNative.getNativeCapabilities === "fun
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 }
+
+// Live x402 AI Agent Sub-Card Flow (HTTP 402 -> subcard_pay -> HTTP 200 Receipt -> 409 Anti-Replay)
+el("btn-x402-run")?.addEventListener("click", () => guard(async () => {
+  const sdk = getSdk();
+  const out = el("sc-out");
+  out.textContent = "Bước 1/4: AI Agent gọi GET /api/x402/market-intel (chưa trả phí)…";
+  const r1 = await fetch(`${API_BASE}/api/x402/market-intel`);
+  const d1 = await r1.json();
+  if (r1.status !== 402 || !d1.accepts?.[0]) throw new Error(`Kỳ vọng HTTP 402, nhận ${r1.status}`);
+  const inv = d1.accepts[0];
+  out.textContent = `Bước 1/4 ✓ Nhận HTTP 402 Payment Required!\n→ Merchant: ${inv.payTo}\n→ Phí: ${inv.amountDisplay}\n\nBước 2/4: Cấp Thẻ AI Agent (trần 2 XLM, whitelist duy nhất Merchant x402)…`;
+
+  const agentKp = sdk.Keypair.random();
+  await fundTestnet(agentKp.publicKey());
+  const st = await readStatus(state.walletId);
+  const amount = BigInt(inv.amountStroops);
+  const cap = amount * 2n;
+  const payload = subcardPayload(agentKp.publicKey(), cap, DAY_LEDGERS, true, [inv.payTo]);
+  const sig = ml_dsa44.sign(await walletMsg(state.walletId, ACT_SET_SUBCARD, st.nonce, payload), state.mldsaSk, { context: CONTEXT_BYTES });
+  const wallet = new sdk.Contract(state.walletId);
+  await submitTx(state.ownerKp, [wallet.call("set_subcard", scAddr(agentKp.publicKey()), scI128(cap), scU32(DAY_LEDGERS), scBool(true), sdk.xdr.ScVal.scvVec([scAddr(inv.payTo)]), scBytes(sig))], "x402: Cấp Thẻ AI Agent (whitelist Merchant)");
+
+  out.textContent += `\n\nBước 3/4: AI Agent tự động trả ${inv.amountDisplay} qua subcard_pay…`;
+  const payRes = await submitTx(agentKp, [wallet.call("subcard_pay", scAddr(agentKp.publicKey()), scU32(ASSET_XLM), scAddr(inv.payTo), scI128(amount))], `x402: AI Agent subcard_pay (${inv.amountDisplay})`);
+  const txHash = payRes.txHash || payRes.hash;
+
+  out.textContent += `\n\nBước 4/4: Gửi lại Paid API kèm X-Payment-Tx: ${txHash.slice(0, 12)}…`;
+  const r2 = await fetch(`${API_BASE}/api/x402/market-intel`, { headers: { "x-payment-tx": txHash } });
+  const d2 = await r2.json();
+  if (r2.status !== 200 || !d2.paid) throw new Error(d2.error || `API trả HTTP ${r2.status}`);
+  out.textContent = [
+    "✓ HOÀN TẤT LUỒNG AI AGENT x402 THẬT TRÊN STELLAR PROTOCOL 30!",
+    `• Bước 1: HTTP 402 Payment Required → Merchant ${inv.payTo.slice(0, 8)}…`,
+    `• Bước 2: Cấp Sub-Card giới hạn 2 XLM + Merchant Whitelist (ML-DSA-44)`,
+    `• Bước 3: subcard_pay on-chain thành công → TX ${txHash.slice(0, 12)}…`,
+    `• Bước 4: HTTP 200 OK · Xác minh on-chain Ledger #${d2.receipt.ledger}`,
+    `• Dữ liệu Intel trả về: XLM = $${d2.intelligence.oracle.xlmUsd} · Peg = ${d2.intelligence.oracle.pegStatus} · Khuyến nghị = ${d2.intelligence.quantumReadiness.recommendedAction}`,
+  ].join("\n");
+  toast("AI Agent thanh toán x402 thành công (402 → Pay → 200)!");
+}));
+
+// Oracle Price Guard & Stellar DEX Multi-Asset Quote / Swap
+async function refreshOracleAndDex() {
+  try {
+    const o = await (await fetch(`${API_BASE}/api/oracle/prices`)).json();
+    if (o.ok && el("oracle-title")) {
+      el("oracle-title").textContent = `Oracle Price Guard (${o.pegStatus}): 1 XLM = $${o.xlmUsd} · USDC = $${o.usdcUsd} · Spread ${o.spreadBps} bps`;
+      el("oracle-title").style.color = o.pegStatus === "HEALTHY" ? "#99f6e4" : "#f87171";
+      el("oracle-detail").textContent = o.recommendFastExit
+        ? "⚠ PHÁT HIỆN LỆCH PEG! Khuyến nghị mở Tab 2 kích hoạt Rút nhanh 100% (tự động Unwind Yield) ngay lập tức."
+        : `Nguồn: ${o.source} · An toàn để giữ Auto-Yield & Swap DEX.`;
+    }
+  } catch {}
+  try {
+    const pair = (el("dex-pair")?.value || "XLM:USDC").split(":");
+    const amt = Number(el("dex-amt")?.value || 10);
+    const q = await (await fetch(`${API_BASE}/api/dex/quote?from=${encodeURIComponent(pair[0])}&to=${encodeURIComponent(pair[1])}&amount=${encodeURIComponent(amt)}`)).json();
+    if (q.ok && el("dex-quote-out")) {
+      el("dex-quote-out").textContent = `${q.amountIn} ${q.from} ≈ ${q.estimatedOut} ${q.to} (Min nhận: ${q.minOut} · Tỷ giá ${q.rate} · ${q.route.join(" → ")})`;
+    }
+  } catch {}
+}
+el("btn-dex-quote")?.addEventListener("click", refreshOracleAndDex);
+el("dex-pair")?.addEventListener("change", refreshOracleAndDex);
+el("dex-amt")?.addEventListener("input", refreshOracleAndDex);
+el("btn-dex-swap")?.addEventListener("click", () => guard(async () => {
+  const pair = (el("dex-pair").value || "XLM:USDC").split(":");
+  const amt = Number(el("dex-amt").value || 10);
+  const q = await (await fetch(`${API_BASE}/api/dex/quote?from=${encodeURIComponent(pair[0])}&to=${encodeURIComponent(pair[1])}&amount=${encodeURIComponent(amt)}`)).json();
+  if (!q.ok) throw new Error(q.error || "Không lấy được tỷ giá DEX");
+  if (q.pegStatus !== "HEALTHY") throw new Error("Oracle Price Guard đang bật cảnh báo lệch peg — đã chặn Swap!");
+  if (!q.testnetPoolAvailable) {
+    log(`✓ Pre-Flight DEX Swap: ${q.amountIn} ${q.from} → ${q.estimatedOut} ${q.to} (Min ${q.minOut} · Slippage 1%)`);
+    toast(`Pre-Flight Swap hợp lệ: ${q.amountIn} ${q.from} ≈ ${q.estimatedOut} ${q.to}`);
+    return;
+  }
+  const sdk = getSdk();
+  const usdc = new sdk.Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
+  await submitTx(state.ownerKp, [
+    sdk.Operation.changeTrust({ asset: usdc }),
+    sdk.Operation.pathPaymentStrictSend({
+      sendAsset: sdk.Asset.native(),
+      sendAmount: amt.toFixed(7),
+      destination: state.ownerKp.publicKey(),
+      destAsset: usdc,
+      destMin: q.minOut.toFixed(7),
+      path: [],
+    }),
+  ], `Stellar DEX Swap ${amt} XLM → USDC`);
+  toast(`Swap thành công ${amt} XLM → USDC!`);
+}));
+refreshOracleAndDex();

@@ -41,29 +41,52 @@ jobs:
           java-version: "17"
       - name: Sync Bell Wallet web bundle to mobile/www
         run: node scripts/sync-mobile.mjs
-      - name: Generate Capacitor Android project & install Bell icons
+      - name: Generate Capacitor Android & iOS project sync + install Bell icons
         working-directory: mobile
         run: |
           npm install --no-audit --no-fund
           npx cap add android
           python3 ../scripts/prepare-android-native.py
           npx cap sync android
-      - name: Build Android APK (Gradle assembleDebug)
+      - name: Build Android Debug + Signed Release APK
         working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-      - name: Stage versioned APK
+          ./gradlew assembleDebug assembleRelease --no-daemon
+          KS_PATH="/tmp/bell-release.keystore"
+          KS_PASS="${ANDROID_KEYSTORE_PASS:-bellwallet2026}"
+          KS_ALIAS="${ANDROID_KEY_ALIAS:-bellwallet}"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS_PATH"
+          else
+            keytool -genkeypair -v -keystore "$KS_PATH" -alias "$KS_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PASS" -keypass "$KS_PASS" \
+              -dname "CN=Bell Wallet, OU=Post-Quantum Security, O=Bell Protocol, L=Global, C=US"
+          fi
+          BUILD_TOOLS=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
+          UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED="/tmp/bell-aligned.apk"
+          SIGNED="app/build/outputs/apk/release/app-release-signed.apk"
+          "${BUILD_TOOLS}/zipalign" -v -p 4 "$UNSIGNED" "$ALIGNED"
+          "${BUILD_TOOLS}/apksigner" sign --ks "$KS_PATH" --ks-key-alias "$KS_ALIAS" --ks-pass "pass:${KS_PASS}" --out "$SIGNED" "$ALIGNED"
+          "${BUILD_TOOLS}/apksigner" verify --verbose "$SIGNED"
+      - name: Stage versioned Debug & Signed Release APKs
         run: |
           mkdir -p dist
           VER=$(node -p "require('./mobile/package.json').version")
           cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "dist/bell-wallet-v${VER}-android-debug.apk"
-          ls -lh "dist/bell-wallet-v${VER}-android-debug.apk"
-      - name: Upload Android APK artifact
+          cp mobile/android/app/build/outputs/apk/release/app-release-signed.apk "dist/bell-wallet-v${VER}-android-release-signed.apk"
+          ls -lh dist/
+      - name: Upload Android APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: bell-wallet-android-apk
-          path: dist/bell-wallet-*-android-debug.apk
+          path: dist/bell-wallet-*.apk
           if-no-files-found: error
 
   publish-release:
@@ -76,7 +99,7 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      - name: Publish GitHub Release with Extension ZIP & Android APK
+      - name: Publish GitHub Release with Extension ZIP & Signed Android APKs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -86,6 +109,6 @@ jobs:
             gh release upload "$TAG" release-assets/* --clobber
           else
             gh release create "$TAG" release-assets/* \
-              --title "Bell Wallet ${TAG} — Chrome Extension + Android APK + Protocol 30" \
-              --notes "Bell Wallet ${TAG} consumer post-quantum smart wallet on Stellar Protocol 30.\n\nIncludes:\n- Chrome/Brave/Edge Extension (Manifest V3)\n- Native Android APK (Capacitor 6)\n- Web PWA & Product Homepage: https://bell.astroteam.site/wallet/"
+              --title "Bell Wallet ${TAG} — Chrome Extension + Signed Android APK + x402 AI Agent" \
+              --notes "Bell Wallet ${TAG} multi-platform post-quantum smart wallet on Stellar Protocol 30.\n\nIncludes:\n- Chrome/Brave/Edge Extension (Manifest V3 + Multi-Asset DEX Swap + SEP-43/Freighter compatible)\n- Native Android Signed Release & Debug APKs (Capacitor 6 + Local Notifications + Haptics + Camera QR)\n- Live HTTP 402 (x402) AI Agent Sub-Card Payments & Oracle Price Guard\n- Product Homepage & Web App: https://bell.astroteam.site/wallet/"
           fi

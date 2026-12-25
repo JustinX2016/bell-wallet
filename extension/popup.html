@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
-  <title>Bell Wallet Extension v2.1</title>
+  <title>Bell Wallet Extension v2.2</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
@@ -73,6 +73,9 @@
           </div>
           <span id="phase-pill" class="pill">Active</span>
         </div>
+        <div id="multi-asset-strip" class="muted mono" style="margin-top:4px;font-size:11px;color:#99f6e4;">
+          USDC: 0.00 · Yield: 0.00 · Oracle XLM: …
+        </div>
         <p id="wallet-addr" class="muted mono" style="margin-top:4px;">Chưa tạo ví (đang hiển thị mẫu v2)</p>
         <div style="margin-top:8px;">
           <div class="row" style="justify-content:space-between; font-size:11px;">
@@ -112,6 +115,32 @@
         <div class="grid2">
           <button type="button" id="btn-send" class="btn primary" disabled>Gửi (Chủ ví)</button>
           <button type="button" id="btn-send-pq" class="btn ok" disabled>Rút Két ML-DSA</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Swap Đa Tài Sản (Stellar DEX · Oracle Guard)</h3>
+        <div class="grid2">
+          <div class="field">
+            <label for="swap-pair">Cặp Swap</label>
+            <select id="swap-pair">
+              <option value="XLM:USDC">XLM → USDC</option>
+              <option value="USDC:XLM">USDC → XLM</option>
+              <option value="XLM:EURC">XLM → EURC</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="swap-amt">Số lượng đổi</label>
+            <input id="swap-amt" type="number" step="1" min="1" value="10">
+          </div>
+        </div>
+        <div id="swap-quote-box" class="pf-box">
+          <strong id="swap-quote-title" style="color:#99f6e4;">Đang tải tỷ giá Stellar DEX…</strong>
+          <div id="swap-quote-detail" class="muted">Slippage guard 1% · Oracle Peg Health.</div>
+        </div>
+        <div class="grid2">
+          <button type="button" id="btn-swap-quote" class="btn ghost">Cập nhật Tỷ giá</button>
+          <button type="button" id="btn-swap-exec" class="btn ok" disabled>Swap DEX (Testnet)</button>
         </div>
       </div>
 
@@ -200,12 +229,14 @@
       </div>
 
       <div class="card">
-        <h3>Watchdog 24/7 &amp; Hợp đồng Testnet v2</h3>
+        <h3>Watchdog 24/7, x402 API &amp; Hợp đồng Testnet v2</h3>
         <pre id="relayer-out" class="out">Đang kiểm tra Relayer…</pre>
         <div class="row" style="margin-top:8px;">
           <button type="button" id="btn-watchdog" class="btn ok" disabled>Đăng ký Watchdog</button>
+          <button type="button" id="btn-x402-probe" class="btn primary">Thử API x402 (HTTP 402)</button>
           <a id="expert-link" class="btn ghost" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer">Stellar Expert ↗</a>
         </div>
+        <pre id="x402-ext-out" class="out hidden"></pre>
       </div>
     </section>
   </main>

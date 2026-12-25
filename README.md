@@ -1,15 +1,19 @@
-# Bell Wallet (`v2.1.0`)
+# Bell Wallet (`v2.2.0`)
 
 **Multi-Platform Consumer Post-Quantum Smart Wallet on Stellar Protocol 30 — parallel sibling product to [Bell Vault](https://github.com/JustinX2016/bell-vault).**
 
-Start immediately as an everyday zero-friction Stellar wallet (`MODE_STANDARD`), or enable **Post-Quantum Shield (`MODE_SHIELD`)** anytime for NIST FIPS 204 `ML-DSA-44` (`CAP-87`) protection, fixed-window daily spending limits, anti-phishing Trusted Contacts, 0-gas Passkey spending with passive check-in, Dual-Path Fast Full-Exit (with automatic Auto-Yield unwind), Duress Silent Lock, `2-of-3` Social Recovery, Family & AI Agent Sub-Cards, and Private Merkle Inheritance.
+Start immediately as an everyday zero-friction Stellar wallet (`MODE_STANDARD`), or enable **Post-Quantum Shield (`MODE_SHIELD`)** anytime for NIST FIPS 204 `ML-DSA-44` (`CAP-87`) protection, fixed-window daily spending limits, anti-phishing Trusted Contacts, **Live HTTP 402 (`x402`) AI Agent Sub-Cards**, **Oracle Price Guard & Multi-Asset Stellar DEX Swap**, 0-gas Passkey spending with passive check-in, Dual-Path Fast Full-Exit (with automatic Auto-Yield unwind), Duress Silent Lock, `2-of-3` Social Recovery, and Private Merkle Inheritance.
 
 - **Product Homepage**: https://bell.astroteam.site/wallet/
 - **Live Web Wallet App (PWA Offline)**: https://bell.astroteam.site/wallet/app/
-- **Chrome / Brave / Edge Extension (`Manifest V3`)**: [`extension/`](./extension) · [Download `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v2.1.0.zip)
-- **Mobile App (Android `.apk` & iOS Native — Capacitor 6)**: [`mobile/`](./mobile) · [GitHub Releases](https://github.com/JustinX2016/bell-wallet/releases)
-- **Shared Gasless Relayer & 24/7 Watchdog (`v2.1.0`)**: https://bell.astroteam.site/api/health
-- **Security Audit & Penetration Report**: [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md)
+- **Chrome / Brave / Edge Extension (`v2.2.0`, Manifest V3 + Multi-Asset Swap)**: [`extension/`](./extension) · [Download `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v2.2.0.zip)
+- **Mobile App (Signed Android APK & iOS — Capacitor 6)**: [`mobile/`](./mobile) · [GitHub Releases](https://github.com/JustinX2016/bell-wallet/releases)
+- **Live Gasless Relayer, Oracle Price Guard & HTTP 402 Paid API (`v2.2.0`)**:
+  - Health: https://bell.astroteam.site/api/health
+  - Oracle Price Guard: https://bell.astroteam.site/api/oracle/prices
+  - Stellar DEX Quote: https://bell.astroteam.site/api/dex/quote?from=XLM&to=USDC&amount=10
+  - Live x402 Paid API: https://bell.astroteam.site/api/x402/market-intel
+- **DoraHacks Submission Kit & Privacy Policy**: [`docs/DORAHACKS_SUBMISSION.md`](./docs/DORAHACKS_SUBMISSION.md) · [`docs/PRIVACY.md`](./docs/PRIVACY.md) · [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md)
 - **SEP-55 Build Provenance & App CI**: [`release.yml`](./.github/workflows/release.yml) · [`build-apps.yml`](./.github/workflows/build-apps.yml)
 
 ---

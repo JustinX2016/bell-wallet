@@ -46,12 +46,16 @@
 
   const provider = Object.freeze({
     isBellWallet: true,
-    version: "2.1.0",
+    version: "2.2.0",
     protocol: "stellar-protocol-30",
     isConnected: () => request("isConnected"),
+    isAllowed: async () => Boolean((await request("isConnected")).connected),
+    setAllowed: () => request("requestAccess"),
     requestAccess: () => request("requestAccess"),
     getAddress: () => request("getAddress"),
+    getPublicKey: async () => (await request("getAddress")).address,
     getNetwork: () => request("getNetwork"),
+    getNetworkDetails: () => request("getNetwork"),
     getWalletState: () => request("getWalletState"),
     signTransaction: (xdr, opts = {}) => request("signTransaction", { xdr: String(xdr || ""), ...opts }),
     signMessage: (message, opts = {}) => request("signMessage", { message: String(message || ""), ...opts }),
@@ -67,5 +71,5 @@
   } catch {
     window.bellWallet = provider;
   }
-  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "2.1.0" } }));
+  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "2.2.0" } }));
 })();

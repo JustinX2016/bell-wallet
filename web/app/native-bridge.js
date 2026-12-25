@@ -158,6 +158,43 @@ export async function nativeBiometricPrompt(reason = "Xác thực sinh trắc h�
   return false;
 }
 
+export async function notifySecurityAlert(title, body) {
+  try {
+    const cap = typeof window !== "undefined" ? window.Capacitor : null;
+    const ln = cap && cap.Plugins && cap.Plugins.LocalNotifications;
+    if (ln && typeof ln.schedule === "function") {
+      await ln.requestPermissions?.();
+      await ln.schedule({ notifications: [{ id: Date.now() % 100000, title, body, schedule: { at: new Date(Date.now() + 250) } }] });
+      return true;
+    }
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification(title, { body });
+      return true;
+    }
+  } catch { /* ignore notification errors */ }
+  return false;
+}
+
+export async function saveNativePreference(key, value) {
+  try {
+    const cap = typeof window !== "undefined" ? window.Capacitor : null;
+    const prefs = cap && cap.Plugins && cap.Plugins.Preferences;
+    if (prefs && typeof prefs.set === "function") {
+      await prefs.set({ key, value: String(value) });
+      return;
+    }
+    localStorage.setItem(`bell_pref_${key}`, String(value));
+  } catch { /* ignore */ }
+}
+
 if (typeof window !== "undefined") {
-  window.BellNative = { getNativeCapabilities, parseStellarQr, scanStellarQr, triggerHaptic, nativeBiometricPrompt };
+  window.BellNative = {
+    getNativeCapabilities,
+    parseStellarQr,
+    scanStellarQr,
+    triggerHaptic,
+    nativeBiometricPrompt,
+    notifySecurityAlert,
+    saveNativePreference,
+  };
 }

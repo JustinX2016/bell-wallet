@@ -45,7 +45,7 @@
           <p class="hero-lead" data-i18n="hero_p">Dùng mượt như ví thường hoặc bật khiên NIST FIPS 204 ML-DSA-44 chỉ với 1 chạm: hạn mức chi tiêu theo ngày, chống lừa đảo ví lạ, rút nhanh 100% hai lộ trình, Duress PIN ví mồi, thẻ phụ AI Agent và kế thừa Passkey 0 gas.</p>
           <div class="cta-row">
             <a class="btn primary" href="./app/" data-i18n="cta_web">Mở Web Wallet App →</a>
-            <a class="btn ok" href="./downloads/bell-wallet-extension-v2.1.0.zip" download data-i18n="cta_ext">Tải Chrome Extension (.zip)</a>
+            <a class="btn ok" href="./downloads/bell-wallet-extension-v2.2.0.zip" download data-i18n="cta_ext">Tải Chrome Extension (.zip)</a>
             <a class="btn" href="#download" data-i18n="cta_mob">Tải Mobile App (Android / iOS)</a>
           </div>
           <div class="proof-strip">
@@ -89,10 +89,10 @@
           </div>
 
           <div class="ext-float">
-            <h4><span>Chrome Extension MV3</span><span class="mini-pill">v2.1</span></h4>
-            <p>Kết nối dApp Stellar qua <code>window.bellWallet</code> có lớp kiểm duyệt Pre-Flight trước mọi chữ ký.</p>
+            <h4><span>Chrome Extension MV3</span><span class="mini-pill">v2.2</span></h4>
+            <p>Kết nối dApp Stellar &amp; Bell Vault Pro qua <code>window.bellWallet</code> kèm Multi-Asset Swap &amp; Pre-Flight Guard.</p>
             <div class="ext-row"><span>Sign Engine</span><span>ML-DSA-44 + Ed25519</span></div>
-            <div class="ext-row"><span>Storage</span><span>PIN AES-256-GCM</span></div>
+            <div class="ext-row"><span>Swap &amp; x402</span><span>DEX + HTTP 402 Ready</span></div>
             <div class="ext-row"><span>Watchdog</span><span style="color:#5eead4;">24/7 ONLINE</span></div>
           </div>
         </div>
@@ -266,11 +266,14 @@
               <p id="live-relayer-pill" style="margin-top:4px;font-size:12.5px;color:#99f6e4;">Đang kiểm tra trạng thái Relayer &amp; Watchdog 24/7…</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="btn-live-x402" class="btn sm primary">Thử API x402 (HTTP 402)</button>
               <a class="btn sm ok" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer">Báo cáo Security Audit ↗</a>
+              <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/DORAHACKS_SUBMISSION.md" target="_blank" rel="noreferrer">DoraHacks Pitch &amp; Demo ↗</a>
               <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/actions/runs/51761924777" target="_blank" rel="noreferrer">SEP-55 Attestation PASS ↗</a>
             </div>
           </div>
-          <div id="live-tx-preview" class="chip-list" style="margin-top:14px;"></div>
+          <div id="live-oracle-strip" class="live-box" style="margin-top:12px;">Đang tải Live Oracle Price Guard &amp; HTTP 402 Paid API…</div>
+          <div id="live-tx-preview" class="chip-list" style="margin-top:12px;"></div>
         </div>
 
         <div class="table-wrap">
@@ -354,12 +357,12 @@
             <h3>Chrome / Brave / Edge Extension</h3>
             <p>Ví tiện ích mở rộng đầy đủ PIN/Duress, Pre-Flight Guard, Rút nhanh 100%, Shamir 2-of-3 và dApp Connector <code>window.bellWallet</code>.</p>
             <ol class="step-list">
-              <li>Tải gói <code>bell-wallet-extension-v2.1.0.zip</code> và giải nén.</li>
+              <li>Tải gói <code>bell-wallet-extension-v2.2.0.zip</code> và giải nén.</li>
               <li>Mở <code>chrome://extensions</code> → bật <strong>Developer mode</strong>.</li>
               <li>Chọn <strong>Load unpacked</strong> → trỏ vào thư mục vừa giải nén.</li>
             </ol>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <a class="btn primary sm" href="./downloads/bell-wallet-extension-v2.1.0.zip" download>Tải Extension (.zip)</a>
+              <a class="btn primary sm" href="./downloads/bell-wallet-extension-v2.2.0.zip" download>Tải Extension v2.2 (.zip)</a>
               <button type="button" id="btn-test-ext" class="btn ok sm">Kết nối thử Extension</button>
               <button type="button" id="btn-test-ext-sign" class="btn sm" disabled>Ký thử ML-DSA-44</button>
             </div>
@@ -379,8 +382,8 @@
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <a class="btn primary sm" href="./downloads/bell-wallet-v2.1.0-android-debug.apk" download>Tải Android APK (4.2 MB)</a>
-              <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/releases/tag/v2.1.0" target="_blank" rel="noreferrer">GitHub Release v2.1.0 ↗</a>
+              <a class="btn primary sm" href="./downloads/bell-wallet-v2.2.0-android-release-signed.apk" download>Tải Android Signed APK</a>
+              <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/releases/latest" target="_blank" rel="noreferrer">GitHub Release v2.2 ↗</a>
               <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/tree/main/mobile" target="_blank" rel="noreferrer">Mã nguồn iOS/Android ↗</a>
             </div>
           </article>
@@ -408,19 +411,20 @@
   <footer class="foot">
     <div class="wrap foot-in">
       <div>
-        <strong style="color:#fff;">Bell Wallet v2.1</strong> · Post-Quantum Consumer Smart Wallet on Stellar Protocol 30
+        <strong style="color:#fff;">Bell Wallet v2.2</strong> · Post-Quantum Consumer Smart Wallet on Stellar Protocol 30
       </div>
       <div class="foot-links">
         <a href="./app/">Web App</a>
-        <a href="./downloads/bell-wallet-extension-v2.1.0.zip" download>Chrome Extension</a>
-        <a href="./downloads/bell-wallet-v2.1.0-android-debug.apk" download>Android APK</a>
+        <a href="./downloads/bell-wallet-extension-v2.2.0.zip" download>Chrome Extension</a>
+        <a href="./downloads/bell-wallet-v2.2.0-android-release-signed.apk" download>Android APK</a>
         <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
         <a href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer">Security Audit</a>
+        <a href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/PRIVACY.md" target="_blank" rel="noreferrer">Privacy Policy</a>
         <a href="/">Bell Vault Pro</a>
       </div>
     </div>
   </footer>
 
-  <script type="module" src="./landing.js?v=2.1.0"></script>
+  <script type="module" src="./landing.js?v=2.2.0"></script>
 </body>
 </html>

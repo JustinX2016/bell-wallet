@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bell Wallet App v2.1 — Ví Hậu Lượng Tử, Rút Nhanh 2FA, NFC/Shamir &amp; Thẻ Phụ</title>
+  <title>Bell Wallet App v2.2 — Ví Hậu Lượng Tử, x402 AI Agent, DEX Swap &amp; NFC/Shamir</title>
   <meta name="description" content="Ứng dụng ví thông minh Bell Wallet v2.1 trên Stellar Protocol 30: Standard hoặc Post-Quantum ML-DSA-44, PIN 6 số, Duress PIN, Khôi phục 2-of-3 & NFC/Shamir, Thẻ phụ AI Agent, Auto-Yield và Kế thừa Passkey 0 gas.">
   <meta name="theme-color" content="#1d4ed8">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,14 +12,14 @@
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
-  <link rel="stylesheet" href="../styles.css?v=2.1.0">
+  <link rel="stylesheet" href="../styles.css?v=2.2.0">
 </head>
 <body>
   <header class="topbar">
     <div class="wrap topbar-in">
       <a class="brand" href="../">
         <img src="../assets/logo.svg" alt="Bell Wallet" width="32" height="32">
-        <span>Bell <b>Wallet</b> <small style="font-size:11px; color:#93c5fd;">App v2.1</small></span>
+        <span>Bell <b>Wallet</b> <small style="font-size:11px; color:#93c5fd;">App v2.2</small></span>
       </a>
       <div class="top-right">
         <span id="mode-pill" class="badge">STANDARD WALLET</span>
@@ -278,27 +278,48 @@
     <section id="pane-subcards" class="pane">
       <div class="grid-2" style="margin-bottom:14px;">
         <div class="card hi">
-          <h3>Thẻ Chi Tiêu Phụ · Gia đình &amp; AI Agent (x402 / MPP)</h3>
-          <p class="muted" style="margin-bottom:10px;">Cấp thẻ phụ có trần chi tiêu cố định (2 XLM / chu kỳ) + danh sách merchant được phép. Chủ ví tắt thẻ 1 chạm bất kỳ lúc nào (<code>revoke_subcard</code>).</p>
+          <h3>Thẻ Chi Tiêu Phụ · Gia đình &amp; AI Agent (Live HTTP 402 / x402)</h3>
+          <p class="muted" style="margin-bottom:10px;">Cấp thẻ phụ có trần chi tiêu cố định (2 XLM / chu kỳ) + danh sách merchant được phép. Chạy luồng <strong>AI Agent x402 thật</strong>: gặp <code>HTTP 402</code> → tự trả qua <code>subcard_pay</code> → mở khóa dữ liệu <code>HTTP 200</code>!</p>
           <div class="action-row" style="margin-bottom:10px;">
-            <button type="button" class="btn primary sm" id="btn-sc-create" disabled>1. Cấp Thẻ AI Agent / Gia đình (2 XLM)</button>
-            <button type="button" class="btn ok sm" id="btn-sc-pay" disabled>2. Thẻ trả Merchant hợp lệ (1 XLM)</button>
-            <button type="button" class="btn ghost sm" id="btn-sc-bad" disabled>3. Thử Merchant lạ (Chặn On-Chain)</button>
-            <button type="button" class="btn danger sm" id="btn-sc-revoke" disabled>4. Tắt Thẻ Ngay (Kill-Switch)</button>
+            <button type="button" class="btn white sm" id="btn-x402-run" disabled>🤖 Chạy Live x402 AI Agent (402 → Pay → 200)</button>
+            <button type="button" class="btn primary sm" id="btn-sc-create" disabled>1. Cấp Thẻ (2 XLM)</button>
+            <button type="button" class="btn ok sm" id="btn-sc-pay" disabled>2. Trả Merchant hợp lệ (1 XLM)</button>
+            <button type="button" class="btn ghost sm" id="btn-sc-bad" disabled>3. Thử Merchant lạ (Chặn)</button>
+            <button type="button" class="btn danger sm" id="btn-sc-revoke" disabled>4. Kill-Switch</button>
           </div>
-          <pre id="sc-out" class="out-box">Chưa cấp thẻ phụ nào trong phiên này.</pre>
+          <pre id="sc-out" class="out-box">Bật Shield ở Tab 2, sau đó bấm "Chạy Live x402 AI Agent" để thử thanh toán Paid API chuẩn HTTP 402 thật trên Testnet.</pre>
         </div>
 
         <div class="card">
-          <h3>Auto-Yield RWA &amp; Nạp Đa Chuỗi (Circle CCTP / Anchor)</h3>
-          <p class="muted" style="margin-bottom:10px;">Tiền nhàn rỗi trong Két Hậu Lượng Tử có thể sinh lời qua Yield Adapter (Blend / DeFindex / RWA T-Bills) và <strong>tự động kéo về ví khi gọi Rút nhanh 100% hoặc khi mở pha Kế thừa</strong>.</p>
-          <div style="padding:12px; border-radius:11px; background:var(--bg-2); border:1px solid var(--line); margin-bottom:10px; font-size:12px;">
-            <strong style="color:#99f6e4;">Cầu nối Nạp tiền 1 bước (CCTP USDC &amp; Anchor SEP-24)</strong>
-            <p class="muted" style="margin:4px 0 8px;">Chuyển USDC từ Ethereum / Base / Arbitrum / Solana về thẳng địa chỉ Bell Wallet trên Stellar qua Circle CCTP hoặc nạp VND/USD qua Anchor:</p>
-            <div class="mono" id="bridge-dest" style="padding:8px; border-radius:8px; background:var(--bg); border:1px solid var(--line); margin-bottom:8px;">Tạo ví để lấy địa chỉ nhận đa chuỗi</div>
+          <h3>Oracle Price Guard, Swap DEX &amp; Auto-Yield / CCTP</h3>
+          <div id="oracle-guard-box" style="padding:10px 12px; border-radius:11px; background:var(--bg-2); border:1px solid var(--line-hi); margin-bottom:10px; font-size:12px;">
+            <strong id="oracle-title" style="color:#99f6e4;">Oracle Price Guard: Đang tải tỷ giá Stellar Horizon…</strong>
+            <div id="oracle-detail" class="muted" style="margin-top:2px;">Giám sát Peg USDC/EURC · Đề xuất Rút nhanh 100% + Auto-Unwind Yield nếu phát hiện lệch peg.</div>
+          </div>
+
+          <div style="padding:10px 12px; border-radius:11px; background:var(--bg-2); border:1px solid var(--line); margin-bottom:10px;">
+            <strong style="font-size:12.5px; color:#93c5fd;">Swap Đa Tài Sản (Stellar DEX · Slippage Guard 1%)</strong>
+            <div class="grid-2" style="gap:8px; margin:8px 0;">
+              <select id="dex-pair">
+                <option value="XLM:USDC">XLM → USDC</option>
+                <option value="USDC:XLM">USDC → XLM</option>
+                <option value="XLM:EURC">XLM → EURC</option>
+              </select>
+              <input id="dex-amt" type="number" min="1" step="1" value="10" placeholder="Số lượng">
+            </div>
+            <p class="muted mono" id="dex-quote-out" style="font-size:11.5px; margin:0 0 8px;">Đang lấy báo giá DEX…</p>
             <div class="action-row">
-              <button type="button" class="btn ghost sm" id="btn-copy-bridge" disabled>Copy Địa chỉ Nhận CCTP</button>
-              <a class="btn ghost sm" href="https://developers.stellar.org/docs/build/apps/cross-chain" target="_blank" rel="noreferrer">Tài liệu CCTP Stellar ↗</a>
+              <button type="button" class="btn ghost sm" id="btn-dex-quote">Lấy Báo giá DEX</button>
+              <button type="button" class="btn ok sm" id="btn-dex-swap" disabled>Swap DEX (Pre-Flight)</button>
+            </div>
+          </div>
+
+          <div style="padding:10px 12px; border-radius:11px; background:var(--bg-2); border:1px solid var(--line); margin-bottom:8px; font-size:12px;">
+            <strong style="color:#99f6e4;">Cầu nối Nạp tiền 1 bước (CCTP USDC &amp; Anchor SEP-24)</strong>
+            <div class="mono" id="bridge-dest" style="padding:7px; border-radius:8px; background:var(--bg); border:1px solid var(--line); margin:6px 0;">Tạo ví để lấy địa chỉ nhận đa chuỗi</div>
+            <div class="action-row">
+              <button type="button" class="btn ghost sm" id="btn-copy-bridge" disabled>Copy Địa chỉ CCTP</button>
+              <a class="btn ghost sm" href="https://developers.stellar.org/docs/build/apps/cross-chain" target="_blank" rel="noreferrer">Tài liệu CCTP ↗</a>
             </div>
           </div>
           <p class="muted" style="font-size:12px;">Trạng thái Yield Adapter on-chain: <strong id="yield-state" class="mono">Chưa cấu hình (0 deployed)</strong></p>
@@ -366,7 +387,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite">OK</div>
   <script src="../vendor/stellar-sdk.min.js"></script>
-  <script type="module" src="./native-bridge.js?v=2.1.0"></script>
-  <script type="module" src="../wallet.js?v=2.1.0"></script>
+  <script type="module" src="./native-bridge.js?v=2.2.0"></script>
+  <script type="module" src="../wallet.js?v=2.2.0"></script>
 </body>
 </html>
