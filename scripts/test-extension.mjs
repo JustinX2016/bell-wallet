@@ -77,6 +77,14 @@ for (const f of jsTargets) {
   assert.ok(!/\beval\s*\(/.test(src), `eval() found in ${f}`);
   assert.ok(!/\bnew\s+Function\s*\(/.test(src), `new Function() found in ${f}`);
   assert.ok(!/\.innerHTML\s*=/.test(src) || f.endsWith("wallet.js"), `unexpected .innerHTML assignment in ${f}`);
+  assert.ok(!/\bnew\s+(?:sdk|getSdk)\s*\(\)\./.test(src), `JS operator-precedence bug (new sdk().X) found in ${f}`);
+}
+// Verify Extension popup reads exact Rust WalletStatus field names
+{
+  const popSrc = readFileSync(path.join(extDir, "popup.js"), "utf8");
+  assert.ok(popSrc.includes("balance_xlm"), "popup.js must read WalletStatus.balance_xlm");
+  assert.ok(popSrc.includes("balance_primary"), "popup.js must read WalletStatus.balance_primary");
+  assert.ok(popSrc.includes("st.spent"), "popup.js must read WalletStatus.spent");
 }
 
 // 3. Test Mobile QR URI parser

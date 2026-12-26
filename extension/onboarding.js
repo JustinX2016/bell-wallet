@@ -50,10 +50,11 @@ function scAddr(a) { return sdk().Address.fromString(a).toScVal(); }
 function scBytes(u8) { return sdk().xdr.ScVal.scvBytes(u8); }
 function scU32(v) { return sdk().xdr.ScVal.scvU32(Number(v)); }
 function scI128(v) {
+  const S = sdk();
   const n = BigInt(v);
-  return sdk().xdr.ScVal.scvI128(new sdk().xdr.Int128Parts({
-    hi: sdk().xdr.Int64.fromString((n >> 64n).toString()),
-    lo: sdk().xdr.Uint64.fromString((n & ((1n << 64n) - 1n)).toString()),
+  return S.xdr.ScVal.scvI128(new S.xdr.Int128Parts({
+    hi: S.xdr.Int64.fromString((n >> 64n).toString()),
+    lo: S.xdr.Uint64.fromString((n & ((1n << 64n) - 1n)).toString()),
   }));
 }
 

@@ -105,10 +105,11 @@ function scBytes(u8) { return sdk().xdr.ScVal.scvBytes(u8); }
 function scU32(v) { return sdk().xdr.ScVal.scvU32(Number(v)); }
 function scBool(v) { return sdk().xdr.ScVal.scvBool(Boolean(v)); }
 function scI128(v) {
+  const S = sdk();
   const n = BigInt(v);
-  return sdk().xdr.ScVal.scvI128(new sdk().xdr.Int128Parts({
-    hi: sdk().xdr.Int64.fromString((n >> 64n).toString()),
-    lo: sdk().xdr.Uint64.fromString((n & ((1n << 64n) - 1n)).toString()),
+  return S.xdr.ScVal.scvI128(new S.xdr.Int128Parts({
+    hi: S.xdr.Int64.fromString((n >> 64n).toString()),
+    lo: S.xdr.Uint64.fromString((n & ((1n << 64n) - 1n)).toString()),
   }));
 }
 
@@ -231,9 +232,9 @@ function updateButtons() {
 function renderTokens(st) {
   const host = el("token-list");
   host.replaceChildren();
-  const xlm = Number(st?.bal_xlm || 0) / 1e7;
-  const usdc = Number(st?.bal_primary || 0) / 1e7;
-  const yld = Number(st?.yield_deployed || 0) / 1e7;
+  const xlm = Number(st?.balance_xlm ?? st?.bal_xlm ?? 0) / 1e7;
+  const usdc = Number(st?.balance_primary ?? st?.bal_primary ?? 0) / 1e7;
+  const yld = Number(st?.yield_deployed ?? 0) / 1e7;
   const items = [
     { sym: "XLM", name: "Stellar Lumens", bal: `${xlm.toFixed(2)} XLM`, sub: `≈ $${(xlm * state.oraclePrice).toFixed(2)} USD` },
     { sym: "USDC", name: "Circle USD (SAC)", bal: `${usdc.toFixed(2)} USDC`, sub: `Peg: ${state.pegStatus}` },
@@ -269,7 +270,7 @@ function renderStatus(st) {
     el("phase-pill").textContent = "Active";
     el("limit-txt").textContent = te("limit_none");
     el("limit-bar").style.width = "0%";
-    renderTokens({ bal_xlm: 125_000_000n, bal_primary: 0n, yield_deployed: 0n });
+    renderTokens({ balance_xlm: 125_000_000n, balance_primary: 0n, yield_deployed: 0n });
     updateButtons();
     return;
   }
@@ -282,12 +283,13 @@ function renderStatus(st) {
   pill.className = `pill ${frozen ? "frozen" : shield ? "shield" : ""}`;
   el("phase-pill").textContent = ["Active", "Veto", "Claimable", "Streaming"][Number(st.phase)] || "Active";
 
-  const xlm = Number(st.bal_xlm || 0) / 1e7;
-  el("bal-xlm").textContent = fmtXlm(st.bal_xlm);
+  const xlmRaw = st.balance_xlm ?? st.bal_xlm ?? 0;
+  const xlm = Number(xlmRaw) / 1e7;
+  el("bal-xlm").textContent = fmtXlm(xlmRaw);
   el("bal-usd").textContent = `≈ $${(xlm * state.oraclePrice).toFixed(2)} USD · Oracle ${state.pegStatus}`;
 
   const lim = Number(st.daily_limit || 0);
-  const spent = Number(st.spent_today || 0);
+  const spent = Number(st.spent ?? st.spent_today ?? 0);
   if (!shield || lim === 0) {
     el("limit-txt").textContent = te("limit_none");
     el("limit-bar").style.width = "0%";
@@ -344,7 +346,7 @@ function updatePreflight() {
     return;
   }
   const lim = Number(st.daily_limit || 0) / 1e7;
-  const spent = Number(st.spent_today || 0) / 1e7;
+  const spent = Number(st.spent ?? st.spent_today ?? 0) / 1e7;
   const rem = Math.max(0, lim - spent);
   const untrusted = Number(st.untrusted_limit || 0) / 1e7;
   const trusted = state.trustedCache.has(to) || Boolean(label);
@@ -686,7 +688,7 @@ el("btn-unlock-go").addEventListener("click", () => guard(async () => {
       state.walletId = state.walletId || WALLET_CONFIG.walletId;
       state.ownerPub = state.ownerPub || "GDECOYSTANDARDWALLETBELLV3";
       await syncBackgroundSession();
-      renderStatus({ mode: 0, phase: 0, bal_xlm: 125_000_000n });
+      renderStatus({ mode: 0, phase: 0, balance_xlm: 125_000_000n });
       showView("home");
       return;
     }
