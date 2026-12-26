@@ -27,7 +27,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RPC_URL = "https://soroban-testnet.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const CONTEXT = new TextEncoder().encode("bell-wallet-v2");
-const VERSION = "4.1.0";
+const VERSION = "4.1.1";
 const FEE = "50000000";
 
 const ACT_SET_YIELD = 13;

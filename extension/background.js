@@ -364,15 +364,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           ? msg.accounts
           : (cleanActive ? [cleanActive] : []);
         const sessionAccounts = rawList.map(sanitizeSessionWallet).filter(Boolean);
-        // v4.1.0: capture signing secrets into worker RAM (they are NOT stored in the session bag).
-        sessionSecrets.clear();
+        // v4.1.1: capture signing secrets into worker RAM (they are NOT stored in the session bag).
+        // NEVER wipe a live RAM secret just because a caller sent a secret-stripped wallet: the popup
+        // re-broadcasts its sanitized session on every refreshAll(). Only EXT_LOCK_SESSION clears.
         for (const a of (Array.isArray(msg.accounts) ? msg.accounts : [])) {
           const k = secretKeyOf(a);
-          if (k && a && a.ownerSecret) sessionSecrets.set(k, String(a.ownerSecret));
+          const secret = String((a && a.ownerSecret) || "");
+          if (k && /^S[A-Z2-7]{55}$/.test(secret)) sessionSecrets.set(k, secret);
         }
         if (msg.wallet && msg.wallet.ownerSecret) {
           const k = secretKeyOf(msg.wallet);
-          if (k) sessionSecrets.set(k, String(msg.wallet.ownerSecret));
+          const secret = String(msg.wallet.ownerSecret);
+          if (k && /^S[A-Z2-7]{55}$/.test(secret)) sessionSecrets.set(k, secret);
         }
         await chrome.storage.session.set({
           activeWallet: cleanActive,
@@ -381,6 +384,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         updateBadge(cleanActive);
         if (cleanActive) await resetAutoLock();
         sendResponse({ ok: true });
+        return;
+      }
+
+      if (msg.type === "EXT_GET_SESSION_SECRET") {
+        // v4.1.1: popup signer hydration. Trusted extension pages only (checked above), and only
+        // ever the ACTIVE account's key — never an arbitrary key id, never logged.
+        const { activeWallet } = await getSessionWallet();
+        const k = activeWallet ? secretKeyOf(activeWallet) : "";
+        const secret = k ? String(sessionSecrets.get(k) || "") : "";
+        if (!secret) {
+          sendResponse({ ok: false, error: "No signing secret in worker memory", secret: "" });
+          return;
+        }
+        sendResponse({ ok: true, secret });
         return;
       }
 

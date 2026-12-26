@@ -1,9 +1,9 @@
-# Bell Wallet (`v4.1.0`) — The Guarded Stellar Wallet
+# Bell Wallet (`v4.1.1`) — The Guarded Stellar Wallet
 
 **Open-source, non-custodial Stellar wallet combining everyday Mainnet & Testnet Checking (`G…`) with an opt-in Soroban Protocol 30 Quantum Vault (`C…`) — English Default + full EN/VI support — sibling product to [Bell Vault](https://github.com/JustinX2016/bell-vault).**
 
 - **Product Homepage**: https://bell.astroteam.site/wallet/
-- **Chrome / Brave / Edge Extension (`v4.1.0` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.1.0` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.1.0-cws.zip)
+- **Chrome / Brave / Edge Extension (`v4.1.1` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.1.1` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.1.1-cws.zip)
 - **Web App & Pro Vault Portal (Offline PWA)**: https://bell.astroteam.site/wallet/app/
 - **0-Gas Passkey Signer Bridge (FIDO2 P-256 + WebCrypto PoP)**: https://bell.astroteam.site/wallet/p.html
 - **Mobile Native (`mobile/`)**: *Frozen / Coming Soon — use the Chrome Extension MV3 or Offline Web PWA while shared native plugins are developed.*
@@ -53,18 +53,28 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 
 ---
 
-## What's New in `v4.1.0`
+## What's New in `v4.1.1`
 
-### 0. Website Uplift — "Aurora"
+> **Client-only patch — no contract change.** The deployed wasm (`764807a1…`, `55,260 bytes`), the reference contract ID and every transaction hash below are byte-identical to the `v4.1.0` deployment: nothing was redeployed, re-initialized or migrated, and no vault needs migrating. Sections §1–§3 are the `v4.1.0` feature set, unchanged.
+
+### 0. Client Patch — Signer Hydration & Deposit Reliability
+- **Deposits could never reach the chain (P0)**: the popup reached the signing step with an empty `ownerSecret` (the service worker sanitizes secrets out of payloads, and `syncBackgroundSession` rewrote a missing one as `""`), so `Keypair.fromSecret("")` threw and a deposit silently died before broadcast. Signing now goes through one `ownerKeypair()` helper: use `state.ownerSecret` when present, else request the active wallet's key from the service worker over a new popup-gated `EXT_GET_SESSION_SECRET` message (the same `isTrustedExtensionSender` check as `EXT_GET_SIGNING_SECRET`, one wallet only, never logged, never written to `chrome.storage`), else fall back to the existing passcode unlock. Activation, deposit and the related vault actions all sign through it.
+- **Deposits are reviewed exactly like sends**: `depositToVaultFlow` is gated by `authorizeTx` with `requirePasscode: !state.ownerSecret`, so a missing secret opens the passcode modal instead of failing with a cryptic toast.
+- **The in-RAM session secret is no longer clobbered**: the service worker keeps its secret when an incoming wallet payload carries none, and the popup omits `ownerSecret` instead of sending `""`; clearing happens only on explicit lock/logout. dApp signing therefore still works after a `refreshAll`.
+- **"+ Deposit" no longer deploys an empty vault**: with no vault, activation runs *with* an initial deposit — default `min(25 XLM, spendable above the 2 XLM reserve)` — and if that lands under `1 XLM` it fails early with an actionable error naming the reserve and the minimum funding needed. The toast reports what actually happened (`Quantum Vault activated · deposited 25 XLM from Checking`, or an explicit "empty vault" note when nothing moved).
+- **The deposit affordance survives a failed simulation**: an RPC hiccup in `status()` no longer hides the deposit card — the vault card still renders (balances marked unavailable) with `+ Deposit` disabled and a "network unavailable, retry" hint, or the Activate CTA when no vault exists.
+- **One reserve constant, honest errors**: a single `2 XLM` reserve (`popup.js: VAULT_DEPOSIT_RESERVE_XLM`) drives availability math, the amount modal's max and validation — the old `checking.xlm - 1` off-by-one is gone and prefills are never `0` — and "no vault yet" is no longer reported as the misleading "No active Checking account." A missing key now surfaces through `ownerKeypair()`: the passcode modal, or "No local signing key — restore your 12-word phrase or .bellkey.json backup first."
+
+### 1. Website Uplift — "Aurora"
 - Homepage and Web App share a new ambient layer: fixed multi-stop aurora gradients, a slow bloom behind the hero headline, platinum gradient display type, glass nav, CTA light sweep, ticker edge fades with hover pause, pointer-tracked spotlight inside feature cards, and an IntersectionObserver scroll-reveal system (staggered, disabled under `prefers-reduced-motion` and fully visible without JS).
 - A live **on-chain reference vault strip** under the hero CTAs links the shipped contract to Stellar Expert.
 
-### 1. Checking (`G…`) + Opt-In Quantum Vault (`C…`) Dual-Bucket Architecture
+### 2. Checking (`G…`) + Opt-In Quantum Vault (`C…`) Dual-Bucket Architecture
 - **Checking (`G…`) on Stellar Mainnet & Testnet**: Standards-compliant 12-word BIP-39 / SEP-0005 (`m/44'/148'/0'`) account ready in ~1 second (0 on-chain TXs) with a mandatory 2-word backup verification quiz. Directly compatible with CEX deposits, Freighter-compatible dApps (`window.bellWallet` + non-clobbering Freighter shim), and **1-TX Direct Horizon DEX Swap (`XLM ⇄ USDC`)** with automatic USDC trustline creation.
 - **Quantum Vault (`C…`) — Protocol 30 Testnet Preview**: Atomic 1-TX `init_shielded(...)` deployment using a **deterministic contract salt** (`SHA-256("bell-wallet-v4:" || ownerPub || vaultIndex)`). Restoring your 12-word phrase alone automatically rediscovers both `Checking (G…)` and `Quantum Vault (C…)` via offline `predictContractId()` + Horizon legacy contract scan, and verifies on-chain `WalletStatus.mldsa_pk_hash` to warn immediately if keys were rotated.
 - **Zero Relayer SPOF**: Shared [`web/soroban-client.js`](./web/soroban-client.js) queries `horizon.stellar.org`, `mainnet.sorobanrpc.com`, `horizon-testnet.stellar.org`, and `soroban-testnet.stellar.org` directly for balances, Horizon + Soroban contract events activity, and DEX strict-send path quotes.
 
-### 2. Contract & Security Hardening (`v4.0.1`)
+### 3. Contract & Security Hardening (`v4.0.1`)
 - **Closed 20s `execute_fast_exit` Bypass**: Enforces `MIN_EXIT_COOLDOWN = 17_280` ledgers (~24 hours) on-chain in `enable_pq_shield`, `init_shielded`, and `set_schedule`, and enforces `require_solo(&env)` on BOTH `request_fast_exit` and `execute_fast_exit` so 2-of-3 Guardians can never be bypassed by a single classical key.
 - **Independent Per-Asset Spending & Anti-Phishing Caps**: `set_asset_limit(asset, daily_limit, untrusted_limit, sig_mldsa)` separates `XLM` (`ASSET_XLM = 2`) and `USDC` (`ASSET_PRIMARY = 1`) allowances on-chain so an XLM cap never unlocks USDC spending. Deleting an Address Book contact calls `set_trusted_contact(addr, false)` on-chain when Quantum Shield is active.
 - **WebAuthn UV Enforcement & Cryptographic PoP**: Contract `verify_webauthn_challenge` requires `(flags & 0x05) == 0x05` (both User Present and User Verified). Mobile Passkey registration (`web/p.html` + `web/passkey-bridge.js`) immediately runs a Proof-of-Possession `navigator.credentials.get(...)` verified locally via WebCrypto (`verifyWebAuthnAssertionLocal`) before submitting `set_passkey` on-chain. Passkey polling runs inside `extension/background.js` so Hybrid Bluetooth/PC flows survive popup closure.
@@ -74,7 +84,7 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 
 ---
 
-## Live Testnet Reference Deployment (`v4.1.0` · 2026-12-26)
+## Live Testnet Reference Deployment (`v4.1.1` · 2026-12-26)
 
 - **Contract ID**: [`CDUC2GFLDAUHLWMJXWR5AQOO5W2EOWYXVT2Q5CJMAX37OLFJG4ABUPAJ`](https://stellar.expert/explorer/testnet/contract/CDUC2GFLDAUHLWMJXWR5AQOO5W2EOWYXVT2Q5CJMAX37OLFJG4ABUPAJ) (deterministic salt + 1-TX `init_shielded`)
 - **Wasm Hash (SHA-256)**: `764807a1e3c52ebd218023003838f8395beb35041950c00d45835d1d7fc47fd7` (`55,260 bytes`, spec-shaken by `stellar-cli 30.1.0`)
@@ -105,7 +115,7 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 # Run full Rust workspace security, per-asset cap, WebAuthn UV & fuzz test suite
 cargo test --workspace
 
-# Build Chrome Web Store MV3 Extension package (v4.1.0) & run automated regression tests
+# Build Chrome Web Store MV3 Extension package (v4.1.1) & run automated regression tests
 npm install
 node scripts/build-extension.mjs
 node scripts/test-extension.mjs
@@ -121,7 +131,7 @@ npm run deploy:v4
 ```text
 contracts/bell_wallet      Soroban Protocol 30 Quantum Vault contract (ML-DSA-44, per-asset caps, init_shielded)
 contracts/bell_yield_pool  Per-depositor locked yield adapter test contract (unused in consumer Extension UI)
-extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.1.0 (Checking G... + Quantum Vault C...)
+extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.1.1 (Checking G... + Quantum Vault C...)
 web/                       Product Homepage (/), Offline Web PWA (/app/), 0-Gas Passkey Signer (p.html), shared soroban-client.js & crypto-ux.js
 mobile/                    Capacitor Native Mobile wrapper (frozen / coming soon)
 docs/                      PRIVACY.md, CHROME_WEB_STORE_LISTING.md, SECURITY_AUDIT.md, DORAHACKS_SUBMISSION.md

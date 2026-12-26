@@ -1,6 +1,6 @@
 {
   "product": "Bell Wallet",
-  "version": "4.1.0",
+  "version": "4.1.1",
   "network": "testnet",
   "networkPassphrase": "Test SDF Network ; September 2015",
   "rpc": "https://soroban-testnet.stellar.org",

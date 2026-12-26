@@ -249,7 +249,14 @@ function applyAccount(acc) {
 async function syncBackgroundSession() {
   const wallet = activeAccountObj();
   if (wallet) state.accounts = mergeVaultAccounts(state.accounts, [wallet]);
-  await chrome.runtime.sendMessage({ type: "EXT_SET_SESSION", wallet, accounts: state.accounts });
+  // v4.1.1: never broadcast an empty ownerSecret — a secret-stripped payload must not look like
+  // "this wallet has no key" to background.js (which keeps live RAM secrets instead of wiping them).
+  const scrub = (a) => (a && typeof a === "object" && !a.ownerSecret
+    ? Object.fromEntries(Object.entries(a).filter(([k]) => k !== "ownerSecret"))
+    : a);
+  const payloadWallet = wallet ? scrub(wallet) : wallet;
+  const payloadAccounts = Array.isArray(state.accounts) ? state.accounts.map(scrub) : state.accounts;
+  await chrome.runtime.sendMessage({ type: "EXT_SET_SESSION", wallet: payloadWallet, accounts: payloadAccounts });
   if (wallet) {
     try {
       const meta = state.accounts.map((a) => ({
@@ -277,6 +284,64 @@ async function unlockAccountSecretFromVault(passcode) {
       || (state.ownerPub && a.ownerPub === state.ownerPub),
   ) || unlocked.snapshot;
   return { unlocked, account: match };
+}
+
+// ---------- v4.1.1: Signer hydration (the popup must never sign with an empty secret) ----------
+// chrome.storage.session never carries the Ed25519 secret (background.js strips it); the worker
+// keeps it in RAM. Ask the worker first; if the worker is cold, unlock the local encrypted vault.
+function isStellarSecret(v) {
+  return /^S[A-Z2-7]{55}$/.test(String(v || ""));
+}
+
+async function hydrateOwnerSecretSilently() {
+  if (isStellarSecret(state.ownerSecret)) return true;
+  if (!state.ownerPub) return false;
+  try {
+    const res = await chrome.runtime.sendMessage({ type: "EXT_GET_SESSION_SECRET" });
+    const secret = String(res?.secret || "");
+    if (res?.ok && isStellarSecret(secret)) {
+      state.ownerSecret = secret;
+      return true;
+    }
+  } catch { /* worker cold or message failed — fall back to the local encrypted vault */ }
+  return false;
+}
+
+async function ownerKeypair(passcode = "") {
+  const S = sdk();
+  const finish = (secret) => {
+    const kp = S.Keypair.fromSecret(secret);
+    if (state.ownerPub && kp.publicKey() !== state.ownerPub) {
+      throw new Error("Signing key does not match the account on screen — lock & unlock Bell Wallet to resync.");
+    }
+    return kp;
+  };
+  if (!isStellarSecret(state.ownerSecret)) await hydrateOwnerSecretSilently();
+  if (isStellarSecret(state.ownerSecret)) return finish(state.ownerSecret);
+
+  let pass = String(passcode || sessionPasscode || "");
+  if (!pass) {
+    if (!(await hasPinVault())) {
+      throw new Error("No local signing key — restore your 12-word phrase or .bellkey.json backup first.");
+    }
+    pass = String(await openModal({
+      title: "Unlock Signing Key",
+      desc: "Your Checking key is not in this popup's memory. Enter your Bell Wallet passcode to unlock it locally for this action.",
+      label1: "Bell Wallet Passcode / PIN",
+      type1: "password",
+      ph1: "Enter passcode…",
+      okLabel: "Unlock & Sign",
+    }) || "");
+    if (!pass) throw new Error("Unlock cancelled — nothing was signed.");
+    sessionPasscode = pass;
+  }
+  const { account } = await unlockAccountSecretFromVault(pass);
+  if (!account || !isStellarSecret(account.ownerSecret)) {
+    throw new Error("Encrypted vault has no signing key — restore your 12-word phrase or .bellkey.json backup.");
+  }
+  state.ownerSecret = account.ownerSecret;
+  state.ownerPub = state.ownerPub || account.ownerPub || "";
+  return finish(state.ownerSecret);
 }
 
 async function resolvePqSecretKey(passcode) {
@@ -449,6 +514,32 @@ function updateButtons() {
   renderShieldSettings();
 }
 
+// v4.1.1 (fix 4): the deposit affordance stays on screen even when status() simulation fails.
+function renderVaultDepositAvailability(online) {
+  const btn = el("btn-vault-deposit");
+  if (btn) {
+    btn.disabled = !online;
+    btn.title = online
+      ? "Move XLM from Checking into your Quantum Vault"
+      : "Vault status unavailable — check your connection and retry";
+  }
+  const host = el("vault-active-body");
+  if (!host) return;
+  let hint = el("vault-deposit-hint");
+  if (!hint) {
+    hint = document.createElement("p");
+    hint.id = "vault-deposit-hint";
+    hint.className = "muted";
+    hint.style.marginTop = "6px";
+    const actions = el("btn-vault-manage")?.parentElement;
+    (actions || host).appendChild(hint);
+  }
+  hint.textContent = online
+    ? ""
+    : "Network unavailable — vault balances and deposit are paused until the next successful refresh.";
+  hint.classList.toggle("hidden", online);
+}
+
 function renderHomeBuckets() {
   const net = activeNet();
   const st = state.status;
@@ -525,12 +616,26 @@ function renderHomeBuckets() {
     el("vault-inactive-cta").classList.add("hidden");
     el("vault-active-body").classList.add("hidden");
   } else if (!state.walletId || !st) {
-    el("vlt-addr-short").textContent = "Not activated";
+    el("vlt-addr-short").textContent = state.walletId ? shortAddr(state.walletId) : "Not activated";
     vltBadge.textContent = "PQ SHIELD · ML-DSA-44";
     vltBadge.className = "bucket-badge is-pq";
     el("vault-mainnet-note").classList.add("hidden");
-    el("vault-inactive-cta").classList.remove("hidden");
-    el("vault-active-body").classList.add("hidden");
+    if (state.walletId) {
+      // v4.1.1 (fix 4): vault exists but status() could not be read (RPC hiccup) — keep the
+      // deposit path visible (disabled, with an honest hint) instead of hiding the whole card.
+      el("vault-inactive-cta").classList.add("hidden");
+      el("vault-active-body").classList.remove("hidden");
+      el("vlt-xlm").textContent = "—";
+      el("vlt-xlm-usd").textContent = "status unavailable";
+      el("vlt-usdc").textContent = "—";
+      el("vlt-usdc-usd").textContent = "status unavailable";
+      el("limit-txt").textContent = "Unavailable — retry";
+      el("limit-bar").style.width = "0%";
+      renderVaultDepositAvailability(false);
+    } else {
+      el("vault-inactive-cta").classList.remove("hidden");
+      el("vault-active-body").classList.add("hidden");
+    }
   } else {
     el("vlt-addr-short").textContent = shortAddr(state.walletId);
     vltBadge.textContent = frozen ? "FROZEN" : shield ? (state.coldPqMode ? "COLD-PQ · ML-DSA-44" : "PQ SHIELD · ML-DSA-44") : "STANDARD VAULT";
@@ -538,6 +643,7 @@ function renderHomeBuckets() {
     el("vault-mainnet-note").classList.add("hidden");
     el("vault-inactive-cta").classList.add("hidden");
     el("vault-active-body").classList.remove("hidden");
+    renderVaultDepositAvailability(true);
 
     el("vlt-xlm").textContent = vltXlm.toFixed(2);
     el("vlt-xlm-usd").textContent = `$${(vltXlm * state.xlmUsd).toFixed(2)}`;
@@ -1248,7 +1354,7 @@ async function finalizePasskeyRegistration(res, expectedChallengeHex, passcode =
   const S = sdk();
   const pk65 = fromHex(res.pk65Hex);
   const st = await simRead(S, state.walletId, "status", [], net);
-  const kp = S.Keypair.fromSecret(state.ownerSecret);
+  const kp = await ownerKeypair(passcode);
   let sigVal = S.xdr.ScVal.scvVoid();
   if (Number(st.mode) === 1) {
     const pqSkHex = await resolvePqSecretKey(passcode);
@@ -1300,7 +1406,7 @@ async function resumeCompletedBackgroundPasskey() {
 async function activateQuantumVaultFlow(initialDepositXlm = 0) {
   const net = activeNet();
   if (!net.supportsQuantumVault) throw new Error("Quantum Vault is currently a Stellar Protocol 30 Testnet Preview.");
-  if (!state.ownerPub || !state.ownerSecret) throw new Error("No active Checking account.");
+  if (!state.ownerPub) throw new Error("No Checking account in this popup — restore or add an account first.");
 
   const chk = await getHorizonBalances(state.ownerPub, net);
   state.checking = chk;
@@ -1320,14 +1426,17 @@ async function activateQuantumVaultFlow(initialDepositXlm = 0) {
       ["Exit Cooldown", "24h (17,280 ledgers)"],
       ...(initialDepositXlm > 0 ? [["Initial Deposit", `${initialDepositXlm} XLM`]] : []),
     ],
-    requirePasscode: true,
+    // v4.1.1: do not re-ask for a passcode the popup already holds. The passcode IS still
+    // required while the PQ secret is only inside the encrypted vault, because the next step
+    // (unlockAccountSecretFromVault below) cannot decrypt it without a real passcode.
+    requirePasscode: !state.ownerSecret || !state.pqSkHex,
     policyTitle: "NIST FIPS 204 ML-DSA-44 Shield",
     policyDesc: "Deploys a deterministic C… Quantum Vault recoverable from your 12-word phrase, initialized atomically with init_shielded.",
     okLabel: "Activate Vault",
   });
 
   const S = sdk();
-  const kp = S.Keypair.fromSecret(state.ownerSecret);
+  const kp = await ownerKeypair(passcode);
   const vaultIndex = Number(state.vaultIndex || 0);
   const salt = await deriveDeterministicVaultSalt(kp.publicKey(), vaultIndex);
   const predictedCid = predictContractId(S, kp.publicKey(), salt, net.passphrase);
@@ -1423,32 +1532,69 @@ async function activateQuantumVaultFlow(initialDepositXlm = 0) {
 
   await persistActiveVault("Save activated Quantum Vault into your encrypted vault.", null, passcode);
   await refreshAll();
-  toast("✓ Quantum Vault activated & shielded!");
+  toast(initialDepositXlm > 0
+    ? `✓ Quantum Vault activated · deposited ${Number(initialDepositXlm).toFixed(2)} XLM from Checking`
+    : "✓ Quantum Vault activated (empty vault — move XLM in with + Deposit)");
+}
+
+// v4.1.1 (fix 5): ONE reserve constant shared by availability math, modal max and validation.
+const VAULT_DEPOSIT_RESERVE_XLM = 2;
+
+function spendableCheckingXlm() {
+  const bal = Number(state.checking.xlm || 0);
+  if (!Number.isFinite(bal)) return 0;
+  return Math.max(0, Math.floor((bal - VAULT_DEPOSIT_RESERVE_XLM) * 100) / 100);
 }
 
 async function depositToVaultFlow(suggestedXlm = 0) {
+  // v4.1.1 (fix 3): with no vault, activate WITH an initial deposit — never deploy an empty vault
+  // and call it a successful deposit.
   if (!state.walletId) {
-    await activateQuantumVaultFlow(suggestedXlm);
+    const avail = spendableCheckingXlm();
+    const want = Number(suggestedXlm) > 0 ? Number(suggestedXlm) : Math.min(25, avail);
+    const initial = Math.min(want, avail);
+    if (initial < 1) {
+      throw new Error(`Quantum Vault is not activated yet, and Checking has only ${Number(state.checking.xlm || 0).toFixed(2)} XLM. Keep ${VAULT_DEPOSIT_RESERVE_XLM} XLM for fees and fund at least ${(VAULT_DEPOSIT_RESERVE_XLM + 1).toFixed(2)} XLM first.`);
+    }
+    await activateQuantumVaultFlow(Math.round(initial * 100) / 100);
     return;
   }
-  const availXlm = Math.max(0, Math.floor((state.checking.xlm - 2) * 100) / 100);
+  const availXlm = spendableCheckingXlm();
+  if (availXlm < 1) {
+    throw new Error(`Not enough spendable XLM in Checking — keep ${VAULT_DEPOSIT_RESERVE_XLM} XLM for Stellar fees (available: ${availXlm.toFixed(2)} XLM).`);
+  }
+  const prefill = Math.min(Math.max(Number(suggestedXlm) || 0, 1), availXlm);
   const valStr = await openModal({
     title: "Deposit XLM to Quantum Vault",
-    desc: `Move XLM from Checking (G…) into your ML-DSA-44 Vault (${shortAddr(state.walletId)}). Available: ${availXlm.toFixed(2)} XLM.`,
+    desc: `Move XLM from Checking (G…) into your ML-DSA-44 Vault (${shortAddr(state.walletId)}). Available to deposit: ${availXlm.toFixed(2)} XLM (${VAULT_DEPOSIT_RESERVE_XLM} XLM stays in Checking for fees).`,
     label1: "Amount (XLM)",
     type1: "number",
     ph1: "e.g. 25",
-    val1: String(suggestedXlm > 0 ? Math.min(suggestedXlm, availXlm) : Math.min(25, availXlm)),
+    val1: prefill.toFixed(2),
     okLabel: "Deposit to Vault",
   });
   if (valStr === null) return;
   const amt = Number(valStr);
   if (!Number.isFinite(amt) || amt <= 0) throw new Error("Enter a valid deposit amount > 0");
-  if (amt > state.checking.xlm - 1) throw new Error("Leave at least 1 XLM reserve in Checking for Stellar fees.");
+  if (amt > availXlm) throw new Error(`Maximum deposit is ${availXlm.toFixed(2)} XLM — keep ${VAULT_DEPOSIT_RESERVE_XLM} XLM in Checking for Stellar fees.`);
 
   const S = sdk();
   const net = activeNet();
-  const kp = S.Keypair.fromSecret(state.ownerSecret);
+  // v4.1.1 (fix 1): hydrate the signer silently first, then review (passcode only if hydration failed).
+  await hydrateOwnerSecretSilently();
+  const { passcode } = await authorizeTx({
+    badge: "DEPOSIT TO VAULT",
+    title: `Deposit ${amt.toFixed(2)} XLM`,
+    rows: [
+      ["From", `Checking (${shortAddr(state.ownerPub)})`],
+      ["To Vault", shortAddr(state.walletId)],
+      ["Amount", `${amt.toFixed(2)} XLM`],
+      ["On-Chain Call", "deposit(from, asset=2, amount)"],
+    ],
+    requirePasscode: !state.ownerSecret,
+    okLabel: `Deposit ${amt.toFixed(2)} XLM`,
+  });
+  const kp = await ownerKeypair(passcode);
   const { hash } = await submitSorobanTx(
     S,
     kp,
@@ -1649,7 +1795,7 @@ function renderContacts() {
           okLabel: "Revoke On-Chain & Remove",
         });
         const S = sdk();
-        const kp = S.Keypair.fromSecret(state.ownerSecret);
+        const kp = await ownerKeypair(passcode);
         const pqSkHex = await resolvePqSecretKey(passcode);
         const curSt = await simRead(S, state.walletId, "status", [], net);
         const payload = concatBytes(enc.encode(c.address), new Uint8Array([0]));
@@ -1967,7 +2113,6 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
   const assetId = asset === "USDC" ? ASSET_PRIMARY : ASSET_XLM;
   const net = activeNet();
   const S = sdk();
-  const kp = S.Keypair.fromSecret(state.ownerSecret);
   const label = resolveLabelForAddress(to);
   const kind = state.sendRoute.kind;
 
@@ -1993,11 +2138,13 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
     } else {
       ops.push(S.Operation.payment({ destination: to, asset: destAsset, amount: amtNum.toFixed(7) }));
     }
+    const kp = await ownerKeypair();
     const { hash } = await submitClassicHorizonTx(S, kp, ops, `Send ${amtNum.toFixed(2)} ${asset}`, net);
     recordSessionTx(`Send ${amtNum.toFixed(2)} ${asset} (Checking)`, hash);
     toast(`✓ Sent ${amtNum.toFixed(2)} ${asset}!`);
   } else if (kind === "checking_deposit_vault") {
-    await authorizeTx({
+    await hydrateOwnerSecretSilently();
+    const { passcode } = await authorizeTx({
       badge: "DEPOSIT TO VAULT",
       title: `Deposit ${amtNum.toFixed(2)} ${asset}`,
       rows: [
@@ -2005,9 +2152,10 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
         ["To Vault", shortAddr(state.walletId)],
         ["Amount", `${amtNum.toFixed(2)} ${asset}`],
       ],
-      requirePasscode: false,
+      requirePasscode: !state.ownerSecret,
       okLabel: `Deposit ${amtNum.toFixed(2)} ${asset}`,
     });
+    const kp = await ownerKeypair(passcode);
     const { hash } = await submitSorobanTx(
       S,
       kp,
@@ -2030,6 +2178,7 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
       okLabel: `Transfer ${amtNum.toFixed(2)} ${asset}`,
     });
     const sacId = asset === "USDC" ? net.usdcSac : net.nativeSac;
+    const kp = await ownerKeypair();
     const { hash } = await submitSorobanTx(
       S,
       kp,
@@ -2091,6 +2240,7 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
       requirePasscode: false,
       okLabel: `Send ${amtNum.toFixed(2)} ${asset}`,
     });
+    const kp = await ownerKeypair();
     const { hash } = await submitSorobanTx(
       S,
       kp,
@@ -2120,6 +2270,7 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
     const payload = concatBytes(new Uint8Array([assetId]), i128be(amtStroops), enc.encode(to));
     const msg = await walletMsg(state.walletId, ACT_SEND_PQ, BigInt(st.nonce), payload, net.passphrase);
     const sig = ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES });
+    const kp = await ownerKeypair(passcode);
     const { hash } = await submitSorobanTx(
       S,
       kp,
@@ -2229,7 +2380,7 @@ el("btn-swap-exec").addEventListener("click", () => guard(async () => {
 
   try {
     const S = sdk();
-    const kp = S.Keypair.fromSecret(state.ownerSecret);
+    const kp = await ownerKeypair();
     const usdc = new S.Asset("USDC", net.usdcIssuer);
     const sendAsset = from === "USDC" ? usdc : S.Asset.native();
     const destAsset = to === "USDC" ? usdc : S.Asset.native();
@@ -2356,7 +2507,7 @@ el("btn-enable-shield").addEventListener("click", () => guard(async () => {
 
   const net = activeNet();
   const S = sdk();
-  const kp = S.Keypair.fromSecret(state.ownerSecret);
+  const kp = await ownerKeypair(passcode);
   const { account } = await unlockAccountSecretFromVault(passcode);
   const seed = account?.mnemonic
     ? await derivePqSeedFromMnemonic(account.mnemonic, Number(account.vaultIndex || 0))
@@ -2421,7 +2572,7 @@ async function updateAssetCapsFlow(assetId, sym, dailyNum, untrustedNum) {
 
   const net = activeNet();
   const S = sdk();
-  const kp = S.Keypair.fromSecret(state.ownerSecret);
+  const kp = await ownerKeypair(passcode);
   const pqSkHex = await resolvePqSecretKey(passcode);
   const st = await simRead(S, state.walletId, "status", [], net);
   const dailyStroops = BigInt(Math.round(dailyNum * 1e7));
@@ -2555,7 +2706,7 @@ el("btn-rotate-mldsa").addEventListener("click", () => guard(async () => {
   });
   const net = activeNet();
   const S = sdk();
-  const kp = S.Keypair.fromSecret(state.ownerSecret);
+  const kp = await ownerKeypair(passcode);
   const oldPqSkHex = await resolvePqSecretKey(passcode);
   const st = await simRead(S, state.walletId, "status", [], net);
   const newSeed = crypto.getRandomValues(new Uint8Array(32));
@@ -2595,7 +2746,7 @@ el("btn-disable-shield").addEventListener("click", () => guard(async () => {
   });
   const net = activeNet();
   const S = sdk();
-  const kp = S.Keypair.fromSecret(state.ownerSecret);
+  const kp = await ownerKeypair(passcode);
   const pqSkHex = await resolvePqSecretKey(passcode);
   const st = await simRead(S, state.walletId, "status", [], net);
   const msg = await walletMsg(state.walletId, ACT_DISABLE_SHIELD, BigInt(st.nonce), new Uint8Array(0), net.passphrase);
@@ -2634,7 +2785,7 @@ el("btn-exec-exit").addEventListener("click", () => guard(async () => {
     requirePasscode: true,
     okLabel: "Sweep 100% Now",
   });
-  const kp = S.Keypair.fromSecret(state.ownerSecret);
+  const kp = await ownerKeypair(passcode);
   const pqSkHex = await resolvePqSecretKey(passcode);
   const msg = await walletMsg(state.walletId, ACT_INSTANT_EXIT, BigInt(st.nonce), enc.encode(to), net.passphrase);
   const sig = ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES });
@@ -2652,7 +2803,7 @@ el("btn-exec-exit").addEventListener("click", () => guard(async () => {
 }));
 
 el("btn-panic").addEventListener("click", () => guard(async () => {
-  await authorizeTx({
+  const { passcode } = await authorizeTx({
     badge: "EMERGENCY · FREEZE",
     title: "Panic Freeze Vault Now?",
     danger: true,
@@ -2665,9 +2816,10 @@ el("btn-panic").addEventListener("click", () => guard(async () => {
   });
   const net = activeNet();
   const S = sdk();
+  const kp = await ownerKeypair(passcode);
   const { hash } = await submitSorobanTx(
     S,
-    S.Keypair.fromSecret(state.ownerSecret),
+    kp,
     [new S.Contract(state.walletId).call("panic_freeze")],
     "Panic Freeze",
     net,
@@ -2690,7 +2842,7 @@ el("btn-unfreeze").addEventListener("click", () => guard(async () => {
   });
   const net = activeNet();
   const S = sdk();
-  const kp = S.Keypair.fromSecret(state.ownerSecret);
+  const kp = await ownerKeypair(passcode);
   const pqSkHex = await resolvePqSecretKey(passcode);
   const st = await simRead(S, state.walletId, "status", [], net);
   const msg = await walletMsg(state.walletId, ACT_UNFREEZE, BigInt(st.nonce), new Uint8Array(0), net.passphrase);
@@ -2766,7 +2918,7 @@ el("btn-add-trusted").addEventListener("click", () => guard(async () => {
       okLabel: "Save & Trust On-Chain",
     });
     const S = sdk();
-    const kp = S.Keypair.fromSecret(state.ownerSecret);
+    const kp = await ownerKeypair(passcode);
     const pqSkHex = await resolvePqSecretKey(passcode);
     const st = await simRead(S, state.walletId, "status", [], net);
     const payload = concatBytes(enc.encode(addr), new Uint8Array([1]));

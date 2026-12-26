@@ -1,5 +1,5 @@
 import { ml_dsa44 } from "./vendor/pq-bundle.js";
-import { WALLET_CONFIG } from "./config.js?v=2.0.0";
+import { WALLET_CONFIG } from "./config.js?v=4.1.3";
 import {
   decryptPayload,
   encryptPayload,
@@ -14,7 +14,7 @@ import {
   shamirSplit2of3,
   toHex,
   unlockPinVault,
-} from "./crypto-ux.js?v=2.0.0";
+} from "./crypto-ux.js?v=4.1.3";
 
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
 const CONTEXT_BYTES = new TextEncoder().encode("bell-wallet-v2");
