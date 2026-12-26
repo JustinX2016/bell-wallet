@@ -1,12 +1,13 @@
-// Bell Wallet v2.2.0 — Offline App-Shell Service Worker (Zero External CDNs)
-const CACHE = "bell-wallet-shell-v2.2.0";
+// Bell Wallet v3.0.0 — Offline App-Shell Service Worker (Zero External CDNs)
+const CACHE = "bell-wallet-shell-v3.0.0";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./native-bridge.js?v=2.2.0",
+  "./i18n.js?v=3.0.0",
+  "./native-bridge.js?v=3.0.0",
   "../styles.css?v=2.2.0",
-  "../wallet.js?v=2.2.0",
+  "../wallet.js?v=3.0.0",
   "../crypto-ux.js",
   "../config.js",
   "../assets/logo.svg",

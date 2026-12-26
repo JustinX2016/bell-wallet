@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Welcome to Bell Wallet — Guided Setup</title>
+  <link rel="stylesheet" href="onboarding.css">
+</head>
+<body>
+  <header class="ob-top">
+    <div class="brand">
+      <img src="assets/icon-48.png" alt="Bell Wallet">
+      <span>Bell <b>Wallet</b> <small style="font-size:11px;color:#93c5fd;">v3.0</small></span>
+    </div>
+    <div class="lang-pill" role="group" aria-label="Language">
+      <button type="button" class="lang-btn active" data-lang="en">EN</button>
+      <button type="button" class="lang-btn" data-lang="vi">VI</button>
+    </div>
+  </header>
+
+  <main class="ob-wrap">
+    <section class="ob-card">
+      <div class="stepper" aria-hidden="true">
+        <div class="step-bar active" id="sb-1"></div>
+        <div class="step-bar" id="sb-2"></div>
+        <div class="step-bar" id="sb-3"></div>
+        <div class="step-bar" id="sb-4"></div>
+      </div>
+
+      <!-- STEP 1: WELCOME -->
+      <div id="step-1" class="step-pane active">
+        <img src="assets/icon-128.png" alt="" class="hero-icon">
+        <span class="step-tag" data-i18n="ob_step1_tag">STEP 1 OF 4 · WELCOME</span>
+        <h1 data-i18n="ob_step1_h">Welcome to Bell Wallet</h1>
+        <p class="sub" data-i18n="ob_step1_p">Your Post-Quantum Smart Wallet for Stellar Protocol 30. Spend effortlessly every day, and safeguard long-term assets with native NIST FIPS 204 ML-DSA-44, anti-phishing limits, and Duress PIN protection.</p>
+        <div style="display:grid; gap:10px;">
+          <button type="button" id="btn-go-create" class="btn primary full" data-i18n="ob_create_btn">Create a New Bell Wallet →</button>
+          <button type="button" id="btn-go-restore" class="btn ghost full" data-i18n="ob_restore_btn">Restore Existing Backup (.bellkey.json)</button>
+          <input type="file" id="ob-file" accept=".json,.bellkey.json" hidden>
+        </div>
+        <div id="ob-s1-err" class="log-box hidden"></div>
+      </div>
+
+      <!-- STEP 2: ACCOUNT NAME & SECURITY MODE -->
+      <div id="step-2" class="step-pane">
+        <span class="step-tag" data-i18n="ob_step2_tag">STEP 2 OF 4 · ACCOUNT &amp; SECURITY MODE</span>
+        <h1 data-i18n="ob_step2_h">Name your wallet &amp; pick your starting shield</h1>
+        <div class="field">
+          <label for="ob-name" data-i18n="ob_acc_name">Account Name</label>
+          <input id="ob-name" type="text" value="Main Wallet" maxlength="28">
+        </div>
+        <div class="choice-grid">
+          <button type="button" class="choice-card selected" data-mode="shield">
+            <strong data-i18n="ob_mode_pq_t">Post-Quantum Shield (Recommended)</strong>
+            <span data-i18n="ob_mode_pq_p">Activates native ML-DSA-44 right away with a daily spending limit &amp; unknown-address anti-phishing cap.</span>
+          </button>
+          <button type="button" class="choice-card" data-mode="standard">
+            <strong data-i18n="ob_mode_std_t">Standard Mode (Instant)</strong>
+            <span data-i18n="ob_mode_std_p">Unrestricted everyday Stellar wallet. Upgrade to Post-Quantum Shield anytime in Settings.</span>
+          </button>
+        </div>
+        <div id="ob-pq-opts" class="grid2">
+          <div class="field">
+            <label for="ob-limit" data-i18n="sh_lim">Daily Spending Limit (XLM)</label>
+            <input id="ob-limit" type="number" min="1" step="1" value="5">
+          </div>
+          <div class="field">
+            <label for="ob-untrusted" data-i18n="sh_unt">Unknown-Address Cap (XLM)</label>
+            <input id="ob-untrusted" type="number" min="0" step="0.5" value="2">
+          </div>
+        </div>
+        <div class="row" style="justify-content:space-between; margin-top:8px;">
+          <button type="button" class="btn ghost" id="btn-s2-back" data-i18n="back">← Back</button>
+          <button type="button" class="btn primary" id="btn-s2-next" data-i18n="ob_next">Continue →</button>
+        </div>
+      </div>
+
+      <!-- STEP 3: HARDENED PASSCODE + DURESS PIN -->
+      <div id="step-3" class="step-pane">
+        <span class="step-tag" data-i18n="ob_step3_tag">STEP 3 OF 4 · HARDENED PASSCODE &amp; DURESS PIN</span>
+        <h1 data-i18n="ob_step3_h">Lock this browser with a Passcode</h1>
+        <p class="sub" data-i18n="ob_step3_p">Use a strong passphrase (recommended for large balances) or a quick 6-digit PIN. Protected locally by Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM.</p>
+        <div class="field">
+          <label for="ob-pass">Main Passcode / PIN</label>
+          <input id="ob-pass" type="password" autocomplete="new-password" placeholder="Min 6 chars (e.g. strong passphrase or 6-digit PIN)" data-i18n-ph="pc_main_ph">
+        </div>
+        <div class="field">
+          <label for="ob-pass2">Confirm Passcode / PIN</label>
+          <input id="ob-pass2" type="password" autocomplete="new-password" placeholder="Re-enter passcode…">
+        </div>
+        <div id="ob-strength" class="strength">Passcode strength: enter at least 6 characters</div>
+        <div class="field">
+          <label for="ob-duress">Duress PIN (Optional — opens 12.5 XLM Decoy Wallet)</label>
+          <input id="ob-duress" type="password" autocomplete="new-password" placeholder="Optional Duress PIN (min 6 chars, different from main)" data-i18n-ph="pc_dur_ph">
+        </div>
+        <div class="row" style="justify-content:space-between;">
+          <button type="button" class="btn ghost" id="btn-s3-back" data-i18n="back">← Back</button>
+          <button type="button" class="btn primary" id="btn-s3-deploy" data-i18n="ob_deploy_btn">Deploy &amp; Fund Bell Wallet (30 XLM) →</button>
+        </div>
+        <div id="ob-deploy-log" class="log-box hidden"></div>
+      </div>
+
+      <!-- STEP 4: BACKUP & READY -->
+      <div id="step-4" class="step-pane">
+        <span class="step-tag" data-i18n="ob_step4_tag">STEP 4 OF 4 · BACKUP &amp; READY</span>
+        <h1 data-i18n="ob_step4_h">Your Post-Quantum Wallet is Live!</h1>
+        <p class="sub" data-i18n="ob_step4_p">Download your encrypted .bellkey.json backup so you can restore on Mobile, Web, or another computer anytime.</p>
+        <div id="ob-summary" class="log-box"></div>
+        <div class="tip-box" data-i18n="ob_pin_tip">Tip: Click the puzzle icon 🧩 in Chrome's toolbar and pin Bell Wallet for 1-click access on any Stellar dApp.</div>
+        <div style="display:grid; gap:10px; margin-top:12px;">
+          <button type="button" id="btn-ob-backup" class="btn primary full" data-i18n="ob_dl_backup">Download Encrypted .bellkey.json</button>
+          <a href="https://bell.astroteam.site/wallet/app/" target="_blank" rel="noreferrer" class="btn mint full" data-i18n="ob_finish">Open Bell Wallet Web Studio ↗</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="vendor/stellar-sdk.min.js"></script>
+  <script type="module" src="onboarding.js"></script>
+</body>
+</html>

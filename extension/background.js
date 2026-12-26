@@ -1,8 +1,7 @@
-// Bell Wallet MV3 Background Service Worker v2.1.0
-// Manages session lock state (chrome.storage.session), approved dApp origins, and approval popups.
+// Bell Wallet MV3 Background Service Worker v3.0.0
+// Opens guided Welcome Onboarding on first install, manages multi-account session, auto-lock, and dApp approvals.
 
 const AUTO_LOCK_ALARM = "bell_wallet_autolock";
-const AUTO_LOCK_MINUTES = 15;
 const NETWORK_INFO = {
   network: "TESTNET",
   networkPassphrase: "Test SDF Network ; September 2015",
@@ -10,8 +9,20 @@ const NETWORK_INFO = {
   relayer: "https://bell.astroteam.site/api/health",
 };
 
-// In-memory pending dApp approvals (MV3 service worker stays alive while approval window is open)
 const pendingApprovals = new Map();
+
+// Automatically launch full-tab guided Welcome & Onboarding wizard on first install!
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason === "install") {
+    chrome.tabs.create({ url: chrome.runtime.getURL("onboarding.html") }).catch(() => {});
+  }
+});
+
+async function getAutoLockMinutes() {
+  const data = await chrome.storage.local.get(["autoLockMinutes"]);
+  const m = Number(data.autoLockMinutes || 15);
+  return Number.isFinite(m) && m >= 1 && m <= 120 ? m : 15;
+}
 
 async function getSessionWallet() {
   const data = await chrome.storage.session.get(["activeWallet", "decoyMode"]);
@@ -37,18 +48,16 @@ async function revokeApprovedOrigin(origin) {
   return map;
 }
 
-function resetAutoLock() {
-  chrome.alarms.create(AUTO_LOCK_ALARM, { delayInMinutes: AUTO_LOCK_MINUTES });
+async function resetAutoLock() {
+  const mins = await getAutoLockMinutes();
+  chrome.alarms.create(AUTO_LOCK_ALARM, { delayInMinutes: mins });
 }
 
 function updateBadge(wallet, decoyMode) {
-  if (!wallet) {
-    chrome.action.setBadgeText({ text: "" });
-    return;
-  }
+  if (!wallet) { chrome.action.setBadgeText({ text: "" }); return; }
   if (decoyMode) {
     chrome.action.setBadgeText({ text: "STD" });
-    chrome.action.setBadgeBackgroundColor({ color: "#2563eb" });
+    chrome.action.setBadgeBackgroundColor({ color: "#1466ff" });
     return;
   }
   if (wallet.frozen || wallet.duress) {
@@ -59,7 +68,7 @@ function updateBadge(wallet, decoyMode) {
     chrome.action.setBadgeBackgroundColor({ color: "#0d9488" });
   } else {
     chrome.action.setBadgeText({ text: "STD" });
-    chrome.action.setBadgeBackgroundColor({ color: "#2563eb" });
+    chrome.action.setBadgeBackgroundColor({ color: "#1466ff" });
   }
 }
 
@@ -83,13 +92,7 @@ async function openApprovalWindow(reqId, reqData, sendResponse) {
   pendingApprovals.set(reqId, { ...reqData, sendResponse, windowId: null });
   const url = chrome.runtime.getURL(`approve.html?reqId=${encodeURIComponent(reqId)}`);
   try {
-    const win = await chrome.windows.create({
-      url,
-      type: "popup",
-      width: 416,
-      height: 620,
-      focused: true,
-    });
+    const win = await chrome.windows.create({ url, type: "popup", width: 416, height: 620, focused: true });
     const cur = pendingApprovals.get(reqId);
     if (cur && win) cur.windowId = win.id;
   } catch (err) {
@@ -100,16 +103,12 @@ async function openApprovalWindow(reqId, reqData, sendResponse) {
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   (async () => {
-    if (!msg || typeof msg !== "object") {
-      sendResponse({ ok: false, error: "Invalid message" });
-      return;
-    }
+    if (!msg || typeof msg !== "object") { sendResponse({ ok: false, error: "Invalid message" }); return; }
 
-    // Internal extension UI messages (from popup.js / approve.js)
     if (msg.type === "EXT_SET_SESSION") {
       await chrome.storage.session.set({ activeWallet: msg.wallet || null, decoyMode: Boolean(msg.decoyMode) });
       updateBadge(msg.wallet || null, Boolean(msg.decoyMode));
-      if (msg.wallet) resetAutoLock();
+      if (msg.wallet) await resetAutoLock();
       sendResponse({ ok: true });
       return;
     }
@@ -121,19 +120,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return;
     }
 
+    if (msg.type === "EXT_OPEN_ONBOARDING") {
+      await chrome.tabs.create({ url: chrome.runtime.getURL("onboarding.html") });
+      sendResponse({ ok: true });
+      return;
+    }
+
     if (msg.type === "EXT_GET_PENDING") {
       const entry = pendingApprovals.get(msg.reqId);
       if (!entry) { sendResponse({ ok: false, error: "Request expired or not found" }); return; }
       const { activeWallet, decoyMode } = await getSessionWallet();
       sendResponse({
         ok: true,
-        request: {
-          reqId: msg.reqId,
-          method: entry.method,
-          params: entry.params,
-          origin: entry.origin,
-          title: entry.title,
-        },
+        request: { reqId: msg.reqId, method: entry.method, params: entry.params, origin: entry.origin, title: entry.title },
         wallet: activeWallet,
         decoyMode,
       });
@@ -158,60 +157,34 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return;
     }
 
-    // dApp requests forwarded by content.js
     if (msg.type === "DAPP_REQUEST") {
       const { method, params, origin, title } = msg;
       const { activeWallet, decoyMode } = await getSessionWallet();
       const approved = await getApprovedOrigins();
       const isTrustedSite = Boolean(approved[origin]);
 
-      if (method === "getNetwork") {
-        sendResponse({ ok: true, result: NETWORK_INFO });
-        return;
-      }
-
+      if (method === "getNetwork") { sendResponse({ ok: true, result: NETWORK_INFO }); return; }
       if (method === "isConnected") {
         sendResponse({ ok: true, result: { connected: isTrustedSite && Boolean(activeWallet), unlocked: Boolean(activeWallet) } });
         return;
       }
-
       if (method === "getAddress" || method === "getWalletState") {
-        if (!isTrustedSite) {
-          sendResponse({ ok: false, error: "Origin not connected. Call bellWallet.requestAccess() first." });
-          return;
-        }
-        if (!activeWallet) {
-          sendResponse({ ok: false, error: "Bell Wallet is locked. Open the extension popup to unlock with your PIN." });
-          return;
-        }
-        resetAutoLock();
-        if (decoyMode) {
-          sendResponse({
-            ok: true,
-            result: {
-              address: activeWallet.ownerPub,
-              walletId: activeWallet.walletId,
-              mode: "STANDARD",
-              postQuantum: false,
-              network: "TESTNET",
-            },
-          });
-          return;
-        }
+        if (!isTrustedSite) { sendResponse({ ok: false, error: "Origin not connected. Call bellWallet.requestAccess() first." }); return; }
+        if (!activeWallet) { sendResponse({ ok: false, error: "Bell Wallet is locked. Open the extension popup to unlock." }); return; }
+        await resetAutoLock();
         sendResponse({
           ok: true,
           result: {
             address: activeWallet.ownerPub,
             walletId: activeWallet.walletId,
-            mode: activeWallet.mode === 1 ? "PQ_SHIELD" : "STANDARD",
-            postQuantum: activeWallet.mode === 1,
-            frozen: Boolean(activeWallet.frozen),
+            mode: decoyMode ? "STANDARD" : (activeWallet.mode === 1 ? "PQ_SHIELD" : "STANDARD"),
+            postQuantum: !decoyMode && activeWallet.mode === 1,
+            frozen: !decoyMode && Boolean(activeWallet.frozen),
             network: "TESTNET",
           },
         });
         return;
       }
-
       if (method === "requestAccess" || method === "signTransaction" || method === "signMessage") {
         if ((method === "signTransaction" || method === "signMessage") && !isTrustedSite) {
           sendResponse({ ok: false, error: "Site not authorized. Call bellWallet.requestAccess() first." });
@@ -221,11 +194,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await openApprovalWindow(reqId, { method, params, origin, title }, sendResponse);
         return;
       }
-
       sendResponse({ ok: false, error: `Unsupported Bell Wallet method: ${method}` });
     }
   })().catch((err) => {
     sendResponse({ ok: false, error: err?.message || "Unexpected service worker error" });
   });
-  return true; // keep async message channel open
+  return true;
 });

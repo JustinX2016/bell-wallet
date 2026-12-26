@@ -5,7 +5,7 @@ const el = (id) => document.getElementById(id);
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
 const LANG_KEY = "bell_wallet_lang";
 
-let currentLang = (localStorage.getItem(LANG_KEY) === "en") ? "en" : "vi";
+let currentLang = (localStorage.getItem(LANG_KEY) === "vi") ? "vi" : "en";
 let currentPreview = "shield";
 let currentCheck = 0;
 let currentLabCase = "x402_unpaid";
@@ -25,7 +25,7 @@ const I18N = {
     hero_h1_a: "Cổng ví hậu lượng tử",
     hero_h1_b: "mượt như ví thường, chắc như két sắt.",
     hero_sub: "Chi tiêu 0 gas bằng Passkey mỗi ngày, nâng cấp khiên NIST FIPS 204 ML-DSA-44 trong 1 chạm. Tích hợp hạn mức ngày, danh bạ tin cậy, Duress PIN, AI Agent x402 và Rút nhanh 100% hai lộ trình.",
-    cta_ext: "Tải Chrome Extension (v2.2)",
+    cta_ext: "Tải Chrome Extension (v3.0)",
     cta_web: "Mở Bell Wallet Web App →",
     cta_apk: "Tải Android APK (Signed)",
     tel_1: "Block mới nhất trên Stellar Testnet",
@@ -115,7 +115,7 @@ const I18N = {
     dl_h2: "Cài đặt Bell Wallet trên Trình duyệt, Điện thoại hoặc chạy ngay trên Web",
     dl_lead: "Di chuyển tài khoản linh hoạt giữa Chrome Extension, Android/iOS và Web PWA bằng file mã hóa .bellkey.json (AES-256-GCM).",
     dl1_p: "Popup bảo mật PIN/Duress, Multi-Asset Swap trên Stellar DEX, Pre-Flight Guard và dApp Connector window.bellWallet.",
-    dl1_s1: "Tải file bell-wallet-extension-v2.2.0.zip và giải nén.",
+    dl1_s1: "Tải file bell-wallet-extension-v3.0.0.zip và giải nén.",
     dl1_s2: "Mở chrome://extensions → bật Developer mode.",
     dl1_s3: "Chọn Load unpacked → chọn thư mục vừa giải nén.",
     dl1_b1: "Tải Extension (.zip)",
@@ -157,7 +157,7 @@ const I18N = {
     hero_h1_a: "Your Post-Quantum Gateway",
     hero_h1_b: "smooth as everyday cash, hardened like a vault.",
     hero_sub: "Spend gaslessly with Passkeys every day and toggle NIST FIPS 204 ML-DSA-44 protection in one tap. Includes daily caps, Trusted Contacts, Duress Decoy PIN, x402 AI Agents, and 5-second Dual-Path 100% Fast Exit.",
-    cta_ext: "Download Chrome Extension (v2.2)",
+    cta_ext: "Download Chrome Extension (v3.0)",
     cta_web: "Launch Bell Wallet Web App →",
     cta_apk: "Download Android APK (Signed)",
     tel_1: "Latest Ledger on Stellar Testnet",
@@ -247,7 +247,7 @@ const I18N = {
     dl_h2: "Install Bell Wallet on Browser, Mobile, or run instantly on Web",
     dl_lead: "Move seamlessly across Chrome Extension, Android/iOS, and Web PWA using one encrypted .bellkey.json file (AES-256-GCM).",
     dl1_p: "PIN/Duress popup, Multi-Asset Stellar DEX Swap, Pre-Flight Guard, and window.bellWallet dApp Connector.",
-    dl1_s1: "Download bell-wallet-extension-v2.2.0.zip and unzip it.",
+    dl1_s1: "Download bell-wallet-extension-v3.0.0.zip and unzip it.",
     dl1_s2: "Open chrome://extensions and enable Developer mode.",
     dl1_s3: "Click Load unpacked and select the extracted folder.",
     dl1_b1: "Download Extension (.zip)",
@@ -653,7 +653,7 @@ function updateExtensionIdleText() {
 }
 
 function applyLanguage(lang) {
-  currentLang = lang === "en" ? "en" : "vi";
+  currentLang = lang === "vi" ? "vi" : "en";
   try { localStorage.setItem(LANG_KEY, currentLang); } catch {}
   document.documentElement.lang = currentLang;
   document.title = t("page_title");

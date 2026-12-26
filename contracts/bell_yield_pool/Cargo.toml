@@ -1,0 +1,11 @@
+[package]
+name = "bell_yield_pool"
+version = "3.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }

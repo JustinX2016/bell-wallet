@@ -32,7 +32,7 @@ if (manifest.manifest_version !== 3) throw new Error("manifest_version must be 3
 const version = manifest.version;
 
 // Ensure zero inline scripts or event handlers in extension HTML files
-for (const htmlFile of ["popup.html", "approve.html"]) {
+for (const htmlFile of ["popup.html", "approve.html", "onboarding.html"]) {
   const html = readFileSync(path.join(extDir, htmlFile), "utf8");
   if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)) {
     throw new Error(`MV3 CSP violation: inline <script> found in ${htmlFile}`);

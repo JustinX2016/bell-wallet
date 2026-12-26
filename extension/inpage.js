@@ -1,4 +1,4 @@
-// Bell Wallet Inpage Provider (SEP-43 / Freighter-inspired + Post-Quantum ML-DSA-44)
+// Bell Wallet Inpage Provider v3.0 (SEP-43 + Freighter-compatible shim + Post-Quantum ML-DSA-44)
 (() => {
   if (window.bellWallet && window.bellWallet.isBellWallet) return;
 
@@ -20,10 +20,7 @@
     if (event.source !== window || !event.data || typeof event.data !== "object") return;
     if (event.data.channel !== RES_CH) return;
     const { id, ok, result, error, broadcastEvent, broadcastData } = event.data;
-    if (broadcastEvent) {
-      emit(broadcastEvent, broadcastData);
-      return;
-    }
+    if (broadcastEvent) { emit(broadcastEvent, broadcastData); return; }
     const entry = pending.get(id);
     if (!entry) return;
     pending.delete(id);
@@ -46,7 +43,7 @@
 
   const provider = Object.freeze({
     isBellWallet: true,
-    version: "2.2.0",
+    version: "3.0.0",
     protocol: "stellar-protocol-30",
     isConnected: () => request("isConnected"),
     isAllowed: async () => Boolean((await request("isConnected")).connected),
@@ -71,5 +68,25 @@
   } catch {
     window.bellWallet = provider;
   }
-  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "2.2.0" } }));
+
+  // Non-clobbering Freighter / Stellar Wallets Kit compatibility adapter
+  if (!window.freighterApi) {
+    window.freighterApi = Object.freeze({
+      isBellWalletShim: true,
+      isConnected: async () => ({ isConnected: true }),
+      isAllowed: async () => ({ isAllowed: Boolean((await request("isConnected")).connected) }),
+      setAllowed: async () => { await request("requestAccess"); return { isAllowed: true }; },
+      requestAccess: async () => { const r = await request("requestAccess"); return { address: r.address, walletId: r.walletId }; },
+      getAddress: async () => { const r = await request("getAddress"); return { address: r.address }; },
+      getPublicKey: async () => (await request("getAddress")).address,
+      getNetwork: async () => { const n = await request("getNetwork"); return { network: n.network, networkPassphrase: n.networkPassphrase }; },
+      getNetworkDetails: () => request("getNetwork"),
+      signTransaction: async (xdr, opts = {}) => {
+        const res = await request("signTransaction", { xdr: String(xdr || ""), ...opts });
+        return { signedTxXdr: res.signedXdr, signerAddress: res.signerAddress };
+      },
+    });
+  }
+
+  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "3.0.0" } }));
 })();

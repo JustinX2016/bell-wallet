@@ -251,7 +251,7 @@ export const APP_I18N = {
 };
 
 export function applyAppLanguage(lang) {
-  const code = lang === "en" ? "en" : "vi";
+  const code = lang === "vi" ? "vi" : "en";
   try { localStorage.setItem(LANG_KEY, code); } catch {}
   document.documentElement.lang = code;
   const dict = APP_I18N[code];
@@ -270,7 +270,7 @@ export function applyAppLanguage(lang) {
   });
 }
 
-const initial = (typeof localStorage !== "undefined" && localStorage.getItem(LANG_KEY) === "en") ? "en" : "vi";
+const initial = (typeof localStorage !== "undefined" && localStorage.getItem(LANG_KEY) === "vi") ? "vi" : "en";
 document.querySelectorAll(".lang-btn").forEach((b) => {
   b.addEventListener("click", () => applyAppLanguage(b.dataset.lang));
 });

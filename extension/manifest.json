@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Bell Wallet — Post-Quantum Stellar Smart Wallet",
   "short_name": "Bell Wallet",
-  "version": "2.2.0",
-  "description": "Post-Quantum ML-DSA-44 Smart Wallet on Stellar Protocol 30 with Multi-Asset DEX Swap, Oracle Price Guard, x402 AI Agent Sub-Cards, Duress PIN, Dual-Path Fast Full-Exit, and SEP-43 dApp Connector.",
+  "version": "3.0.0",
+  "description": "Post-Quantum ML-DSA-44 Smart Wallet on Stellar Protocol 30 with Guided Onboarding, Multi-Account Manager, Stellar DEX Swap, Named Address Book, Duress PIN, Dual-Path Fast Full-Exit, and SEP-43 / Freighter dApp Connector.",
   "icons": {
     "16": "assets/icon-16.png",
     "32": "assets/icon-32.png",

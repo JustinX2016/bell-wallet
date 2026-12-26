@@ -1,8 +1,8 @@
 {
   "name": "bell-wallet-mobile",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Bell Wallet Native Mobile App (Android Release/Debug APK & iOS IPA) powered by Capacitor 6 + Stellar Protocol 30 ML-DSA-44",
+  "description": "Bell Wallet Native Mobile App (Android Signed APK + Play AAB & iOS Capacitor 6) powered by Stellar Protocol 30 ML-DSA-44",
   "scripts": {
     "sync": "node ../scripts/sync-mobile.mjs",
     "cap:sync": "cap sync",

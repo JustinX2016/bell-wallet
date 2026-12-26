@@ -32,6 +32,8 @@ const ACT_INSTANT_EXIT = 7;
 const ACT_DISABLE_SHIELD = 8;
 const ACT_ABORT_INHERIT = 11;
 const ACT_SET_SUBCARD = 12;
+const ACT_SET_YIELD = 13;
+const ACT_YIELD_DEPOSIT = 14;
 const ACT_ROTATE_OWNER = 15;
 const ACT_SET_GUARDIANS = 16;
 const ACT_APPROVE_REC = 17;
@@ -483,6 +485,9 @@ function updateButtons() {
 
   dis("btn-x402-run", !hasW || !solo || frozen || !hasPq);
   dis("btn-dex-swap", !hasW || frozen);
+  dis("btn-yield-connect", !hasW || (isShield && (!solo || !hasPq)) || !WALLET_CONFIG.yieldPoolId);
+  dis("btn-yield-dep", !hasW || frozen || (isShield && (!solo || !hasPq)) || !WALLET_CONFIG.yieldPoolId);
+  dis("btn-yield-rec", !hasW || !WALLET_CONFIG.yieldPoolId);
   dis("btn-sc-create", !hasW || (isShield && (!solo || !hasPq)));
   dis("btn-sc-pay", !hasW || frozen || !state.subCardKp);
   dis("btn-sc-bad", !hasW || frozen || !state.subCardKp);
@@ -1209,3 +1214,70 @@ el("btn-dex-swap")?.addEventListener("click", () => guard(async () => {
   toast(`Swap thành công ${amt} XLM → USDC!`);
 }));
 refreshOracleAndDex();
+
+// v3.0: Simple vs Pro/Lab UX Mode Toggle
+function applyUxMode(mode) {
+  const m = mode === "pro" ? "pro" : "simple";
+  try { localStorage.setItem("bell_wallet_ux_mode", m); } catch {}
+  el("btn-ux-simple")?.classList.toggle("active", m === "simple");
+  el("btn-ux-pro")?.classList.toggle("active", m === "pro");
+  document.querySelectorAll(".tab").forEach((t) => {
+    const isProTab = ["recovery", "subcards", "inherit"].includes(t.dataset.tab);
+    t.style.display = (m === "simple" && isProTab) ? "none" : "";
+  });
+  if (m === "simple") {
+    const activeTab = document.querySelector(".tab.active");
+    if (activeTab && ["recovery", "subcards", "inherit"].includes(activeTab.dataset.tab)) {
+      document.querySelector('.tab[data-tab="home"]')?.click();
+    }
+  }
+}
+el("btn-ux-simple")?.addEventListener("click", () => applyUxMode("simple"));
+el("btn-ux-pro")?.addEventListener("click", () => applyUxMode("pro"));
+applyUxMode((typeof localStorage !== "undefined" && localStorage.getItem("bell_wallet_ux_mode")) || "simple");
+
+// v3.0: Live Persistent On-Chain History from Stellar Horizon (/api/history)
+el("btn-load-history")?.addEventListener("click", () => guard(async () => {
+  const acct = state.ownerKp?.publicKey();
+  if (!acct) throw new Error("Create or restore a wallet first to query its on-chain history");
+  const r = await fetch(`${API_BASE}/api/history?account=${encodeURIComponent(acct)}&limit=15`);
+  const d = await r.json();
+  if (!r.ok || !d.ok) throw new Error(d.error || "History fetch failed");
+  if (!d.items.length) { toast("No on-chain operations yet"); return; }
+  for (const it of d.items.reverse()) {
+    const lbl = it.amount ? `[Horizon] ${it.type} (${Number(it.amount).toFixed(2)} ${it.asset})` : `[Horizon] ${it.fn || it.type}`;
+    log(lbl, it.hash);
+  }
+  toast(`Loaded ${d.items.length} persistent on-chain operations!`);
+}));
+
+// v3.0: Live Testnet Auto-Yield Pool Integration (set_yield_adapter -> yield_deposit -> yield_recall)
+if (el("yield-pool-id") && WALLET_CONFIG.yieldPoolId) {
+  el("yield-pool-id").textContent = `${WALLET_CONFIG.yieldPoolId.slice(0, 8)}…${WALLET_CONFIG.yieldPoolId.slice(-6)}`;
+}
+el("btn-yield-connect")?.addEventListener("click", () => guard(async () => {
+  const poolId = WALLET_CONFIG.yieldPoolId;
+  const sdk = getSdk();
+  const st = await readStatus(state.walletId);
+  const sig = Number(st.mode) === 1
+    ? scBytes(ml_dsa44.sign(await walletMsg(state.walletId, ACT_SET_YIELD, st.nonce, enc.encode(poolId)), state.mldsaSk, { context: CONTEXT_BYTES }))
+    : sdk.xdr.ScVal.scvVoid();
+  await submitTx(state.ownerKp, [new sdk.Contract(state.walletId).call("set_yield_adapter", scAddr(poolId), sig)], `Connect Live Yield Pool (${poolId.slice(0, 6)}…)`);
+  toast("Live Soroban Yield Pool connected!");
+}));
+el("btn-yield-dep")?.addEventListener("click", () => guard(async () => {
+  const sdk = getSdk();
+  const amt = 40_000_000n; // 4 XLM
+  const st = await readStatus(state.walletId);
+  const payload = concatBytes([new Uint8Array([ASSET_XLM]), i128be(amt)]);
+  const sig = Number(st.mode) === 1
+    ? scBytes(ml_dsa44.sign(await walletMsg(state.walletId, ACT_YIELD_DEPOSIT, st.nonce, payload), state.mldsaSk, { context: CONTEXT_BYTES }))
+    : sdk.xdr.ScVal.scvVoid();
+  await submitTx(state.ownerKp, [new sdk.Contract(state.walletId).call("yield_deposit", scU32(ASSET_XLM), scI128(amt), sig)], "Deposit 4 XLM into Live Yield Pool");
+  toast("Deposited 4 XLM into Live Yield Pool!");
+}));
+el("btn-yield-rec")?.addEventListener("click", () => guard(async () => {
+  const sdk = getSdk();
+  await submitTx(state.ownerKp, [new sdk.Contract(state.walletId).call("yield_recall", scU32(ASSET_XLM), scI128(40_000_000n))], "Recall 4 XLM from Live Yield Pool");
+  toast("Recalled 4 XLM back from Yield Pool!");
+}));

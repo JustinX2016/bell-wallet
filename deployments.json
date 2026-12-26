@@ -1,6 +1,6 @@
 {
   "product": "Bell Wallet",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "network": "testnet",
   "networkPassphrase": "Test SDF Network ; September 2015",
   "rpc": "https://soroban-testnet.stellar.org",
@@ -88,6 +88,21 @@
     {
       "step": "execute_recovery_2of3_owner_rotated",
       "hash": "d4d9b6ec434192a69a3e523539ac9dafba4f236e531870d8db77d8281bf54058"
+    }
+  ],
+  "yieldPoolId": "CDZ7XVJXHR7OXJVJH27L4TCUX24YFUA4IES5GT33P6EHINROSX2FOJ2Z",
+  "yieldTxs": [
+    {
+      "step": "set_yield_adapter_live",
+      "hash": "bce1b4085f604cd9121ff4955645ba78ecbcc757cdb9922b3aa86fc25084bf86"
+    },
+    {
+      "step": "yield_deposit_4_xlm_live",
+      "hash": "9020f16d314eeea76020e19c0862ddfabf742769dfffb934ac263b0b06c934a2"
+    },
+    {
+      "step": "yield_recall_4_xlm_live",
+      "hash": "8c78d7ccadde97e5bd22e793ccbbc3b4326aad36eb50603cb407afa7787ac8b7"
     }
   ]
 }

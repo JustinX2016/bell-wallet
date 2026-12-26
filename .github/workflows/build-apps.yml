@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Build & verify Chrome MV3 Extension
+      - name: Build & verify Chrome MV3 Extension v3.0
         run: |
           node scripts/build-extension.mjs
           node scripts/test-extension.mjs
@@ -41,14 +41,14 @@ jobs:
           java-version: "17"
       - name: Sync Bell Wallet web bundle to mobile/www
         run: node scripts/sync-mobile.mjs
-      - name: Generate Capacitor Android & iOS project sync + install Bell icons
+      - name: Generate Capacitor Android project & install Bell icons
         working-directory: mobile
         run: |
           npm install --no-audit --no-fund
           npx cap add android
           python3 ../scripts/prepare-android-native.py
           npx cap sync android
-      - name: Build Android Debug + Signed Release APK
+      - name: Build Android Debug APK, Signed Release APK & Play Store AAB
         working-directory: mobile/android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -56,7 +56,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug assembleRelease --no-daemon
+          ./gradlew assembleDebug assembleRelease bundleRelease --no-daemon
           KS_PATH="/tmp/bell-release.keystore"
           KS_PASS="${ANDROID_KEYSTORE_PASS:-bellwallet2026}"
           KS_ALIAS="${ANDROID_KEY_ALIAS:-bellwallet}"
@@ -75,23 +75,42 @@ jobs:
           "${BUILD_TOOLS}/zipalign" -v -p 4 "$UNSIGNED" "$ALIGNED"
           "${BUILD_TOOLS}/apksigner" sign --ks "$KS_PATH" --ks-key-alias "$KS_ALIAS" --ks-pass "pass:${KS_PASS}" --out "$SIGNED" "$ALIGNED"
           "${BUILD_TOOLS}/apksigner" verify --verbose "$SIGNED"
-      - name: Stage versioned Debug & Signed Release APKs
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KS_PATH" -storepass "$KS_PASS" app/build/outputs/bundle/release/app-release.aab "$KS_ALIAS"
+      - name: Stage versioned Debug APK, Signed Release APK & Play AAB
         run: |
           mkdir -p dist
           VER=$(node -p "require('./mobile/package.json').version")
           cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "dist/bell-wallet-v${VER}-android-debug.apk"
           cp mobile/android/app/build/outputs/apk/release/app-release-signed.apk "dist/bell-wallet-v${VER}-android-release-signed.apk"
+          cp mobile/android/app/build/outputs/bundle/release/app-release.aab "dist/bell-wallet-v${VER}-android-play.aab"
           ls -lh dist/
-      - name: Upload Android APK artifacts
+      - name: Upload Android APK & AAB artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: bell-wallet-android-apk
-          path: dist/bell-wallet-*.apk
+          name: bell-wallet-android-artifacts
+          path: dist/bell-wallet-*
           if-no-files-found: error
+
+  verify-ios-capacitor:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Sync Bell Wallet web bundle & verify iOS Capacitor + CoreNFC/Camera/FaceID Info.plist
+        run: |
+          node scripts/sync-mobile.mjs
+          cd mobile
+          npm install --no-audit --no-fund
+          npx cap add ios
+          python3 ../scripts/prepare-ios-native.py
+          npx cap sync ios
+          xcodebuild -list -workspace ios/App/App.xcworkspace || xcodebuild -list -project ios/App/App.xcodeproj
 
   publish-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-extension, build-android-apk]
+    needs: [build-extension, build-android-apk, verify-ios-capacitor]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,7 +118,7 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      - name: Publish GitHub Release with Extension ZIP & Signed Android APKs
+      - name: Publish GitHub Release with Extension ZIP, Signed APK & Play AAB
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -109,6 +128,6 @@ jobs:
             gh release upload "$TAG" release-assets/* --clobber
           else
             gh release create "$TAG" release-assets/* \
-              --title "Bell Wallet ${TAG} — Chrome Extension + Signed Android APK + x402 AI Agent" \
-              --notes "Bell Wallet ${TAG} multi-platform post-quantum smart wallet on Stellar Protocol 30.\n\nIncludes:\n- Chrome/Brave/Edge Extension (Manifest V3 + Multi-Asset DEX Swap + SEP-43/Freighter compatible)\n- Native Android Signed Release & Debug APKs (Capacitor 6 + Local Notifications + Haptics + Camera QR)\n- Live HTTP 402 (x402) AI Agent Sub-Card Payments & Oracle Price Guard\n- Product Homepage & Web App: https://bell.astroteam.site/wallet/"
+              --title "Bell Wallet ${TAG} — Guided Chrome Extension + Signed Android APK/AAB + Live Yield Pool" \
+              --notes "Bell Wallet ${TAG} on Stellar Protocol 30 (English Default + EN/VI).\n\nIncludes:\n- Chrome/Brave/Edge Extension MV3 with 4-step Guided Onboarding Wizard, Dedicated Settings Menu, Multi-Account Switcher, Named Address Book, Horizon Activity & Freighter shim\n- Native Android Signed Release APK + Google Play App Bundle (.aab) + Verified iOS Capacitor Xcode project\n- Live Soroban Auto-Yield Pool Contract (CDZ7XVJXHR7OXJVJH27L4TCUX24YFUA4IES5GT33P6EHINROSX2FOJ2Z)\n- Memory-Hard 4MB + 600k PBKDF2-SHA256 KDF v3\n- Homepage & Web App: https://bell.astroteam.site/wallet/"
           fi

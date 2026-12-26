@@ -1,0 +1,269 @@
+import { ml_dsa44 } from "./vendor/pq-bundle.js";
+import { WALLET_CONFIG } from "./config.js";
+import {
+  decryptPayload,
+  encryptPayload,
+  estimatePasscodeStrength,
+  fromHex,
+  savePinVault,
+  toHex,
+} from "./crypto-ux.js";
+import { getExtLang, setExtLang } from "./ext-i18n.js";
+
+const el = (id) => document.getElementById(id);
+const sdk = () => window.StellarSdk;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const enc = new TextEncoder();
+const CONTEXT = enc.encode("bell-wallet-v2");
+const ASSET_XLM = 2;
+const ACT_SET_UNTRUSTED_CAP = 19;
+
+let chosenMode = "shield";
+let createdAccount = null;
+let chosenPasscode = "";
+
+function setStep(n) {
+  for (let i = 1; i <= 4; i += 1) {
+    el(`step-${i}`).classList.toggle("active", i === n);
+    const bar = el(`sb-${i}`);
+    bar.classList.toggle("done", i < n);
+    bar.classList.toggle("active", i === n);
+  }
+}
+
+function concatBytes(...arrs) {
+  const out = new Uint8Array(arrs.reduce((s, a) => s + a.length, 0));
+  let off = 0;
+  for (const a of arrs) { out.set(a, off); off += a.length; }
+  return out;
+}
+function u32be(v) { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, Number(v), false); return b; }
+function u64be(v) { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(v), false); return b; }
+function i128be(v) {
+  let n = BigInt(v);
+  const out = new Uint8Array(16);
+  for (let i = 15; i >= 0; i -= 1) { out[i] = Number(n & 0xffn); n >>= 8n; }
+  return out;
+}
+async function sha256(bytes) { return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)); }
+function scAddr(a) { return sdk().Address.fromString(a).toScVal(); }
+function scBytes(u8) { return sdk().xdr.ScVal.scvBytes(u8); }
+function scU32(v) { return sdk().xdr.ScVal.scvU32(Number(v)); }
+function scI128(v) {
+  const n = BigInt(v);
+  return sdk().xdr.ScVal.scvI128(new sdk().xdr.Int128Parts({
+    hi: sdk().xdr.Int64.fromString((n >> 64n).toString()),
+    lo: sdk().xdr.Uint64.fromString((n & ((1n << 64n) - 1n)).toString()),
+  }));
+}
+
+async function fundTestnet(pub) {
+  const r = await fetch(`https://friendbot.stellar.org?addr=${encodeURIComponent(pub)}`);
+  if (!r.ok) throw new Error(`Friendbot HTTP ${r.status}`);
+  const server = new (sdk().rpc.Server)(WALLET_CONFIG.rpc);
+  for (let i = 0; i < 15; i += 1) {
+    try { await server.getAccount(pub); return; } catch { await sleep(1000); }
+  }
+  throw new Error("Friendbot timeout");
+}
+
+async function submitTx(kp, ops, label, logFn) {
+  const S = sdk();
+  const server = new S.rpc.Server(WALLET_CONFIG.rpc);
+  const acc = await server.getAccount(kp.publicKey());
+  const tb = new S.TransactionBuilder(acc, { fee: "30000000", networkPassphrase: WALLET_CONFIG.networkPassphrase });
+  for (const op of ops) tb.addOperation(op);
+  const built = tb.setTimeout(180).build();
+  const sim = await server.simulateTransaction(built);
+  if (S.rpc.Api.isSimulationError(sim)) throw new Error(`${label}: ${sim.error}`);
+  const prep = S.rpc.assembleTransaction(built, sim).build();
+  prep.sign(kp);
+  let sent = await server.sendTransaction(prep);
+  for (let i = 0; i < 4 && sent.status === "TRY_AGAIN_LATER"; i += 1) { await sleep(1200); sent = await server.sendTransaction(prep); }
+  if (sent.status === "ERROR" || sent.status === "DUPLICATE") throw new Error(`${label}: RPC ${sent.status}`);
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(1500);
+    const got = await server.getTransaction(sent.hash);
+    if (got.status === "SUCCESS") { logFn(`✓ ${label} (${sent.hash.slice(0, 10)}…)`); return got; }
+    if (got.status === "FAILED") throw new Error(`${label} failed on-chain`);
+  }
+  throw new Error(`${label} timeout`);
+}
+
+async function persistAccountAndSession(account, passcode, duress) {
+  // Multi-account support: load existing encrypted accounts list if available, else start fresh
+  const existing = (await chrome.storage.local.get(["bellAccountsMeta"])).bellAccountsMeta || [];
+  const meta = existing.filter((a) => a.walletId !== account.walletId);
+  meta.unshift({ name: account.name, walletId: account.walletId, ownerPub: account.ownerPub, mode: account.mode });
+  await chrome.storage.local.set({ bellAccountsMeta: meta, activeWalletId: account.walletId });
+
+  if (passcode) {
+    await savePinVault({ accounts: [account], activeWalletId: account.walletId, ...account }, passcode, duress);
+  }
+  await chrome.runtime.sendMessage({ type: "EXT_SET_SESSION", wallet: account, decoyMode: false });
+}
+
+// Language toggle
+document.querySelectorAll(".lang-btn").forEach((b) => {
+  b.addEventListener("click", () => {
+    const code = setExtLang(b.dataset.lang);
+    document.querySelectorAll(".lang-btn").forEach((x) => x.classList.toggle("active", x.dataset.lang === code));
+  });
+});
+
+// Step 1
+el("btn-go-create").addEventListener("click", () => setStep(2));
+el("btn-go-restore").addEventListener("click", () => el("ob-file").click());
+el("ob-file").addEventListener("change", async () => {
+  const f = el("ob-file").files?.[0];
+  el("ob-file").value = "";
+  if (!f) return;
+  const errBox = el("ob-s1-err");
+  errBox.classList.add("hidden");
+  try {
+    const pass = window.prompt(`Enter password to decrypt ${f.name}:`);
+    if (!pass) return;
+    const snap = await decryptPayload(JSON.parse(await f.text()), pass);
+    const acc = {
+      name: snap.name || "Restored Wallet",
+      walletId: snap.walletId || "",
+      ownerSecret: snap.ownerSecret || "",
+      ownerPub: snap.ownerPub || "",
+      pqPkHex: snap.pqPkHex || "",
+      pqSkHex: snap.pqSkHex || "",
+      pqSeedHex: snap.pqSeedHex || "",
+      mode: snap.pqSkHex ? 1 : 0,
+      frozen: false,
+      duress: false,
+    };
+    if (!acc.walletId || !acc.ownerSecret) throw new Error("Backup file missing walletId or ownerSecret");
+    createdAccount = acc;
+    chosenPasscode = pass;
+    await persistAccountAndSession(acc, pass, "");
+    el("ob-summary").textContent = `Account: ${acc.name}\nWallet Contract: ${acc.walletId}\nOwner: ${acc.ownerPub}\nSecurity: ${acc.pqSkHex ? "Post-Quantum ML-DSA-44" : "Standard Mode"}\nLocal KDF: Memory-Hard 4MB + 600k PBKDF2-SHA256`;
+    setStep(4);
+  } catch (e) {
+    errBox.classList.remove("hidden");
+    errBox.textContent = `Restore failed: ${e.message || e}`;
+  }
+});
+
+// Step 2
+document.querySelectorAll(".choice-card").forEach((c) => {
+  c.addEventListener("click", () => {
+    chosenMode = c.dataset.mode;
+    document.querySelectorAll(".choice-card").forEach((x) => x.classList.toggle("selected", x === c));
+    el("ob-pq-opts").classList.toggle("hidden", chosenMode !== "shield");
+  });
+});
+el("btn-s2-back").addEventListener("click", () => setStep(1));
+el("btn-s2-next").addEventListener("click", () => setStep(3));
+
+// Step 3
+el("ob-pass").addEventListener("input", () => {
+  const st = estimatePasscodeStrength(el("ob-pass").value);
+  el("ob-strength").textContent = `Strength: ${st.label}`;
+  el("ob-strength").style.color = st.score >= 3 ? "#6fd3a0" : st.score === 2 ? "#fbbf24" : "#ff4d5e";
+});
+el("btn-s3-back").addEventListener("click", () => setStep(2));
+
+el("btn-s3-deploy").addEventListener("click", async () => {
+  const p1 = el("ob-pass").value.trim();
+  const p2 = el("ob-pass2").value.trim();
+  const duress = el("ob-duress").value.trim();
+  const logBox = el("ob-deploy-log");
+  logBox.classList.remove("hidden");
+  const append = (line) => { logBox.textContent = (logBox.textContent ? logBox.textContent + "\n" : "") + line; };
+
+  if (p1.length < 6) { logBox.textContent = "Passcode must be at least 6 characters."; return; }
+  if (p1 !== p2) { logBox.textContent = "Passcodes do not match."; return; }
+  if (duress && (duress.length < 6 || duress === p1)) { logBox.textContent = "Duress PIN must be at least 6 characters and different from main passcode."; return; }
+
+  const btn = el("btn-s3-deploy");
+  btn.disabled = true;
+  logBox.textContent = "1. Generating keys & funding Testnet account via Friendbot…";
+
+  try {
+    const S = sdk();
+    const kp = S.Keypair.random();
+    await fundTestnet(kp.publicKey());
+    append(`✓ Funded owner ${kp.publicKey().slice(0, 8)}…`);
+
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const got = await submitTx(kp, [
+      S.Operation.createCustomContract({ address: new S.Address(kp.publicKey()), wasmHash: fromHex(WALLET_CONFIG.wasmHash), salt }),
+    ], "Deploy Bell Wallet Protocol 30 Contract", append);
+    const created = got.returnValue ?? (got.resultMetaXdr?.v4 ? got.resultMetaXdr.v4().sorobanMeta().returnValue() : got.resultMetaXdr.v3().sorobanMeta().returnValue());
+    const walletId = S.Address.fromScVal(created).toString();
+    const c = new S.Contract(walletId);
+
+    await submitTx(kp, [c.call("init", scAddr(kp.publicKey()), scAddr(WALLET_CONFIG.circleUsdcSac), scAddr(WALLET_CONFIG.nativeSac))], "Initialize Smart Wallet", append);
+    await submitTx(kp, [c.call("deposit", scAddr(kp.publicKey()), scU32(ASSET_XLM), scI128(300_000_000n))], "Deposit 30 XLM into Wallet", append);
+
+    let pqPkHex = "", pqSkHex = "", pqSeedHex = "", mode = 0;
+    if (chosenMode === "shield") {
+      const seed = crypto.getRandomValues(new Uint8Array(32));
+      const pq = ml_dsa44.keygen(seed);
+      const limit = BigInt(Math.round(Number(el("ob-limit").value || 5) * 1e7));
+      const untrusted = BigInt(Math.round(Number(el("ob-untrusted").value || 2) * 1e7));
+      await submitTx(kp, [
+        c.call("enable_pq_shield", scBytes(pq.publicKey), scI128(limit), scU32(17280), scU32(90 * 17280), scU32(14 * 17280), scU32(90 * 17280), scU32(4)),
+      ], "Activate Post-Quantum Shield (ML-DSA-44)", append);
+      pqSeedHex = toHex(seed);
+      pqPkHex = toHex(pq.publicKey);
+      pqSkHex = toHex(pq.secretKey);
+      mode = 1;
+      if (untrusted > 0n && untrusted <= limit) {
+        const net = await sha256(enc.encode(WALLET_CONFIG.networkPassphrase));
+        const msg = concatBytes(net, enc.encode(walletId), u32be(ACT_SET_UNTRUSTED_CAP), u64be(0n), i128be(untrusted));
+        const sig = ml_dsa44.sign(msg, pq.secretKey, { context: CONTEXT });
+        await submitTx(kp, [c.call("set_untrusted_limit", scI128(untrusted), scBytes(sig))], "Set Unknown-Address Cap", append);
+      }
+    }
+
+    append("Encrypting local vault with Memory-Hard 4MB + 600k PBKDF2-SHA256…");
+    const account = {
+      name: el("ob-name").value.trim() || "Main Wallet",
+      walletId,
+      ownerSecret: kp.secret(),
+      ownerPub: kp.publicKey(),
+      pqPkHex,
+      pqSkHex,
+      pqSeedHex,
+      mode,
+      frozen: false,
+      duress: false,
+    };
+    createdAccount = account;
+    chosenPasscode = p1;
+    await persistAccountAndSession(account, p1, duress);
+
+    el("ob-summary").textContent = [
+      `Account Name:    ${account.name}`,
+      `Wallet Contract: ${account.walletId}`,
+      `Owner Address:   ${account.ownerPub}`,
+      `Security Mode:   ${mode === 1 ? "POST-QUANTUM SHIELD (ML-DSA-44)" : "STANDARD MODE"}`,
+      `Local KDF:       Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256`,
+      `Duress Decoy:    ${duress ? "ENABLED ✓" : "Not set (configure anytime in Settings)"}`,
+    ].join("\n");
+    setStep(4);
+  } catch (e) {
+    append(`✗ Error: ${e.message || e}`);
+    btn.disabled = false;
+  }
+});
+
+// Step 4: Download encrypted .bellkey.json
+el("btn-ob-backup").addEventListener("click", async () => {
+  if (!createdAccount) return;
+  const bundle = await encryptPayload({ version: 3, ...createdAccount }, chosenPasscode);
+  const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `bell-wallet-${createdAccount.walletId.slice(0, 6)}.bellkey.json`;
+  a.click();
+});
+
+// Boot i18n (English Default)
+const curLang = setExtLang(getExtLang());
+document.querySelectorAll(".lang-btn").forEach((x) => x.classList.toggle("active", x.dataset.lang === curLang));

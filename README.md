@@ -1,20 +1,20 @@
-# Bell Wallet (`v2.2.0`)
+# Bell Wallet (`v3.0.0`)
 
-**Multi-Platform Consumer Post-Quantum Smart Wallet on Stellar Protocol 30 — parallel sibling product to [Bell Vault](https://github.com/JustinX2016/bell-vault).**
-
-Start immediately as an everyday zero-friction Stellar wallet (`MODE_STANDARD`), or enable **Post-Quantum Shield (`MODE_SHIELD`)** anytime for NIST FIPS 204 `ML-DSA-44` (`CAP-87`) protection, fixed-window daily spending limits, anti-phishing Trusted Contacts, **Live HTTP 402 (`x402`) AI Agent Sub-Cards**, **Oracle Price Guard & Multi-Asset Stellar DEX Swap**, 0-gas Passkey spending with passive check-in, Dual-Path Fast Full-Exit (with automatic Auto-Yield unwind), Duress Silent Lock, `2-of-3` Social Recovery, and Private Merkle Inheritance.
+**Multi-Platform Consumer Post-Quantum Smart Wallet on Stellar Protocol 30 (English Default + EN/VI) — parallel sibling product to [Bell Vault](https://github.com/JustinX2016/bell-vault).**
 
 - **Product Homepage**: https://bell.astroteam.site/wallet/
-- **Live Web Wallet App (PWA Offline)**: https://bell.astroteam.site/wallet/app/
-- **Chrome / Brave / Edge Extension (`v2.2.0`, Manifest V3 + Multi-Asset Swap)**: [`extension/`](./extension) · [Download `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v2.2.0.zip)
-- **Mobile App (Signed Android APK & iOS — Capacitor 6)**: [`mobile/`](./mobile) · [GitHub Releases](https://github.com/JustinX2016/bell-wallet/releases)
-- **Live Gasless Relayer, Oracle Price Guard & HTTP 402 Paid API (`v2.2.0`)**:
-  - Health: https://bell.astroteam.site/api/health
+- **Live Web Wallet App (Simple / Pro Mode · Offline PWA)**: https://bell.astroteam.site/wallet/app/
+- **Chrome / Brave / Edge Extension (`v3.0.0` MV3 — Guided Onboarding Wizard, Dedicated Settings Menu, Multi-Account, Named Address Book, Horizon Activity, DEX Swap & Freighter Shim)**: [`extension/`](./extension) · [Download `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v3.0.0.zip)
+- **Mobile App (Signed Android APK + Play Store `.aab` + Verified iOS Capacitor Xcode Project)**: [`mobile/`](./mobile) · [GitHub Releases](https://github.com/JustinX2016/bell-wallet/releases)
+- **Live Soroban Auto-Yield Pool (`bell_yield_pool.wasm`)**: [`CDZ7XVJXHR7OXJVJH27L4TCUX24YFUA4IES5GT33P6EHINROSX2FOJ2Z`](https://stellar.expert/explorer/testnet/contract/CDZ7XVJXHR7OXJVJH27L4TCUX24YFUA4IES5GT33P6EHINROSX2FOJ2Z) (verified `set_yield_adapter` → `yield_deposit` → `yield_recall` on Protocol 30 Testnet)
+- **Hardened Gasless Relayer & Watchdog (`v3.0.0` — Per-Wallet Daily Gas Quota, Horizon TX History, SSRF-Safe SEP-2 Federation, Oracle Price Guard & Live x402 Paid API)**:
+  - Health & Operational Status: https://bell.astroteam.site/api/status
   - Oracle Price Guard: https://bell.astroteam.site/api/oracle/prices
   - Stellar DEX Quote: https://bell.astroteam.site/api/dex/quote?from=XLM&to=USDC&amount=10
   - Live x402 Paid API: https://bell.astroteam.site/api/x402/market-intel
-- **DoraHacks Submission Kit & Privacy Policy**: [`docs/DORAHACKS_SUBMISSION.md`](./docs/DORAHACKS_SUBMISSION.md) · [`docs/PRIVACY.md`](./docs/PRIVACY.md) · [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md)
-- **SEP-55 Build Provenance & App CI**: [`release.yml`](./.github/workflows/release.yml) · [`build-apps.yml`](./.github/workflows/build-apps.yml)
+- **Hardened Client Crypto (`v3.0.0`)**: Memory-Hard 4 MB ROMix + `600,000` PBKDF2-SHA256 + `AES-256-GCM` (backward-compatible with v1/v2 backups), Passphrase + 6-Digit PIN support, Duress PIN, GF(256) Shamir 2-of-3 & Offline SEP-7 QR.
+- **Documentation**: [`docs/DORAHACKS_SUBMISSION.md`](./docs/DORAHACKS_SUBMISSION.md) · [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) · [`docs/PRIVACY.md`](./docs/PRIVACY.md)
+- **SEP-55 Provenance & Multi-Platform CI**: [`release.yml`](./.github/workflows/release.yml) · [`build-apps.yml`](./.github/workflows/build-apps.yml)
 
 ---
 

@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bell Wallet — Cổng Ví Hậu Lượng Tử cho Stellar Protocol 30</title>
-  <meta name="description" content="Bell Wallet — Post-Quantum Smart Wallet on Stellar Protocol 30 with Chrome Extension MV3, Signed Android APK, and Offline Web PWA.">
+  <title>Bell Wallet — Your Post-Quantum Gateway to Stellar Protocol 30</title>
+  <meta name="description" content="Bell Wallet v3.0 — Post-Quantum Smart Wallet on Stellar Protocol 30 with Guided Chrome Extension MV3, Signed Android APK/AAB, Live Auto-Yield Pool, and Offline Web PWA.">
   <meta name="theme-color" content="#06090f">
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="./landing.css?v=2.3.1">
+  <link rel="stylesheet" href="./landing.css?v=3.0.0">
 </head>
 <body>
   <header class="nav-wrap">
@@ -28,8 +28,8 @@
       </nav>
       <div class="nav-right">
         <div class="lang-pill" role="group" aria-label="Language">
-          <button type="button" class="lang-btn active" data-lang="vi">VI</button>
-          <button type="button" class="lang-btn" data-lang="en">EN</button>
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="vi">VI</button>
         </div>
         <a class="btn primary sm" href="./app/" data-i18n="nav_cta">Mở Ví Web →</a>
       </div>
@@ -52,9 +52,9 @@
         </p>
 
         <div class="hero-ctas">
-          <a class="btn primary" href="./downloads/bell-wallet-extension-v2.2.0.zip" download data-i18n="cta_ext">Tải Chrome Extension (v2.2)</a>
-          <a class="btn mint" href="./app/" data-i18n="cta_web">Mở Bell Wallet Web App →</a>
-          <a class="btn" href="./downloads/bell-wallet-v2.2.0-android-release-signed.apk" download data-i18n="cta_apk">Tải Android APK (Signed)</a>
+          <a class="btn primary" href="./downloads/bell-wallet-extension-v3.0.0.zip" download data-i18n="cta_ext">Download Chrome Extension (v3.0)</a>
+          <a class="btn mint" href="./app/" data-i18n="cta_web">Launch Bell Wallet Web App →</a>
+          <a class="btn" href="./downloads/bell-wallet-v3.0.0-android-release-signed.apk" download data-i18n="cta_apk">Download Android APK (Signed)</a>
         </div>
 
         <div class="telemetry-bar" aria-label="Live Protocol 30 Telemetry">
@@ -399,17 +399,17 @@
           <article class="dl-card featured">
             <div>
               <span class="eyebrow" style="margin-bottom:6px;">CHROME · BRAVE · EDGE (MV3)</span>
-              <h3>Browser Extension v2.2</h3>
-              <p data-i18n="dl1_p">Popup bảo mật PIN/Duress, Multi-Asset Swap trên Stellar DEX, Pre-Flight Guard và dApp Connector window.bellWallet.</p>
+              <h3>Browser Extension v3.0</h3>
+              <p data-i18n="dl1_p">Guided Onboarding Wizard, dedicated Settings menu, Multi-Account switcher, DEX Swap, Named Address Book &amp; window.bellWallet / Freighter API.</p>
               <ol style="margin:12px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);display:grid;gap:4px;">
-                <li data-i18n="dl1_s1">Tải file bell-wallet-extension-v2.2.0.zip và giải nén.</li>
-                <li data-i18n="dl1_s2">Mở chrome://extensions → bật Developer mode.</li>
-                <li data-i18n="dl1_s3">Chọn Load unpacked → chọn thư mục vừa giải nén.</li>
+                <li data-i18n="dl1_s1">Download bell-wallet-extension-v3.0.0.zip and unzip it.</li>
+                <li data-i18n="dl1_s2">Open chrome://extensions and enable Developer mode.</li>
+                <li data-i18n="dl1_s3">Click Load unpacked and select the extracted folder.</li>
               </ol>
             </div>
             <div style="display:grid;gap:10px;">
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <a class="btn primary sm" href="./downloads/bell-wallet-extension-v2.2.0.zip" download data-i18n="dl1_b1">Tải Extension (.zip)</a>
+                <a class="btn primary sm" href="./downloads/bell-wallet-extension-v3.0.0.zip" download data-i18n="dl1_b1">Download Extension (.zip)</a>
                 <button type="button" id="btn-test-ext" class="btn mint sm" data-i18n="dl1_b2">Kết nối thử</button>
                 <button type="button" id="btn-test-ext-sign" class="btn sm" disabled data-i18n="dl1_b3">Ký ML-DSA-44</button>
               </div>
@@ -420,19 +420,19 @@
           <article class="dl-card">
             <div>
               <span class="eyebrow" style="margin-bottom:6px;">ANDROID SIGNED APK · iOS CAPACITOR</span>
-              <h3>Mobile App v2.2 (Native)</h3>
-              <p data-i18n="dl2_p">Tích hợp Camera quét QR SEP-7, thông báo bảo mật màn hình khóa, rung Haptic và thẻ lạnh NFC Shamir 2-of-3.</p>
+              <h3>Mobile App v3.0 (Native)</h3>
+              <p data-i18n="dl2_p">Includes SEP-7 Camera QR scanner, native lock-screen security alerts, Haptics, and Shamir 2-of-3 NFC Cold Card support.</p>
               <div style="display:flex;gap:12px;align-items:center;margin-top:14px;">
                 <div id="mobile-qr" class="dl-qr"><span style="color:#06090f;font-size:10px;font-weight:700;">QR</span></div>
                 <div style="font-size:12.5px;color:var(--muted);">
-                  <strong style="color:#fff;display:block;margin-bottom:4px;" data-i18n="dl2_qrt">Quét mở trên iPhone / Android</strong>
-                  <span data-i18n="dl2_qrp">Mở Camera điện thoại quét QR để chạy bản PWA Offline &amp; thêm vào màn hình chính.</span>
+                  <strong style="color:#fff;display:block;margin-bottom:4px;" data-i18n="dl2_qrt">Scan on iPhone / Android</strong>
+                  <span data-i18n="dl2_qrp">Point your phone camera here to open the Offline PWA &amp; Add to Home Screen.</span>
                 </div>
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <a class="btn primary sm" href="./downloads/bell-wallet-v2.2.0-android-release-signed.apk" download data-i18n="dl2_b1">Tải Android APK (3.4 MB)</a>
-              <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/releases/tag/v2.2.0" target="_blank" rel="noreferrer">GitHub Release ↗</a>
+              <a class="btn primary sm" href="./downloads/bell-wallet-v3.0.0-android-release-signed.apk" download data-i18n="dl2_b1">Download Android APK (3.5 MB)</a>
+              <a class="btn sm" href="https://github.com/JustinX2016/bell-wallet/releases/latest" target="_blank" rel="noreferrer">GitHub Release v3.0 ↗</a>
             </div>
           </article>
 
@@ -488,19 +488,19 @@
     <div class="wrap foot-in">
       <div style="display:flex;align-items:center;gap:10px;">
         <img src="./assets/icon-32.png" alt="" width="24" height="24" style="border-radius:6px;">
-        <span><strong style="color:#fff;">Bell Wallet v2.2</strong> · <span data-i18n="foot_tag">Ví Thông Minh Hậu Lượng Tử trên Stellar Protocol 30</span></span>
+        <span><strong style="color:#fff;">Bell Wallet v3.0</strong> · <span data-i18n="foot_tag">Post-Quantum Consumer Smart Wallet on Stellar Protocol 30</span></span>
       </div>
       <div class="foot-links">
         <a href="./app/" data-i18n="ft_app">Web App</a>
-        <a href="./downloads/bell-wallet-extension-v2.2.0.zip" download>Chrome Extension</a>
-        <a href="./downloads/bell-wallet-v2.2.0-android-release-signed.apk" download>Android APK</a>
-        <a href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/PRIVACY.md" target="_blank" rel="noreferrer" data-i18n="ft_priv">Chính sách bảo mật</a>
+        <a href="./downloads/bell-wallet-extension-v3.0.0.zip" download>Chrome Extension</a>
+        <a href="./downloads/bell-wallet-v3.0.0-android-release-signed.apk" download>Android APK</a>
+        <a href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/PRIVACY.md" target="_blank" rel="noreferrer" data-i18n="ft_priv">Privacy Policy</a>
         <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
         <a href="/">Bell Vault Pro</a>
       </div>
     </div>
   </footer>
 
-  <script type="module" src="./landing.js?v=2.3.1"></script>
+  <script type="module" src="./landing.js?v=3.0.0"></script>
 </body>
 </html>

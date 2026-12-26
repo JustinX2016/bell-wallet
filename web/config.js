@@ -3,6 +3,7 @@ export const WALLET_CONFIG = {
   "networkPassphrase": "Test SDF Network ; September 2015",
   "walletId": "CDXMGXEIYA5BE6HV7SFZ33IYBQCXQ4WKCELCLJQW4EWWC3D4TYEJEXV7",
   "wasmHash": "d7307ee33937473e3f4750aa34bfb4fbc0b684479734b47faf925c63306760b1",
+  "yieldPoolId": "CDZ7XVJXHR7OXJVJH27L4TCUX24YFUA4IES5GT33P6EHINROSX2FOJ2Z",
   "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "circleUsdcSac": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   "labeledTxs": [
@@ -85,6 +86,20 @@ export const WALLET_CONFIG = {
     {
       "step": "execute_recovery_2of3_owner_rotated",
       "hash": "d4d9b6ec434192a69a3e523539ac9dafba4f236e531870d8db77d8281bf54058"
+    }
+  ],
+  "yieldTxs": [
+    {
+      "step": "set_yield_adapter_live",
+      "hash": "bce1b4085f604cd9121ff4955645ba78ecbcc757cdb9922b3aa86fc25084bf86"
+    },
+    {
+      "step": "yield_deposit_4_xlm_live",
+      "hash": "9020f16d314eeea76020e19c0862ddfabf742769dfffb934ac263b0b06c934a2"
+    },
+    {
+      "step": "yield_recall_4_xlm_live",
+      "hash": "8c78d7ccadde97e5bd22e793ccbbc3b4326aad36eb50603cb407afa7787ac8b7"
     }
   ]
 };
