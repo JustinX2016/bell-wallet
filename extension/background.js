@@ -78,6 +78,7 @@ function sanitizeSessionWallet(w) {
     ownerPub,
     pqPkHex: String(w.pqPkHex || ""),
     passkeyCredId: String(w.passkeyCredId || ""),
+    passkeyPkHex: String(w.passkeyPkHex || ""),
     passkeyLabel: String(w.passkeyLabel || ""),
     mode: Number(w.mode || 0),
     frozen: Boolean(w.frozen),
@@ -98,6 +99,7 @@ function sanitizePublicWallet(w) {
     ownerPub: String(w.ownerPub || "").trim(),
     pqPkHex: String(w.pqPkHex || ""),
     passkeyCredId: String(w.passkeyCredId || ""),
+    passkeyPkHex: String(w.passkeyPkHex || ""),
     passkeyLabel: String(w.passkeyLabel || ""),
     mode: Number(w.mode || 0),
     frozen: Boolean(w.frozen),
@@ -112,7 +114,7 @@ function sanitizePublicWallet(w) {
 // NEVER overwrites or deletes existing encrypted vaults, backups, accounts, contacts, tokens, or origins.
 async function runExtensionMigrations(details) {
   try {
-    const manifestVer = chrome.runtime.getManifest?.().version || "4.1.0";
+    const manifestVer = chrome.runtime.getManifest?.().version || "4.3.0";
     const cur = await chrome.storage.local.get([
       "bellExtensionMeta",
       "bellAccountsMeta",
@@ -120,6 +122,7 @@ async function runExtensionMigrations(details) {
       "approvedOrigins",
       "autoLockMinutes",
       "bellNetwork",
+      "bellTxAuthPolicy",
     ]);
     const patch = {
       bellExtensionMeta: {
@@ -141,6 +144,9 @@ async function runExtensionMigrations(details) {
     }
     if (cur.bellNetwork !== "mainnet" && cur.bellNetwork !== "testnet") {
       patch.bellNetwork = "testnet";
+    }
+    if (cur.bellTxAuthPolicy !== undefined && !["review", "passcode", "passkey"].includes(cur.bellTxAuthPolicy)) {
+      patch.bellTxAuthPolicy = "review";
     }
     await chrome.storage.local.set(patch);
   } catch {

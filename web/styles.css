@@ -957,7 +957,7 @@ body {
 }
 
 
-/* --- v4.2.1: Deposit modal, slippage selector, PWA update banner, mobile bottom nav --- */
+/* --- v4.3.0: Deposit modal, slippage selector, PWA update banner, mobile bottom nav --- */
 .hidden { display: none !important; }
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 90;

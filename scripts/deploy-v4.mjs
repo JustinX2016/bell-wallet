@@ -27,13 +27,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RPC_URL = "https://soroban-testnet.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const CONTEXT = new TextEncoder().encode("bell-wallet-v2");
-const VERSION = "4.2.0";
+const VERSION = "4.3.0";
 const FEE = "50000000";
 
 const ACT_SET_YIELD = 13;
 const ACT_YIELD_DEPOSIT = 14;
 const ACT_SET_GUARDIANS = 16;
 const ACT_SET_ASSET_LIMIT = 23;
+const ACT_SET_PASSKEY_POLICY = 24;
 
 const ASSET_PRIMARY = 1;
 const ASSET_XLM = 2;
@@ -293,6 +294,12 @@ async function main() {
   await expectRevert(owner, [
     wallet.call("add_asset", scAddr(usdcSac), xdr.ScVal.scvVoid()),
   ], "v401_add_asset_requires_mldsa", "sig");
+
+  await expectRevert(owner, [
+    wallet.call("set_passkey_policy", scU32(1), scBytes(ml_dsa44.sign(
+      walletMsg(walletId, ACT_SET_PASSKEY_POLICY, Number(st.nonce), u32be(1)),
+      pq.secretKey, { context: CONTEXT }))),
+  ], "v430_passkey_policy_requires_linked_passkey", "passkey");
 
   if (unmatchedReasons.length) {
     console.log(`SECURITY_REASON_UNVERIFIED=${unmatchedReasons.length} (reverts confirmed, panic markers not found in RPC diagnostics)`);

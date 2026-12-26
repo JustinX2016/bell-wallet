@@ -50,6 +50,9 @@ pub const BPS_DENOM: i128 = 10_000;
 pub const MODE_STANDARD: u32 = 0;
 pub const MODE_SHIELD: u32 = 1;
 
+pub const PASSKEY_POLICY_OPTIONAL: u32 = 0;
+pub const PASSKEY_POLICY_REQUIRED_2FA: u32 = 1;
+
 pub const PHASE_ACTIVE: u32 = 0;
 pub const PHASE_VETO: u32 = 1;
 pub const PHASE_CLAIMABLE: u32 = 2;
@@ -86,6 +89,7 @@ pub const ACT_PASSKEY_CHECKIN: u32 = 20;
 pub const ACT_PASSKEY_SEND: u32 = 21;
 pub const ACT_PASSKEY_EXIT: u32 = 22;
 pub const ACT_SET_ASSET_LIMIT: u32 = 23;
+pub const ACT_SET_PASSKEY_POLICY: u32 = 24;
 
 #[contract]
 pub struct BellWallet;
@@ -147,6 +151,8 @@ enum DataKey {
     UntrustedWindowStart(u32),
     SubCardAssetSpent(Address, u32),
     SubCardAssetStart(Address, u32),
+    // --- v4.3.0 on-chain passkey policy ---
+    PasskeyPolicy,
 }
 
 #[contracterror]
@@ -256,6 +262,7 @@ pub struct WalletStatus {
     pub nonce: u64,
     pub passkey_enabled: bool,
     pub passkey_nonce: u64,
+    pub passkey_policy: u32,
     pub threshold: u32,
     pub guardian_count: u32,
     pub rotation_timelock: u32,
@@ -382,6 +389,7 @@ impl BellWallet {
         store.set(&DataKey::NextProposalId, &1u64);
         store.set(&DataKey::Nonce, &0u64);
         store.set(&DataKey::PasskeyNonce, &0u64);
+        store.set(&DataKey::PasskeyPolicy, &PASSKEY_POLICY_OPTIONAL);
         store.set(&DataKey::PrimaryToken, &primary_token);
         store.set(&DataKey::XlmToken, &xlm_token);
         store.set(&DataKey::ExtraAssets, &Vec::<Address>::new(&env));
@@ -455,6 +463,7 @@ impl BellWallet {
         store.set(&DataKey::NextProposalId, &1u64);
         store.set(&DataKey::Nonce, &0u64);
         store.set(&DataKey::PasskeyNonce, &0u64);
+        store.set(&DataKey::PasskeyPolicy, &PASSKEY_POLICY_OPTIONAL);
         store.set(&DataKey::PrimaryToken, &token_primary);
         store.set(&DataKey::XlmToken, &token_xlm);
         store.set(&DataKey::ExtraAssets, &Vec::<Address>::new(&env));
@@ -630,6 +639,7 @@ impl BellWallet {
             nonce: read_u64(&env, &DataKey::Nonce),
             passkey_enabled: env.storage().instance().has(&DataKey::PasskeyPk),
             passkey_nonce: read_u64(&env, &DataKey::PasskeyNonce),
+            passkey_policy: read_u32_or(&env, &DataKey::PasskeyPolicy, PASSKEY_POLICY_OPTIONAL),
             threshold: read_u32(&env, &DataKey::Threshold),
             guardian_count: guardians.len(),
             rotation_timelock: read_u32(&env, &DataKey::RotationTimelock),
@@ -754,6 +764,39 @@ impl BellWallet {
         bump(&env);
     }
 
+    /// v4.3.0: Configure on-chain passkey policy (`0 = optional`, `1 = required 2FA`).
+    /// When `1`, owner-only `send()` and `send_passkey_raw()` revert; use `send_2fa()` (or emergency
+    /// `send_pq` / `instant_exit_all` / recovery escape hatches).
+    pub fn set_passkey_policy(env: Env, policy: u32, sig_mldsa: Option<BytesN<2420>>) {
+        require_init(&env);
+        if policy > PASSKEY_POLICY_REQUIRED_2FA {
+            panic!("config");
+        }
+        if policy == PASSKEY_POLICY_REQUIRED_2FA
+            && !env.storage().instance().has(&DataKey::PasskeyPk)
+        {
+            panic!("passkey");
+        }
+        if read_mode(&env) == MODE_SHIELD {
+            require_solo(&env);
+            only_owner_window(&env);
+            let sig = sig_mldsa.unwrap_or_else(|| panic!("sig"));
+            authorize_guardian(
+                &env,
+                0,
+                ACT_SET_PASSKEY_POLICY,
+                &Bytes::from_slice(&env, &policy.to_be_bytes()),
+                &sig,
+            );
+        } else {
+            read_owner(&env).require_auth();
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::PasskeyPolicy, &policy);
+        bump(&env);
+    }
+
     // ---------- Track A: Trusted Contacts & Anti-Phishing Cap ----------
 
     pub fn set_trusted_contact(
@@ -838,6 +881,11 @@ impl BellWallet {
         require_init(&env);
         read_owner(&env).require_auth();
         require_not_frozen(&env);
+        if read_u32_or(&env, &DataKey::PasskeyPolicy, PASSKEY_POLICY_OPTIONAL)
+            == PASSKEY_POLICY_REQUIRED_2FA
+        {
+            panic!("passkey_required");
+        }
         if read_mode(&env) == MODE_SHIELD {
             only_active(&env);
             enforce_untrusted_cap(&env, asset, &to, amount);
@@ -858,6 +906,11 @@ impl BellWallet {
     pub fn send_passkey_raw(env: Env, to: Address, asset: u32, amount: i128, sig: BytesN<64>) {
         require_init(&env);
         require_not_frozen(&env);
+        if read_u32_or(&env, &DataKey::PasskeyPolicy, PASSKEY_POLICY_OPTIONAL)
+            == PASSKEY_POLICY_REQUIRED_2FA
+        {
+            panic!("webauthn_required");
+        }
         if read_mode(&env) == MODE_SHIELD {
             require_solo(&env);
             only_active(&env);
@@ -916,6 +969,48 @@ impl BellWallet {
             asset,
             amount,
             channel: 1,
+        }
+        .publish(&env);
+    }
+
+    /// v4.3.0: Dual-factor send requiring Owner Ed25519 signature AND RP-pinned WebAuthn P-256 assertion.
+    pub fn send_2fa(
+        env: Env,
+        to: Address,
+        asset: u32,
+        amount: i128,
+        auth_data: Bytes,
+        client_data_json: Bytes,
+        sig: BytesN<64>,
+    ) {
+        require_init(&env);
+        read_owner(&env).require_auth();
+        require_not_frozen(&env);
+        if read_mode(&env) == MODE_SHIELD {
+            require_solo(&env);
+            only_active(&env);
+            enforce_untrusted_cap(&env, asset, &to, amount);
+        }
+        let payload = send_payload(&env, asset, amount, &to);
+        verify_passkey_webauthn(
+            &env,
+            ACT_PASSKEY_SEND,
+            &payload,
+            &auth_data,
+            &client_data_json,
+            &sig,
+        );
+        if read_mode(&env) == MODE_SHIELD {
+            take_allowance(&env, asset, amount);
+        }
+        push(&env, asset, &to, amount);
+        passive_checkin(&env);
+        bump(&env);
+        SentEvent {
+            to,
+            asset,
+            amount,
+            channel: 2,
         }
         .publish(&env);
     }
@@ -2207,6 +2302,10 @@ fn apply_passkey(env: &Env, pk: BytesN<65>) {
     let zero = BytesN::<65>::from_array(env, &[0u8; 65]);
     if pk == zero {
         env.storage().instance().remove(&DataKey::PasskeyPk);
+        // Never leave `REQUIRED_2FA` armed with no passkey registered (would brick `send()`).
+        env.storage()
+            .instance()
+            .set(&DataKey::PasskeyPolicy, &PASSKEY_POLICY_OPTIONAL);
     } else {
         env.storage().instance().set(&DataKey::PasskeyPk, &pk);
     }

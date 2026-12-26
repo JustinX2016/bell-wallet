@@ -1015,3 +1015,125 @@ fn v401_untrusted_cap_is_cumulative_per_window() {
     // A trusted contact is still unlimited within the daily limit.
     w.client.send(&trusted, &ASSET_XLM, &10_0000000);
 }
+
+// ---------- v4.3.0 on-chain passkey policy tests ----------
+
+fn setup_p256_passkey(env: &Env, w: &WalletWorld<'_>) -> (SigningKey, [u8; 65]) {
+    let p256_sk = SigningKey::from_bytes((&[77u8; 32]).into()).unwrap();
+    let pk65: [u8; 65] = p256_sk
+        .verifying_key()
+        .to_encoded_point(false)
+        .as_bytes()
+        .try_into()
+        .unwrap();
+    w.client.set_passkey(&BytesN::from_array(env, &pk65), &None);
+    (p256_sk, pk65)
+}
+
+#[test]
+fn passkey_policy_required_blocks_owner_send_and_allows_send_2fa() {
+    let env = Env::default();
+    let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    enable_shield(&env, &w);
+
+    assert_eq!(w.client.status().passkey_policy, PASSKEY_POLICY_OPTIONAL);
+
+    // Enable REQUIRED_2FA via ML-DSA-44 in MODE_SHIELD.
+    let pol_sig = sign_pq(
+        &env,
+        &w.id,
+        &w.sk,
+        ACT_SET_PASSKEY_POLICY,
+        0,
+        &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes(),
+    );
+    w.client
+        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig));
+    assert_eq!(w.client.status().passkey_policy, PASSKEY_POLICY_REQUIRED_2FA);
+
+    let bob = Address::generate(&env);
+
+    // Owner-only send() MUST be blocked when REQUIRED_2FA is active.
+    assert!(w.client.try_send(&bob, &ASSET_XLM, &1_0000000).is_err());
+
+    // Raw non-WebAuthn send_passkey_raw() MUST be blocked when REQUIRED_2FA is active.
+    let mut payload = std::vec::Vec::new();
+    payload.push(ASSET_XLM as u8);
+    payload.extend_from_slice(&1_0000000i128.to_be_bytes());
+    payload.extend_from_slice(&strkey(&bob));
+    let raw_msg = make_msg(&env, &w.id, ACT_PASSKEY_SEND, 0, &payload);
+    let raw_digest = env.crypto().sha256(&Bytes::from_slice(&env, &raw_msg)).to_array();
+    let raw_sig: Signature = p256_sk.sign_prehash(&raw_digest).unwrap();
+    let raw_norm = raw_sig.normalize_s().unwrap_or(raw_sig);
+    let raw_bytes: [u8; 64] = raw_norm.to_bytes().into();
+    assert!(w
+        .client
+        .try_send_passkey_raw(&bob, &ASSET_XLM, &1_0000000, &BytesN::from_array(&env, &raw_bytes))
+        .is_err());
+
+    // Dual-factor send_2fa() (Owner Ed25519 + RP-pinned WebAuthn P-256 UP+UV) MUST succeed.
+    let (ad, cdj, wa_sig) = make_webauthn_custom(&env, &p256_sk, &raw_digest, 0x05, "");
+    w.client
+        .send_2fa(&bob, &ASSET_XLM, &1_0000000, &ad, &cdj, &wa_sig);
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 1_0000000);
+    assert_eq!(w.client.status().passkey_nonce, 1);
+
+    // Replay of the same WebAuthn assertion MUST revert.
+    assert!(w
+        .client
+        .try_send_2fa(&bob, &ASSET_XLM, &1_0000000, &ad, &cdj, &wa_sig)
+        .is_err());
+
+    // Emergency escape hatch send_pq() MUST remain available even under REQUIRED_2FA.
+    let pq_sig = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 1, &payload);
+    w.client.send_pq(&bob, &ASSET_XLM, &1_0000000, &pq_sig);
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 2_0000000);
+}
+
+#[test]
+fn set_passkey_policy_rejects_required_without_passkey() {
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield(&env, &w);
+
+    // No passkey registered yet -> REQUIRED_2FA must revert.
+    let pol_sig = sign_pq(
+        &env,
+        &w.id,
+        &w.sk,
+        ACT_SET_PASSKEY_POLICY,
+        0,
+        &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes(),
+    );
+    assert!(w
+        .client
+        .try_set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig))
+        .is_err());
+    assert_eq!(w.client.status().passkey_policy, PASSKEY_POLICY_OPTIONAL);
+
+    // Out-of-range policy value must also revert.
+    let bad_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_PASSKEY_POLICY, 0, &2u32.to_be_bytes());
+    assert!(w.client.try_set_passkey_policy(&2, &Some(bad_sig)).is_err());
+}
+
+#[test]
+fn clearing_passkey_resets_policy_to_optional() {
+    let env = Env::default();
+    let w = setup(&env);
+    let _ = setup_p256_passkey(&env, &w);
+
+    // Standard mode: owner sets REQUIRED_2FA directly without ML-DSA.
+    w.client
+        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &None);
+    assert_eq!(w.client.status().passkey_policy, PASSKEY_POLICY_REQUIRED_2FA);
+
+    // Clearing passkey (65 zero bytes) MUST auto-reset policy to OPTIONAL so send() isn't bricked.
+    w.client.set_passkey(&BytesN::from_array(&env, &[0u8; 65]), &None);
+    assert!(!w.client.status().passkey_enabled);
+    assert_eq!(w.client.status().passkey_policy, PASSKEY_POLICY_OPTIONAL);
+
+    let bob = Address::generate(&env);
+    w.client.send(&bob, &ASSET_XLM, &1_0000000);
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 1_0000000);
+}

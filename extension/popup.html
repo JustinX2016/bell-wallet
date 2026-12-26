@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Bell Wallet v4.2.0</title>
+  <title>Bell Wallet v4.3.0</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="popup.css">
 </head>
@@ -596,6 +596,25 @@
         </div>
       </div>
       <div class="card stagger-2">
+        <div class="row-between pk-head-row">
+          <h3 data-i18n="pk_policy_h">On-Chain Vault 2FA Policy</h3>
+          <span id="pk-policy-badge" class="row-badge">OFF</span>
+        </div>
+        <p id="pk-policy-desc" class="muted card-desc" data-i18n="pk_policy_desc">Enforced directly inside the Quantum Vault (C…) contract. When Required 2FA is active, owner-only send() and raw P-256 calls are blocked on-chain; every spend must use send_2fa (Owner + WebAuthn Passkey). Emergency ML-DSA-44 and 2-of-3 recovery escape hatches stay open.</p>
+        <button type="button" id="btn-pk-policy-toggle" class="btn secondary pill-btn full" disabled data-i18n="pk_policy_btn_on">Require 2FA On-Chain (send_2fa)</button>
+      </div>
+      <div class="card stagger-3">
+        <div class="pref-row">
+          <strong data-i18n="pk_txauth_h">Extension TX Auth</strong>
+          <select id="pref-tx-auth" class="compact-select">
+            <option value="review" data-i18n="pk_txauth_review">Review only</option>
+            <option value="passcode" data-i18n="pk_txauth_passcode">Passcode</option>
+            <option value="passkey" data-i18n="pk_txauth_passkey">Passkey</option>
+          </select>
+        </div>
+        <p id="pk-txauth-hint" class="muted card-desc" data-i18n="pk_txauth_desc">Local gate inside this extension for Standard (G…) sends, swaps &amp; deposits. Standard G… accounts are Ed25519 keys so Passkey cannot be enforced on-chain; use Quantum Vault (C…) above for true contract-level 2FA.</p>
+      </div>
+      <div class="card stagger-3">
         <h3 data-i18n="pk_actions_h">0-Gas Passkey Actions</h3>
         <button type="button" id="btn-pk-checkin" class="btn ok pill-btn full" disabled data-i18n="pk_btn_checkin">0-Gas Passkey Check-In</button>
       </div>

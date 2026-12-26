@@ -1,5 +1,5 @@
 import { ml_dsa44 } from "./vendor/pq-bundle.js";
-import { WALLET_CONFIG } from "./config.js?v=4.2.0";
+import { WALLET_CONFIG } from "./config.js?v=4.3.0";
 import {
   decryptPayload,
   encryptPayload,
@@ -14,7 +14,7 @@ import {
   shamirSplit2of3,
   toHex,
   unlockPinVault,
-} from "./crypto-ux.js?v=4.2.0";
+} from "./crypto-ux.js?v=4.3.0";
 
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
 const CONTEXT_BYTES = new TextEncoder().encode("bell-wallet-v2");
@@ -573,7 +573,7 @@ el("btn-create").addEventListener("click", () => guard(async () => {
   toast("Bell Wallet v2 sẵn sàng!");
 }));
 
-// Copy & Deposit Modal (v4.2.1)
+// Copy & Deposit Modal (v4.3.0)
 el("btn-copy-addr").addEventListener("click", () => { navigator.clipboard?.writeText(state.walletId || ""); toast("Đã copy Contract ID!"); });
 el("btn-copy-bridge").addEventListener("click", () => { navigator.clipboard?.writeText(state.walletId || ""); toast("Đã copy địa chỉ nhận CCTP!"); });
 const depModal = el("modal-deposit");
@@ -1218,7 +1218,7 @@ el("btn-x402-run")?.addEventListener("click", () => guard(async () => {
   toast("AI Agent thanh toán x402 thành công (402 → Pay → 200)!");
 }));
 
-// Oracle Price Guard & Stellar DEX Multi-Asset Quote / Swap (v4.2.1 slippage + shortcut)
+// Oracle Price Guard & Stellar DEX Multi-Asset Quote / Swap (v4.3.0 slippage + shortcut)
 let dexSlippageBps = 100;
 el("dex-slippage")?.querySelectorAll("[data-slip]").forEach((btn) => {
   btn.addEventListener("click", () => {

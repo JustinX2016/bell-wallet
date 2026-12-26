@@ -32,6 +32,7 @@ import {
   ACT_SET_ASSET_LIMIT,
   ACT_SET_LIMIT,
   ACT_SET_PASSKEY,
+  ACT_SET_PASSKEY_POLICY,
   ACT_SET_TRUSTED,
   ACT_SET_UNTRUSTED_CAP,
   ACT_UNFREEZE,
@@ -40,6 +41,9 @@ import {
   CONTEXT_BYTES,
   MIN_EXIT_COOLDOWN,
   NETWORKS,
+  PASSKEY_POLICY_OPTIONAL,
+  PASSKEY_POLICY_REQUIRED_2FA,
+  base64UrlEncode,
   concatBytes,
   deriveDeterministicVaultSalt,
   discoverVaultsForOwner,
@@ -135,11 +139,14 @@ const state = {
   pqSeedHex: "",
   mnemonic: "",
   passkeyCredId: "",
+  passkeyPkHex: "",
   passkeyLabel: "",
   coldPqMode: false,
   vaultIndex: 0,
   hasMnemonic: false,
   hasPqKey: false,
+  hasPinVault: false,
+  txAuthPolicy: "review",
   checking: { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, assets: [] },
   status: null,
   assetLimits: {
@@ -220,6 +227,7 @@ function activeAccountObj() {
     pqSeedHex: state.coldPqMode ? "" : state.pqSeedHex,
     mnemonic: state.mnemonic,
     passkeyCredId: state.passkeyCredId,
+    passkeyPkHex: state.passkeyPkHex,
     passkeyLabel: state.passkeyLabel,
     mode: state.status ? Number(state.status.mode) : (state.walletId && state.pqPkHex ? 1 : 0),
     frozen: state.status ? Boolean(state.status.frozen) : false,
@@ -241,6 +249,7 @@ function applyAccount(acc) {
   state.pqSeedHex = acc.coldPqMode ? "" : (acc.pqSeedHex || "");
   state.mnemonic = acc.mnemonic || "";
   state.passkeyCredId = acc.passkeyCredId || "";
+  state.passkeyPkHex = acc.passkeyPkHex || "";
   state.passkeyLabel = acc.passkeyLabel || "";
   state.coldPqMode = Boolean(acc.coldPqMode);
   state.vaultIndex = Number(acc.vaultIndex ?? 0);
@@ -414,6 +423,7 @@ async function persistActiveVault(reasonText = "Save wallet changes securely", e
     { accounts: merged, activeWalletId: active.walletId || "", activeAccountKey: activeKey, ...active },
     pass,
   );
+  state.hasPinVault = true;
   sessionPasscode = pass;
   await syncBackgroundSession();
   return true;
@@ -464,7 +474,8 @@ function updateButtons() {
   const shield = Boolean(hasVault && st && Number(st.mode) === 1);
   const frozen = Boolean(hasVault && st && st.frozen);
   const pkEnabled = Boolean(hasVault && st && st.passkey_enabled);
-  const canPqSign = Boolean(shield && !state.coldPqMode && (state.pqSkHex || state.hasPqKey));
+  const pkPolicyRequired = Boolean(pkEnabled && Number(st.passkey_policy || 0) === PASSKEY_POLICY_REQUIRED_2FA);
+  const canPqSign = Boolean(shield && !state.coldPqMode && (state.pqSkHex || state.hasPqKey || state.hasPinVault));
 
   el("welcome-card").classList.toggle("hidden", hasOwner);
   el("home-active").classList.toggle("hidden", !hasOwner);
@@ -476,7 +487,7 @@ function updateButtons() {
   if (pkJump) pkJump.classList.toggle("hidden", !pkEnabled);
   const pkBadge = el("set-pk-badge");
   if (pkBadge) {
-    pkBadge.textContent = pkEnabled ? "ON" : "Optional";
+    pkBadge.textContent = pkPolicyRequired ? "2FA" : (pkEnabled ? "ON" : "Optional");
     pkBadge.className = `row-badge ${pkEnabled ? "on" : ""}`.trim();
   }
   const pkTitle = el("pk-state-title");
@@ -485,13 +496,27 @@ function updateButtons() {
   if (pkTitle && pkSub && pkPill) {
     pkTitle.textContent = pkEnabled ? (state.passkeyLabel || "Mobile Passkey Active") : "Not linked yet";
     pkSub.textContent = pkEnabled
-      ? `On-chain secp256r1 · Nonce #${Number(st.passkey_nonce || 0)}`
-      : hasVault
-        ? "Optional 0-Gas daily spend & check-in convenience"
-        : "Activate Quantum Vault on Testnet first";
-    pkPill.textContent = pkEnabled ? "ACTIVE" : "OFF";
+      ? `On-chain secp256r1 · Nonce #${Number(st.passkey_nonce || 0)} · ${pkPolicyRequired ? "2FA Required" : "0-Gas Optional"}`
+      : !hasVault
+        ? "Activate Quantum Vault on Testnet first (Standard G… uses local gate below)"
+        : frozen
+          ? "Quantum Vault is frozen — unfreeze with ML-DSA-44 first"
+          : (shield && !canPqSign)
+            ? "Cold-PQ mode active — restore ML-DSA-44 key in Quantum Shield to manage Passkey"
+            : "Optional 0-Gas convenience or Required On-Chain 2FA";
+    pkPill.textContent = pkPolicyRequired ? "2FA ON" : (pkEnabled ? "ACTIVE" : "OFF");
     pkPill.className = `row-badge ${pkEnabled ? "on" : ""}`.trim();
   }
+  const pkPolBadge = el("pk-policy-badge");
+  const pkPolBtn = el("btn-pk-policy-toggle");
+  if (pkPolBadge && pkPolBtn) {
+    pkPolBadge.textContent = pkPolicyRequired ? "REQUIRED 2FA" : (pkEnabled ? "OPTIONAL" : "OFF");
+    pkPolBadge.className = `row-badge ${pkPolicyRequired ? "on" : ""}`.trim();
+    pkPolBtn.textContent = te(pkPolicyRequired ? "pk_policy_btn_off" : "pk_policy_btn_on");
+    pkPolBtn.disabled = !hasVault || frozen || !pkEnabled || (shield && !canPqSign);
+  }
+  const txAuthSel = el("pref-tx-auth");
+  if (txAuthSel) txAuthSel.value = state.txAuthPolicy || "review";
 
   el("qa-send").disabled = !hasOwner;
   el("qa-recv").disabled = !hasOwner;
@@ -993,18 +1018,33 @@ function updatePreflight() {
 
   const shield = Number(st.mode) === 1;
   const pkEnabled = Boolean(st.passkey_enabled);
+  const pkPolicyRequired = Boolean(pkEnabled && Number(st.passkey_policy || 0) === PASSKEY_POLICY_REQUIRED_2FA);
   if (!shield) {
-    setRoute({
-      kind: pkEnabled ? "vault_passkey" : "vault_owner",
-      blocked: false,
-      badgeText: pkEnabled ? "Vault 0-Gas Passkey" : "Vault Within Cap",
-      badgeCls: "is-ok",
-      titleText: `Standard Vault · Send ${amt} ${asset}${label ? ` to ${label}` : ""}`,
-      titleCls: "is-ok",
-      detailText: pkEnabled ? "Gasless WebAuthn Passkey spend." : "Direct Vault send (enable Shield in Settings for daily caps).",
-      btnText: pkEnabled ? `Send ${amt} ${asset} (0-Gas Passkey)` : `Send ${amt} ${asset} (Vault)`,
-      btnCls: pkEnabled ? "passkey-btn" : "primary",
-    });
+    if (pkPolicyRequired) {
+      setRoute({
+        kind: "vault_2fa",
+        blocked: false,
+        badgeText: "Vault 2FA Required",
+        badgeCls: "is-ok",
+        titleText: `On-Chain 2FA · Send ${amt} ${asset}${label ? ` to ${label}` : ""}`,
+        titleCls: "is-ok",
+        detailText: "Contract enforces Owner Ed25519 + WebAuthn Passkey (send_2fa).",
+        btnText: `Send ${amt} ${asset} (Owner + Passkey 2FA)`,
+        btnCls: "passkey-btn",
+      });
+    } else {
+      setRoute({
+        kind: pkEnabled ? "vault_passkey" : "vault_owner",
+        blocked: false,
+        badgeText: pkEnabled ? "Vault 0-Gas Passkey" : "Vault Within Cap",
+        badgeCls: "is-ok",
+        titleText: `Standard Vault · Send ${amt} ${asset}${label ? ` to ${label}` : ""}`,
+        titleCls: "is-ok",
+        detailText: pkEnabled ? "Gasless WebAuthn Passkey spend." : "Direct Vault send (enable Shield in Settings for daily caps).",
+        btnText: pkEnabled ? `Send ${amt} ${asset} (0-Gas Passkey)` : `Send ${amt} ${asset} (Vault)`,
+        btnCls: pkEnabled ? "passkey-btn" : "primary",
+      });
+    }
     return;
   }
 
@@ -1048,7 +1088,21 @@ function updatePreflight() {
     return;
   }
 
-  if (pkEnabled) {
+  if (pkPolicyRequired) {
+    setRoute({
+      kind: "vault_2fa",
+      blocked: false,
+      badgeText: "Vault 2FA Required",
+      badgeCls: "is-ok",
+      titleText: trusted
+        ? `On-Chain 2FA · Trusted ${label || shortAddr(to)}`
+        : `On-Chain 2FA · ${amt} ${asset}`,
+      titleCls: "is-ok",
+      detailText: `Remaining ${asset} today: ${rem.toFixed(2)} / ${capInfo.daily.toFixed(2)}. Contract requires Owner + Passkey (send_2fa).`,
+      btnText: `Send ${amt} ${asset} (Owner + Passkey 2FA)`,
+      btnCls: "passkey-btn",
+    });
+  } else if (pkEnabled) {
     setRoute({
       kind: "vault_passkey",
       blocked: false,
@@ -1123,19 +1177,56 @@ function openModal({ title, desc = "", label1, type1 = "password", ph1 = "", val
   });
 }
 
-// Honest Policy-Aware Transaction Review & Step-Up Passcode Gate (ZERO fake off-chain Passkey "verify"!)
+// Local WebAuthn metadata check for legacy pre-v4.3.0 linked passkeys missing stored public key bytes.
+async function verifyWebAuthnMetadataLocal(proof, expectedChallengeHex) {
+  const authData = fromHex(proof?.authDataHex || "");
+  if (authData.length < 37 || (authData[32] & 0x05) !== 0x05) {
+    throw new Error("Passkey assertion missing required UP+UV verification flags");
+  }
+  const rpHash = await sha256(enc.encode("bell.astroteam.site"));
+  if (toHex(rpHash) !== toHex(authData.subarray(0, 32))) {
+    throw new Error("Passkey rpIdHash mismatch");
+  }
+  const cdBytes = fromHex(proof?.clientDataJsonHex || "");
+  const cd = JSON.parse(new TextDecoder().decode(cdBytes));
+  if (cd.type !== "webauthn.get" || cd.origin !== "https://bell.astroteam.site" || cd.crossOrigin === true) {
+    throw new Error("Passkey origin/type check failed");
+  }
+  if (cd.challenge !== base64UrlEncode(fromHex(expectedChallengeHex))) {
+    throw new Error("Passkey challenge mismatch");
+  }
+}
+
+// Policy-Aware Transaction Review, Passcode Gate & Local Passkey Assertion (for Standard G… wallets).
 async function authorizeTx({
   badge = "CONFIRM TX",
   title = "Confirm Transaction",
   rows = [],
   danger = false,
   requirePasscode = false,
+  skipLocalPasskey = false,
   policyTitle = "Transaction Review",
   policyDesc = "",
   okLabel = "Confirm & Sign",
 } = {}) {
   const hasVault = await hasPinVault();
-  const needPasscode = Boolean(hasVault && requirePasscode);
+  state.hasPinVault = hasVault;
+  const effectivePolicy = state.txAuthPolicy || "review";
+  const wantLocalPasskey = Boolean(effectivePolicy === "passkey" && !skipLocalPasskey && state.passkeyCredId);
+  const needPasscode = Boolean(
+    hasVault && (
+      requirePasscode
+      || effectivePolicy === "passcode"
+      || (effectivePolicy === "passkey" && !skipLocalPasskey && !state.passkeyCredId)
+    ),
+  );
+  const resolvedPolicyDesc = policyDesc || (
+    wantLocalPasskey
+      ? "Local Extension Auth: review details, then confirm via your linked Passkey."
+      : needPasscode
+        ? "Confirm your Browser Passcode to authorize this transaction locally."
+        : `Review details before signing on Stellar ${activeNet().label}.`
+  );
 
   const resultPass = await new Promise((resolve) => {
     const bd = el("tx-auth-modal");
@@ -1165,11 +1256,7 @@ async function authorizeTx({
     const polBox = el("txa-policy");
     polBox.className = `txa-policy ${danger ? "is-danger" : ""}`.trim();
     el("txa-pol-title").textContent = policyTitle;
-    el("txa-pol-desc").textContent = policyDesc || (
-      needPasscode
-        ? "High-privilege action: confirm your Browser Passcode to decrypt signing keys locally."
-        : `Review details before signing on Stellar ${activeNet().label}.`
-    );
+    el("txa-pol-desc").textContent = resolvedPolicyDesc;
 
     passWrap.classList.toggle("hidden", !needPasscode);
     passIn.value = "";
@@ -1223,6 +1310,27 @@ async function authorizeTx({
   });
 
   if (resultPass === null) throw new Error("Transaction cancelled");
+  if (wantLocalPasskey) {
+    const chHex = toHex(crypto.getRandomValues(new Uint8Array(32)));
+    const { result: proof } = await requestMobilePasskey({
+      action: "send",
+      challengeHex: chHex,
+      summary: `${title} · Local Extension Auth`,
+    });
+    if (state.passkeyPkHex) {
+      await verifyWebAuthnAssertionLocal({
+        pk65Hex: state.passkeyPkHex,
+        expectedChallengeHex: chHex,
+        authDataHex: proof.authDataHex,
+        clientDataJsonHex: proof.clientDataJsonHex,
+        sigHex: proof.sigHex,
+        expectedRpId: "bell.astroteam.site",
+        expectedOrigin: "https://bell.astroteam.site",
+      });
+    } else {
+      await verifyWebAuthnMetadataLocal(proof, chHex);
+    }
+  }
   return { passcode: resultPass === "__OK__" ? sessionPasscode : resultPass };
 }
 
@@ -1380,6 +1488,7 @@ async function finalizePasskeyRegistration(res, expectedChallengeHex, passcode =
   );
   recordSessionTx(`Link Passkey (${res.deviceLabel || "Mobile"})`, hash);
   state.passkeyCredId = res.credIdHex || "";
+  state.passkeyPkHex = String(res.pk65Hex || "").toLowerCase();
   state.passkeyLabel = res.deviceLabel || "Mobile Passkey";
   toast("✓ WebCrypto PoP verified & Passkey linked on-chain!");
   await refreshAll();
@@ -2733,6 +2842,49 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
     );
     recordSessionTx(`Transfer ${amtNum.toFixed(2)} ${asset}`, hash);
     toast(`✓ Transferred ${amtNum.toFixed(2)} ${asset}!`);
+  } else if (kind === "vault_2fa") {
+    const st = await simRead(S, state.walletId, "status", [], net);
+    state.status = st;
+    await hydrateOwnerSecretSilently();
+    const { passcode } = await authorizeTx({
+      badge: "VAULT 2FA REQUIRED",
+      title: `2FA Send ${amtNum.toFixed(2)} ${asset}`,
+      rows: [
+        ["From", `Quantum Vault (${shortAddr(state.walletId)})`],
+        ["Recipient", label ? `${label} (${shortAddr(to)})` : shortAddr(to)],
+        ["Amount", `${amtNum.toFixed(2)} ${asset}`],
+        ["Auth", "Owner Ed25519 + WebAuthn Passkey (send_2fa)"],
+      ],
+      requirePasscode: !state.ownerSecret,
+      skipLocalPasskey: true,
+      okLabel: "Sign Owner + Passkey 2FA",
+    });
+    const kp = await ownerKeypair(passcode);
+    const payload = concatBytes(new Uint8Array([assetId]), i128be(amtStroops), enc.encode(to));
+    const msg = await walletMsg(state.walletId, ACT_PASSKEY_SEND, BigInt(st.passkey_nonce || 0), payload, net.passphrase);
+    const chHex = toHex(await sha256(msg));
+    const { result: proof } = await requestMobilePasskey({
+      action: "send",
+      challengeHex: chHex,
+      summary: `2FA Send ${amtNum.toFixed(2)} ${asset} to ${label || shortAddr(to)}`,
+    });
+    const { hash } = await submitSorobanTx(
+      S,
+      kp,
+      [new S.Contract(state.walletId).call(
+        "send_2fa",
+        scAddr(to),
+        scU32(assetId),
+        scI128(amtStroops),
+        scBytes(fromHex(proof.authDataHex)),
+        scBytes(fromHex(proof.clientDataJsonHex)),
+        scBytes(fromHex(proof.sigHex)),
+      )],
+      `Vault 2FA Send ${amtNum.toFixed(2)} ${asset}`,
+      net,
+    );
+    recordSessionTx(`Vault 2FA Send ${amtNum.toFixed(2)} ${asset}`, hash);
+    toast(`✓ Vault 2FA Send ${amtNum.toFixed(2)} ${asset}!`);
   } else if (kind === "vault_passkey") {
     const st = await simRead(S, state.walletId, "status", [], net);
     state.status = st;
@@ -2749,6 +2901,7 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
         ["Network Fee", "0 XLM (Sponsored WebAuthn)"],
       ],
       requirePasscode: false,
+      skipLocalPasskey: true,
       okLabel: "Approve with Passkey",
     });
     const { result: proof } = await requestMobilePasskey({
@@ -3015,6 +3168,49 @@ async function linkMobilePasskeyFlow(openHybridImmediately) {
 
 el("btn-pk-link-qr").addEventListener("click", () => guard(() => linkMobilePasskeyFlow(false)));
 el("btn-pk-link-hybrid").addEventListener("click", () => guard(() => linkMobilePasskeyFlow(true)));
+el("btn-pk-policy-toggle")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const st0 = await simRead(S, state.walletId, "status", [], net);
+  state.status = st0;
+  if (!st0.passkey_enabled) throw new Error("Link a Passkey first before enabling Required 2FA.");
+  const curPolicy = Number(st0.passkey_policy || 0);
+  const nextPolicy = curPolicy === PASSKEY_POLICY_REQUIRED_2FA ? PASSKEY_POLICY_OPTIONAL : PASSKEY_POLICY_REQUIRED_2FA;
+  const { passcode } = await authorizeTx({
+    badge: "ON-CHAIN 2FA POLICY",
+    title: nextPolicy === PASSKEY_POLICY_REQUIRED_2FA ? "Require 2FA On-Chain (send_2fa)" : "Disable Required 2FA",
+    rows: [
+      ["Quantum Vault", shortAddr(state.walletId)],
+      ["New Policy", nextPolicy === PASSKEY_POLICY_REQUIRED_2FA ? "REQUIRED 2FA (Owner + WebAuthn)" : "OPTIONAL (0-Gas Convenience)"],
+      ["Escape Hatches", "ML-DSA-44 & 2-of-3 recovery stay open"],
+    ],
+    requirePasscode: true,
+    okLabel: nextPolicy === PASSKEY_POLICY_REQUIRED_2FA ? "Enable Required 2FA" : "Switch to Optional",
+  });
+  const kp = await ownerKeypair(passcode);
+  let sigVal = S.xdr.ScVal.scvVoid();
+  if (Number(st0.mode) === 1) {
+    const pqSkHex = await resolvePqSecretKey(passcode);
+    const msg = await walletMsg(state.walletId, ACT_SET_PASSKEY_POLICY, BigInt(st0.nonce), u32be(nextPolicy), net.passphrase);
+    sigVal = scBytes(ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES }));
+  }
+  const { hash } = await submitSorobanTx(
+    S,
+    kp,
+    [new S.Contract(state.walletId).call("set_passkey_policy", scU32(nextPolicy), sigVal)],
+    nextPolicy === PASSKEY_POLICY_REQUIRED_2FA ? "Enable On-Chain 2FA Policy" : "Disable On-Chain 2FA Policy",
+    net,
+  );
+  recordSessionTx(nextPolicy === PASSKEY_POLICY_REQUIRED_2FA ? "Enable On-Chain 2FA" : "Set Passkey Optional", hash);
+  toast(nextPolicy === PASSKEY_POLICY_REQUIRED_2FA ? "✓ On-chain 2FA required (send_2fa)" : "✓ Passkey policy set to Optional");
+  await refreshAll();
+}));
+el("pref-tx-auth")?.addEventListener("change", async () => {
+  const val = ["review", "passcode", "passkey"].includes(el("pref-tx-auth").value) ? el("pref-tx-auth").value : "review";
+  state.txAuthPolicy = val;
+  await chrome.storage.local.set({ bellTxAuthPolicy: val });
+  toast(`Extension TX Auth: ${val}`);
+});
 el("btn-pk-bg-cancel").addEventListener("click", async () => {
   await chrome.runtime.sendMessage({ type: "EXT_PASSKEY_CANCEL" });
   syncPasskeyBgBanner();
@@ -3036,6 +3232,7 @@ el("btn-pk-checkin").addEventListener("click", () => guard(async () => {
       ["Network Fee", "0 XLM (Sponsored WebAuthn)"],
     ],
     requirePasscode: false,
+    skipLocalPasskey: true,
     okLabel: "Sign on Phone",
   });
   const { result: proof } = await requestMobilePasskey({
@@ -3629,6 +3826,7 @@ el("btn-unlock-go").addEventListener("click", () => guard(async () => {
     el("view-main").classList.remove("hidden");
     el("bottom-dock").classList.remove("hidden");
     sessionPasscode = pin;
+    state.hasPinVault = true;
     const snap = normalizeVaultSnapshot(res.snapshot || res.payload);
     state.accounts = snap.accounts;
     const chosen = snap.accounts.find((a) => getAccountKey(a) === snap.activeAccountKey || (snap.activeWalletId && a.walletId === snap.activeWalletId))
@@ -3658,6 +3856,7 @@ async function lockWallet() {
   state.pqSeedHex = "";
   state.mnemonic = "";
   state.passkeyCredId = "";
+  state.passkeyPkHex = "";
   state.passkeyLabel = "";
   state.coldPqMode = false;
   state.hasMnemonic = false;
@@ -3730,9 +3929,13 @@ async function boot() {
   document.querySelectorAll(".lang-opt").forEach((x) => x.classList.toggle("primary", x.dataset.lang === code));
   await hydrateAddressBook();
 
-  const loc = await chrome.storage.local.get(["autoLockMinutes", "bellNetwork", "bellSwapFrom", "bellActivityFilter"]);
+  const loc = await chrome.storage.local.get(["autoLockMinutes", "bellNetwork", "bellSwapFrom", "bellActivityFilter", "bellTxAuthPolicy"]);
   if (loc.autoLockMinutes) el("pref-autolock").value = String(loc.autoLockMinutes);
+  state.hasPinVault = await hasPinVault();
   state.networkId = loc.bellNetwork === "mainnet" ? "mainnet" : "testnet";
+  state.txAuthPolicy = ["review", "passcode", "passkey"].includes(loc.bellTxAuthPolicy)
+    ? loc.bellTxAuthPolicy
+    : (state.hasPinVault ? "passcode" : "review");
   // v4.2 preferences: swap source + activity filter survive a popup close (same local-storage
   // pattern as autoLockMinutes / bellNetwork). A persisted "vault" source is dropped only when it
   // is blocked at load time — nothing silently changes source in the middle of a flow.
@@ -3749,6 +3952,8 @@ async function boot() {
   }
   if (sess.activeWallet) {
     applyAccount(sess.activeWallet);
+    if (!loc.bellTxAuthPolicy && state.passkeyCredId) state.txAuthPolicy = "passkey";
+    if (el("pref-tx-auth")) el("pref-tx-auth").value = state.txAuthPolicy;
     await refreshAll();
     // Auto-discover deterministic Quantum Vault if Checking-only on Testnet & none cached yet
     if (!state.walletId && state.ownerPub && activeNet().supportsQuantumVault && state.checking.exists) {

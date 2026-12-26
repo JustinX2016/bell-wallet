@@ -79,6 +79,10 @@ export const ACT_PASSKEY_CHECKIN = 20;
 export const ACT_PASSKEY_SEND = 21;
 export const ACT_PASSKEY_EXIT = 22;
 export const ACT_SET_ASSET_LIMIT = 23;
+export const ACT_SET_PASSKEY_POLICY = 24;
+
+export const PASSKEY_POLICY_OPTIONAL = 0;
+export const PASSKEY_POLICY_REQUIRED_2FA = 1;
 
 // ---------- SDK Resolver ----------
 
