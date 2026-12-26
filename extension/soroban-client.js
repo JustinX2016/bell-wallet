@@ -314,7 +314,8 @@ export async function discoverVaultsForOwner(S, ownerPub, rpcUrl, horizonUrl, pa
       const salt = await deriveDeterministicVaultSalt(pub, vaultIndex);
       const walletId = predictContractId(sdk, pub, salt, net.passphrase);
       const status = await simRead(sdk, walletId, "status", [], net);
-      if (status && typeof status === "object" && "owner" in status) {
+      // v4.0.1: bound to OUR owner — a look-alike vault owned by someone else must never be adopted.
+      if (status && typeof status === "object" && "owner" in status && String(status.owner) === pub) {
         return { walletId, status, deterministic: true, vaultIndex };
       }
       return null;
@@ -353,7 +354,7 @@ export async function discoverVaultsForOwner(S, ownerPub, rpcUrl, horizonUrl, pa
       const legacyProbes = await Promise.allSettled(
         legacyCandidates.slice(0, 8).map(async (walletId) => {
           const status = await simRead(sdk, walletId, "status", [], net);
-          if (status && typeof status === "object" && "owner" in status) {
+          if (status && typeof status === "object" && "owner" in status && String(status.owner) === pub) {
             return { walletId, status, deterministic: false, vaultIndex: null };
           }
           return null;
@@ -415,7 +416,7 @@ export async function submitSorobanTx(S, kp, ops, label = "Soroban TX", net = NE
 
   const server = new ServerCtor(resolvedNet.rpc);
   const acc = await server.getAccount(kp.publicKey());
-  const tb = new TxBuilderCtor(acc, { fee: "25000000", networkPassphrase: resolvedNet.passphrase });
+  const tb = new TxBuilderCtor(acc, { fee: "1000000", networkPassphrase: resolvedNet.passphrase });
   for (const op of ops) tb.addOperation(op);
   const built = tb.setTimeout(180).build();
 
@@ -974,6 +975,11 @@ export async function verifyWebAuthnAssertionLocal({
   expectedOrigin = "",
   expectedRpId = "",
 }) {
+  // v4.0.1: RP binding is mandatory — an empty expectedRpId/expectedOrigin silently disabled the
+  // strongest anti-phishing check of the whole passkey flow.
+  if (!expectedRpId || !expectedOrigin) {
+    throw new Error("WebAuthn verification requires expectedRpId and expectedOrigin");
+  }
   const pk65 = fromHex(pk65Hex);
   if (pk65.length !== 65 || pk65[0] !== 0x04) {
     throw new Error("Invalid P-256 public key (must be 65-byte uncompressed 0x04||X||Y)");
@@ -997,7 +1003,6 @@ export async function verifyWebAuthnAssertionLocal({
       throw new Error("WebAuthn authenticatorData rpIdHash mismatch");
     }
   }
-
   const clientDataBytes = fromHex(clientDataJsonHex);
   if (!clientDataBytes.length) {
     throw new Error("Missing WebAuthn clientDataJSON");
@@ -1017,6 +1022,10 @@ export async function verifyWebAuthnAssertionLocal({
   }
   if (expectedOrigin && clientData.origin !== expectedOrigin) {
     throw new Error(`WebAuthn origin mismatch (expected ${expectedOrigin})`);
+  }
+  // v4.0.1: a cross-origin assertion must never be accepted, even with a matching origin field.
+  if (clientData.crossOrigin === true) {
+    throw new Error("WebAuthn assertion flagged crossOrigin=true — rejected");
   }
 
   const sig64 = fromHex(sigHex);

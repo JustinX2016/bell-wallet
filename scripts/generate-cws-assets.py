@@ -1,5 +1,5 @@
 # Generates Chrome Web Store compliant graphic assets (24-bit RGB PNG, no alpha on screenshots/promos)
-# using actual Bell Wallet v4.0.0 UI captures.
+# using actual Bell Wallet v4.0.1 UI captures.
 import os
 import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -102,7 +102,7 @@ def draw_brand_header(canvas, draw, x, y, icon_sz=38):
     f_brand = load_font(22, bold=True)
     f_ver = load_font(13, mono=True)
     draw.text((x + icon_sz + 12, y + 6), "Bell Wallet", font=f_brand, fill=TEXT)
-    draw.text((x + icon_sz + 136, y + 12), "v4.0.0  MV3", font=f_ver, fill=ACCENT_INK)
+    draw.text((x + icon_sz + 136, y + 12), "v4.0.1  MV3", font=f_ver, fill=ACCENT_INK)
 
 
 def build_1280x800(out_name, kicker, title_lines, subtitle, bullets, shot_path, crop_box=None, target_w=390):

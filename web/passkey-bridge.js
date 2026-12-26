@@ -1,4 +1,4 @@
-// Bell Wallet v4.0.0 — 0-Gas Passkey Signer Bridge (FIDO2 P-256, Zero CDN)
+// Bell Wallet v4.0.1 — 0-Gas Passkey Signer Bridge (FIDO2 P-256, Zero CDN)
 // Runs on verified HTTPS RP ID (bell.astroteam.site) so iPhone Face ID, Android Fingerprint,
 // or Chrome Bluetooth Hybrid QR can register (with Proof-of-Possession) and sign capped
 // Stellar Protocol 30 secp256r1 challenges for Bell Wallet Extension.
@@ -40,16 +40,28 @@ function bigTo32(v) {
 
 function derToCompactLowS(derBuf) {
   const b = new Uint8Array(derBuf);
-  let off = 2 + (b[1] & 0x80 ? b[1] & 0x7f : 0);
+  // v4.0.1: strict DER bounds/tag validation before slicing (malformed/truncated DER previously
+  // produced out-of-range r||s values that could be relayed as garbage signatures).
+  if (b.length < 8 || b.length > 80) throw new Error("Invalid DER signature length");
+  if (b[0] !== 0x30) throw new Error("Invalid DER SEQUENCE tag");
+  const seqLen = b[1];
+  if (seqLen < 6 || b.length < 2 + seqLen) throw new Error("Invalid DER SEQUENCE length");
+  let off = 2;
+  if (b[off] !== 0x02) throw new Error("Invalid DER INTEGER (r) tag");
   const rLen = b[off + 1];
+  if (rLen < 1 || rLen > 33 || off + 2 + rLen > 2 + seqLen) throw new Error("Invalid DER r length");
   const rRaw = b.slice(off + 2, off + 2 + rLen);
   off = off + 2 + rLen;
+  if (b[off] !== 0x02) throw new Error("Invalid DER INTEGER (s) tag");
   const sLen = b[off + 1];
+  if (sLen < 1 || sLen > 33 || off + 2 + sLen > 2 + seqLen) throw new Error("Invalid DER s length");
   const sRaw = b.slice(off + 2, off + 2 + sLen);
+  const r = toBigInt(rRaw);
   let s = toBigInt(sRaw);
+  if (r <= 0n || r >= P256_N || s <= 0n || s >= P256_N) throw new Error("DER r/s out of P-256 range");
   if (s > P256_HALF_N) s = P256_N - s;
   const out = new Uint8Array(64);
-  out.set(bigTo32(toBigInt(rRaw)), 0);
+  out.set(bigTo32(r), 0);
   out.set(bigTo32(s), 32);
   return out;
 }
@@ -60,6 +72,13 @@ function extractPk65(response) {
     const spkiBuf = response.getPublicKey();
     if (spkiBuf) {
       const spki = new Uint8Array(spkiBuf);
+      // v4.0.1: only accept a genuine uncompressed P-256 SPKI (id-ecPublicKey OID DER prefix)
+      // instead of trusting "the last 65 bytes".
+      const P256_SPKI_PREFIX = [0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
+      const hasPrefix = spki.length === 91
+        && P256_SPKI_PREFIX.every((v, i) => spki[i] === v)
+        && spki[26] === 0x03 && spki[27] === 0x42 && spki[28] === 0x00 && spki[29] === 0x04;
+      if (hasPrefix) return spki.slice(26 + 3);
       if (spki.length >= 65 && spki[spki.length - 65] === 0x04) {
         return spki.slice(spki.length - 65);
       }

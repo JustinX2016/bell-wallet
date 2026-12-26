@@ -12,6 +12,14 @@ struct MockYieldPool;
 
 #[contractimpl]
 impl MockYieldPool {
+    pub fn deposit(env: Env, from: Address, token_addr: Address, amount: i128) {
+        token::TokenClient::new(&env, &token_addr).transfer(
+            &from,
+            &env.current_contract_address(),
+            &amount,
+        );
+    }
+
     pub fn withdraw(env: Env, to: Address, token_addr: Address, amount: i128) {
         token::TokenClient::new(&env, &token_addr).transfer(
             &env.current_contract_address(),
@@ -86,6 +94,8 @@ fn make_webauthn_custom(
         "{{\"type\":\"webauthn.get\",\"challenge\":\"{b64_str}\",\"origin\":\"https://bell.astroteam.site\"{extra_json}}}"
     );
     let mut auth_arr = [0u8; 37];
+    // v4.0.1: authData.rpIdHash must be SHA-256("bell.astroteam.site").
+    auth_arr[..32].copy_from_slice(&Sha256::digest(b"bell.astroteam.site"));
     auth_arr[32] = up_flag;
     let auth_data = Bytes::from_slice(env, &auth_arr);
     let cdj = Bytes::from_slice(env, cdj_str.as_bytes());
@@ -229,7 +239,17 @@ fn duress_lock_blocks_all_spending_and_instant_exit_until_pq_unfreeze() {
 fn two_of_three_social_recovery_blocks_solo_bypass_and_rotates_owner_with_timelock() {
     let env = Env::default();
     let w = setup(&env);
-    enable_shield(&env, &w);
+    // Realistic activity schedule so a 24h guardian rotation timelock stays inside the owner window.
+    w.client.enable_pq_shield(
+        &BytesN::from_array(&env, &w.pk),
+        &20_0000000,
+        &DAY_LEDGERS,
+        &(90 * DAY_LEDGERS),
+        &(14 * DAY_LEDGERS),
+        &(90 * DAY_LEDGERS),
+        &MIN_EXIT_COOLDOWN,
+    );
+    set_seq(&env, 100);
 
     let (pk2, sk2) = ml_dsa_44::try_keygen().unwrap();
     let (pk3, _sk3) = ml_dsa_44::try_keygen().unwrap();
@@ -244,14 +264,22 @@ fn two_of_three_social_recovery_blocks_solo_bypass_and_rotates_owner_with_timelo
     let dup_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 0, &dup_p);
     assert!(w.client.try_set_guardians(&dup_keys, &2, &6, &dup_sig).is_err());
 
-    // Valid 2-of-3 guardians (Device + NFC Card + Family) with 6-ledger rotation timelock.
+    // Valid 2-of-3 guardians (Device + NFC Card + Family) with the mandatory rotation timelock.
     let mut keys = Vec::new(&env);
     keys.push_back(BytesN::from_array(&env, &w.pk));
     keys.push_back(BytesN::from_array(&env, &pk2_b));
     keys.push_back(BytesN::from_array(&env, &pk3_b));
-    let gov_p = env.as_contract(&w.id, || bytes_to_vec(&guardians_payload(&env, &keys, 2, 6)));
+    let gov_p = env.as_contract(&w.id, || {
+        bytes_to_vec(&guardians_payload(
+            &env,
+            &keys,
+            2,
+            MIN_ROTATION_TIMELOCK,
+        ))
+    });
     let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 0, &gov_p);
-    w.client.set_guardians(&keys, &2, &6, &gov_sig);
+    w.client
+        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
     assert_eq!(w.client.status().threshold, 2);
     assert_eq!(w.client.status().guardian_count, 3);
 
@@ -283,12 +311,14 @@ fn two_of_three_social_recovery_blocks_solo_bypass_and_rotates_owner_with_timelo
     let g2_appr = sign_pq(&env, &w.id, &sk2, ACT_APPROVE_REC, 2, &ap);
     w.client.approve_recovery(&prop_id, &1, &g2_appr);
 
-    // Executing BEFORE rotation_timelock (6 ledgers) MUST revert!
-    set_seq(&env, 105);
+    // Executing BEFORE rotation_timelock MUST revert!
+    set_seq(&env, 100 + MIN_ROTATION_TIMELOCK - 1);
     assert!(w.client.try_execute_recovery(&prop_id).is_err());
 
-    // At ledger 106 timelock expires -> new_owner takes over cleanly!
-    set_seq(&env, 106);
+    // Once the timelock expires -> new_owner takes over cleanly!
+    set_seq(&env, 100 + MIN_ROTATION_TIMELOCK);
+    // Keep the owner activity window alive at the (much later) execution ledger.
+    w.client.check_in();
     w.client.execute_recovery(&prop_id);
     assert_eq!(w.client.status().owner, new_owner);
 }
@@ -613,9 +643,17 @@ fn exit_cooldown_minimum_enforced_and_fast_exit_blocked_under_guardians() {
     keys.push_back(BytesN::from_array(&env, &w.pk));
     keys.push_back(BytesN::from_array(&env, &pk2.into_bytes()));
     keys.push_back(BytesN::from_array(&env, &pk3.into_bytes()));
-    let gov_p = env.as_contract(&w.id, || bytes_to_vec(&guardians_payload(&env, &keys, 2, 12)));
+    let gov_p = env.as_contract(&w.id, || {
+        bytes_to_vec(&guardians_payload(
+            &env,
+            &keys,
+            2,
+            MIN_ROTATION_TIMELOCK,
+        ))
+    });
     let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 0, &gov_p);
-    w.client.set_guardians(&keys, &2, &12, &gov_sig);
+    w.client
+        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
 
     set_seq(&env, 100 + MIN_EXIT_COOLDOWN);
     assert!(w.client.try_execute_fast_exit().is_err());
@@ -816,4 +854,129 @@ fn auto_yield_adapter_unwinds_xlm_on_instant_exit() {
     assert_eq!(w.client.status().yield_deployed, 0);
     assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&dest), 500_0000000);
     assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&dest), 200_0000000);
+}
+
+// ---------- v4.0.1 security patch regression tests ----------
+
+/// H1 + MEDIUM: a sub-card must not spend once the wallet is 2-of-3, and its budget is per-asset.
+#[test]
+fn v401_subcard_budget_is_per_asset_and_blocked_under_multisig() {
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield(&env, &w);
+    let agent = Address::generate(&env);
+    let merchant = Address::generate(&env);
+    let mut wl = Vec::new(&env);
+    wl.push_back(merchant.clone());
+    let p = env.as_contract(&w.id, || {
+        bytes_to_vec(&subcard_payload(&env, &agent, 10_0000000, 10, true, &wl))
+    });
+    let sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD, 0, &p);
+    w.client
+        .set_subcard(&agent, &10_0000000, &10, &wl, &true, &Some(sig));
+
+    // Solo: 6 XLM out of the 10 XLM budget.
+    w.client.subcard_pay(&agent, &merchant, &ASSET_XLM, &6_0000000);
+    // v4.0.1: USDC (ASSET_PRIMARY) has its OWN budget — 8 units must not collide with XLM stroops.
+    w.client.subcard_pay(&agent, &merchant, &ASSET_PRIMARY, &8_0000000);
+    // The XLM budget still blocks 6 + 5 > 10.
+    assert!(w.client.try_subcard_pay(&agent, &merchant, &ASSET_XLM, &5_0000000).is_err());
+
+    // Upgrade to 2-of-3 guardians.
+    let (pk2, _sk2) = ml_dsa_44::try_keygen().unwrap();
+    let (pk3, _sk3) = ml_dsa_44::try_keygen().unwrap();
+    let mut keys = Vec::new(&env);
+    keys.push_back(BytesN::from_array(&env, &w.pk));
+    keys.push_back(BytesN::from_array(&env, &pk2.into_bytes()));
+    keys.push_back(BytesN::from_array(&env, &pk3.into_bytes()));
+    let gov_p = env.as_contract(&w.id, || {
+        bytes_to_vec(&guardians_payload(&env, &keys, 2, MIN_ROTATION_TIMELOCK))
+    });
+    let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 1, &gov_p);
+    w.client
+        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
+
+    // v4.0.1: the sub-card can no longer spend without the second guardian signature.
+    assert!(w.client.try_subcard_pay(&agent, &merchant, &ASSET_XLM, &1_0000000).is_err());
+}
+
+/// H2: rotating guardians bumps the epoch and kills any in-flight recovery proposal.
+#[test]
+fn v401_recovery_proposal_is_stale_after_guardian_rotation() {
+    let env = Env::default();
+    let w = setup(&env);
+    w.client.enable_pq_shield(
+        &BytesN::from_array(&env, &w.pk),
+        &20_0000000,
+        &DAY_LEDGERS,
+        &(90 * DAY_LEDGERS),
+        &(14 * DAY_LEDGERS),
+        &(90 * DAY_LEDGERS),
+        &MIN_EXIT_COOLDOWN,
+    );
+    set_seq(&env, 100);
+
+    let (pk2, sk2) = ml_dsa_44::try_keygen().unwrap();
+    let (pk3, _sk3) = ml_dsa_44::try_keygen().unwrap();
+    let pk2_b = pk2.into_bytes();
+    let pk3_b = pk3.into_bytes();
+
+    // Guardian #0 opens a pending owner-rotation proposal under epoch 1 (solo guardian set).
+    let new_owner = Address::generate(&env);
+    let rot_p = strkey(&new_owner);
+    let prop_sig = sign_pq(&env, &w.id, &w.sk, ACT_ROTATE_OWNER, 0, &rot_p);
+    let prop_id = w.client.propose_recovery(
+        &0,
+        &ACT_ROTATE_OWNER,
+        &Bytes::from_slice(&env, &rot_p),
+        &prop_sig,
+    );
+
+    // Guardians are then rotated to 2-of-3 (still solo, threshold==1) -> epoch 2, proposal dead.
+    let mut keys = Vec::new(&env);
+    keys.push_back(BytesN::from_array(&env, &w.pk));
+    keys.push_back(BytesN::from_array(&env, &pk2_b));
+    keys.push_back(BytesN::from_array(&env, &pk3_b));
+    let gov_p = env.as_contract(&w.id, || {
+        bytes_to_vec(&guardians_payload(&env, &keys, 2, MIN_ROTATION_TIMELOCK))
+    });
+    let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 1, &gov_p);
+    w.client
+        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
+
+    let mut ap = std::vec::Vec::new();
+    ap.extend_from_slice(&prop_id.to_be_bytes());
+    ap.extend_from_slice(&ACT_ROTATE_OWNER.to_be_bytes());
+    ap.extend_from_slice(&env.crypto().sha256(&Bytes::from_slice(&env, &rot_p)).to_array());
+    let g2_appr = sign_pq(&env, &w.id, &sk2, ACT_APPROVE_REC, 2, &ap);
+    assert!(w.client.try_approve_recovery(&prop_id, &1, &g2_appr).is_err());
+    assert_ne!(w.client.status().owner, new_owner);
+}
+
+/// MEDIUM: untrusted-recipient cap is cumulative per window (small-TX splitting no longer evades it).
+#[test]
+fn v401_untrusted_cap_is_cumulative_per_window() {
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield(&env, &w);
+    let cap_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNTRUSTED_CAP, 0, &{
+        let mut p = std::vec::Vec::new();
+        p.extend_from_slice(&5_0000000i128.to_be_bytes());
+        p
+    });
+    w.client.set_untrusted_limit(&5_0000000, &cap_sig);
+
+    let stranger = Address::generate(&env);
+    let trusted = Address::generate(&env);
+    let mut tp = strkey(&trusted);
+    tp.push(1);
+    let t_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_TRUSTED, 1, &tp);
+    w.client.set_trusted_contact(&trusted, &true, &Some(t_sig));
+
+    // 3 XLM to a stranger consumes 3 of the 5 XLM untrusted budget.
+    w.client.send(&stranger, &ASSET_XLM, &3_0000000);
+    // Another 3 XLM would exceed the cumulative window cap (3 + 3 > 5), even though each TX alone fits.
+    assert!(w.client.try_send(&stranger, &ASSET_XLM, &3_0000000).is_err());
+    // A trusted contact is still unlimited within the daily limit.
+    w.client.send(&trusted, &ASSET_XLM, &10_0000000);
 }

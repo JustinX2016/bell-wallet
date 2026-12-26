@@ -11,8 +11,84 @@ let wallet = null;
 let activeNet = getNet("testnet");
 let needPasscode = false;
 
+// v4.0.1: off-chain signatures are domain-separated from on-chain `__check_auth` /
+// `authorize_guardian` (CONTEXT "bell-wallet-v2") to kill cross-protocol replay.
+const OFFCHAIN_CONTEXT_STR = "bell-wallet-offchain-msg-v1";
+const OFFCHAIN_CONTEXT = new TextEncoder().encode(OFFCHAIN_CONTEXT_STR);
+// SEP-0053 standard prefix for Stellar signed messages.
+const SEP53_PREFIX_STR = "Stellar Signed Message:\n";
+const SEP53_PREFIX = new TextEncoder().encode(SEP53_PREFIX_STR);
+
+function sep53Payload(message) {
+  const msg = new TextEncoder().encode(String(message || ""));
+  const out = new Uint8Array(SEP53_PREFIX.length + msg.length);
+  out.set(SEP53_PREFIX, 0);
+  out.set(msg, SEP53_PREFIX.length);
+  return out;
+}
+
+function describeAsset(asset) {
+  try {
+    if (!asset) return undefined;
+    if (asset.isNative && asset.isNative()) return "XLM (native)";
+    return `${asset.getCode ? asset.getCode() : "?"}:${asset.getIssuer ? asset.getIssuer() : "?"}`;
+  } catch { return "unknown"; }
+}
+
+/** v4.0.1: full, honest operation preview (asset, source, memo, fee-bump, dangerous ops). */
+function describeTx(tx) {
+  try {
+    const inner = tx.innerTransaction || tx;
+    const operations = (inner.operations || []).map((o) => {
+      try {
+        const out = { type: o.type, source: o.source || inner.source };
+        if (o.destination) out.destination = String(o.destination);
+        if (o.amount !== undefined) out.amount = String(o.amount);
+        const asset = describeAsset(o.asset);
+        if (asset) out.asset = asset;
+        if (o.type === "setOptions") out.dangerous = "CHANGES SIGNERS / THRESHOLDS / MASTER WEIGHT";
+        if (o.type === "accountMerge") out.dangerous = "MERGES ACCOUNT — 100% OF FUNDS LEAVE";
+        if (o.type === "invokeHostFunction") out.note = "Soroban contract invocation (arbitrary contract logic)";
+        if (o.type === "changeTrust") out.note = "Adds/removes a trustline";
+        if (o.type === "payment" || o.type === "createAccount") out.note = "Moves funds";
+        return out;
+      } catch { return { type: o.type }; }
+    });
+    const memo = inner.memo && inner.memo.value ? `${inner.memo.type}:${inner.memo.value}` : "";
+    return {
+      network: `${activeNet.label} (${activeNet.network})`,
+      source: inner.source,
+      fee: String(inner.fee ?? ""),
+      feeBump: tx.innerTransaction ? "YES — fee-bump wrapper present" : "no",
+      timeBounds: inner.timeBounds || null,
+      memo,
+      operations,
+      warnings: operations.filter((o) => o.dangerous).map((o) => `${o.type}: ${o.dangerous}`),
+    };
+  } catch (e) {
+    return { network: activeNet.label, error: `preview failed: ${e?.message || "unknown"}` };
+  }
+}
+
 function resolveAndClose(payload) {
   chrome.runtime.sendMessage({ type: "EXT_RESOLVE_PENDING", reqId, ...payload }, () => { window.close(); });
+}
+
+/** v4.0.1: fetch the signing secret one-shot from the service worker's RAM (never from the payload). */
+function requestSigningSecret() {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage({ type: "EXT_GET_SIGNING_SECRET", reqId }, (r) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message || "Signing channel failed"));
+        return;
+      }
+      if (!r || !r.ok || !r.ownerSecret) {
+        reject(new Error((r && r.error) || "Signing secret unavailable — unlock Bell Wallet again."));
+        return;
+      }
+      resolve(String(r.ownerSecret));
+    });
+  });
 }
 
 function init() {
@@ -97,18 +173,41 @@ function init() {
       el("req-action-title").textContent = "Sign Stellar Transaction (XDR)";
       el("req-badge").textContent = "SIGN TX";
       const xdrStr = String(pending.params?.xdr || "");
-      const passphrase = pending.params?.networkPassphrase || activeNet.passphrase;
-      let preview = { network: activeNet.label, xdrLength: xdrStr.length, preview: xdrStr.slice(0, 120) };
+      // v4.0.1: the wallet's own network is authoritative — a dApp can no longer force a
+      // different network passphrase (e.g. sign a Mainnet TX while the wallet shows Testnet).
+      const netMismatch = Boolean(pending.params?.networkPassphrase)
+        && pending.params.networkPassphrase !== activeNet.passphrase;
+      if (netMismatch) {
+        el("req-badge").textContent = "NETWORK BLOCK";
+        el("guard-status").textContent = "BLOCKED · Network Passphrase Mismatch";
+        el("guard-status").className = "is-danger";
+        el("req-payload").textContent = `The dApp requested "${pending.params.networkPassphrase}" but this wallet is on "${activeNet.passphrase}". Signing is disabled.`;
+        el("btn-approve").disabled = true;
+        return;
+      }
+      let decoded = null;
+      let parseError = "";
       try {
-        const tx = window.StellarSdk.TransactionBuilder.fromXDR(xdrStr, passphrase);
-        preview = {
-          network: activeNet.label,
-          source: tx.source,
-          fee: tx.fee,
-          operations: (tx.operations || []).map((o) => ({ type: o.type, destination: o.destination, amount: o.amount })),
-        };
-      } catch {}
+        decoded = window.StellarSdk.TransactionBuilder.fromXDR(xdrStr, activeNet.passphrase);
+      } catch (e) {
+        parseError = e?.message || "unparseable XDR";
+      }
+      if (parseError) {
+        // v4.0.1: an undecodable XDR used to leave the Sign button clickable after `catch {}`.
+        el("req-badge").textContent = "UNDECODABLE";
+        el("guard-status").textContent = "BLOCKED · Transaction Cannot Be Decoded";
+        el("guard-status").className = "is-danger";
+        el("req-payload").textContent = `Refusing to sign a transaction that cannot be decoded (${parseError}).\nRaw XDR (truncated): ${xdrStr.slice(0, 200)}`;
+        el("btn-approve").disabled = true;
+        return;
+      }
+      const preview = describeTx(decoded);
       el("req-payload").textContent = JSON.stringify(preview, null, 2);
+      if (Array.isArray(preview.warnings) && preview.warnings.length) {
+        el("guard-status").textContent = "DANGER · Ownership-Altering Operation";
+        el("guard-status").className = "is-danger";
+        el("guard-msg").textContent = `This transaction ${preview.warnings.join(" | ")}. Approve only if you fully trust this dApp.`;
+      }
       el("btn-approve").textContent = "Sign TX";
     } else if (pending.method === "signMessage") {
       el("req-action-title").textContent = "Sign Message (Ed25519 / ML-DSA-44)";
@@ -144,7 +243,7 @@ el("btn-approve").addEventListener("click", async () => {
 
     let decryptedAccount = null;
     if (needPasscode) {
-      const entered = (el("approve-pass").value || "").trim();
+      const entered = el("approve-pass").value || "";
       if (!entered) {
         errEl.textContent = "Enter your Browser Passcode before signing.";
         errEl.classList.remove("hidden");
@@ -167,34 +266,49 @@ el("btn-approve").addEventListener("click", async () => {
       }
     }
 
-    const ownerSecret = decryptedAccount?.ownerSecret || wallet.ownerSecret || "";
+    let ownerSecret = decryptedAccount?.ownerSecret || "";
+    if (!ownerSecret) ownerSecret = await requestSigningSecret();
     if (!ownerSecret) throw new Error("Signing secret unavailable — unlock Bell Wallet again.");
 
     if (pending.method === "signTransaction") {
+      if (pending.params?.networkPassphrase && pending.params.networkPassphrase !== activeNet.passphrase) {
+        throw new Error("Network passphrase mismatch — signing blocked.");
+      }
       const kp = window.StellarSdk.Keypair.fromSecret(ownerSecret);
-      const passphrase = pending.params?.networkPassphrase || activeNet.passphrase;
-      const tx = window.StellarSdk.TransactionBuilder.fromXDR(String(pending.params?.xdr || ""), passphrase);
+      const tx = window.StellarSdk.TransactionBuilder.fromXDR(String(pending.params?.xdr || ""), activeNet.passphrase);
       tx.sign(kp);
       resolveAndClose({ approved: true, result: { signedXdr: tx.toXDR(), signerAddress: kp.publicKey() } });
       return;
     }
 
     if (pending.method === "signMessage") {
-      const msgBytes = new TextEncoder().encode(String(pending.params?.message || ""));
+      // v4.0.1: SEP-0053 domain prefix + dedicated ML-DSA context (no on-chain replay).
+      const signedBytes = sep53Payload(pending.params?.message || "");
       const pqSkHex = decryptedAccount?.pqSkHex || "";
       const pqPkHex = decryptedAccount?.pqPkHex || wallet.pqPkHex || "";
       const wantPq = Boolean(pqSkHex && !wallet.coldPqMode && pending.params?.algorithm !== "ed25519");
       if (wantPq) {
-        const sig = ml_dsa44.sign(msgBytes, fromHex(pqSkHex), { context: CONTEXT_BYTES });
+        const sig = ml_dsa44.sign(signedBytes, fromHex(pqSkHex), { context: OFFCHAIN_CONTEXT });
         resolveAndClose({
           approved: true,
-          result: { algorithm: "ML-DSA-44", context: CONTEXT_STR, publicKeyHex: pqPkHex, signatureHex: toHex(sig) },
+          result: {
+            algorithm: "ML-DSA-44",
+            context: OFFCHAIN_CONTEXT_STR,
+            prefix: SEP53_PREFIX_STR,
+            publicKeyHex: pqPkHex,
+            signatureHex: toHex(sig),
+          },
         });
       } else {
         const kp = window.StellarSdk.Keypair.fromSecret(ownerSecret);
         resolveAndClose({
           approved: true,
-          result: { algorithm: "Ed25519", publicKey: kp.publicKey(), signatureHex: toHex(new Uint8Array(kp.sign(msgBytes))) },
+          result: {
+            algorithm: "Ed25519",
+            prefix: SEP53_PREFIX_STR,
+            publicKey: kp.publicKey(),
+            signatureHex: toHex(new Uint8Array(kp.sign(signedBytes))),
+          },
         });
       }
     }

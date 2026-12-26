@@ -32,8 +32,15 @@ function chromeLocalGet(keys) {
 
 function chromeLocalSet(obj) {
   return new Promise((resolve, reject) => {
+    const done = () => {
+      // v4.0.1: never swallow chrome.runtime.lastError — silent quota/serialization
+      // failures used to look like a successful vault save.
+      const err = globalThis.chrome && globalThis.chrome.runtime && globalThis.chrome.runtime.lastError;
+      if (err) reject(new Error(err.message || "chrome.storage.local.set failed"));
+      else resolve();
+    };
     try {
-      const p = globalThis.chrome.storage.local.set(obj, () => resolve());
+      const p = globalThis.chrome.storage.local.set(obj, done);
       if (p && typeof p.then === "function") p.then(() => resolve()).catch(reject);
     } catch (e) {
       reject(e);
@@ -48,6 +55,8 @@ export function toHex(b) {
 export function fromHex(h) {
   const c = String(h || "").trim().replace(/^0x/i, "");
   if (c.length % 2 !== 0) throw new Error("Invalid hex length");
+  // v4.0.1: reject non-hex characters — parseInt("zz", 16) is NaN and produced garbage bytes.
+  if (!/^[0-9a-fA-F]*$/.test(c)) throw new Error("Invalid hex characters");
   const out = new Uint8Array(c.length / 2);
   for (let i = 0; i < out.length; i += 1) out[i] = parseInt(c.slice(i * 2, i * 2 + 2), 16);
   return out;
@@ -91,6 +100,53 @@ async function memoryHardMix(secretBytes, saltBytes) {
   return sha256(new Uint8Array(acc.buffer));
 }
 
+/**
+ * v4.0.1 hardened ROMix: `Math.imul` (32-bit) instead of IEEE-754 float multiply, a full
+ * sequential pass over the whole 4 MB table (not 1.6% of it), and explicit zeroization.
+ * Emitted under a distinct KDF label so v1/v2/v3 bundles keep decrypting unchanged.
+ */
+async function memoryHardMixV2(secretBytes, saltBytes) {
+  const BLOCKS = 1024;
+  const BLOCK_WORDS = 1024;
+  const seed = await sha256(new Uint8Array([...saltBytes, ...secretBytes]));
+  const sv = new DataView(seed.buffer, seed.byteOffset, seed.byteLength);
+  let a = sv.getUint32(0, false) ^ 0x9e3779b9;
+  let b = sv.getUint32(4, false) ^ 0x85ebca6b;
+  let c = sv.getUint32(8, false) ^ 0xc2b2ae35;
+  let d = sv.getUint32(12, false) ^ 0x27d4eb2f;
+  const ram = new Uint32Array(BLOCKS * BLOCK_WORDS);
+  for (let i = 0; i < ram.length; i += 1) {
+    a = (a + 0x9e3779b9) | 0;
+    let t = Math.imul(a ^ (a >>> 16), 0x85ebca6b);
+    t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35);
+    b = (b ^ t ^ ((b << 7) | (b >>> 25))) | 0;
+    c = (c + b) | 0;
+    d = (d ^ c ^ Math.imul(i, 0x45d9f3b)) | 0;
+    ram[i] = d;
+  }
+  const acc = new Uint32Array(8);
+  for (let i = 0; i < 8; i += 1) acc[i] = sv.getUint32(i * 4, false);
+  // Random-order mixing over every block.
+  for (let r = 0; r < 2048; r += 1) {
+    const idx = (acc[r & 7] >>> 0) % BLOCKS;
+    const base = idx * BLOCK_WORDS;
+    for (let j = 0; j < 16; j += 1) {
+      acc[j & 7] = (acc[j & 7] ^ ram[base + (((r * 31) + (j * 127)) & (BLOCK_WORDS - 1))]) | 0;
+      acc[j & 7] = Math.imul(acc[j & 7] ^ (acc[j & 7] >>> 15), 0x2c1b3c6d) | 0;
+    }
+  }
+  // Full-table pass so the whole 4 MB must genuinely be held in RAM (kills TMTO shortcuts).
+  for (let i = 0; i < ram.length; i += 1) {
+    const j = i & 7;
+    acc[j] = (acc[j] ^ ram[i]) | 0;
+    acc[j] = Math.imul(acc[j] ^ (acc[j] >>> 15), 0x2c1b3c6d) | 0;
+  }
+  const out = await sha256(new Uint8Array(acc.buffer));
+  ram.fill(0);
+  acc.fill(0);
+  return out;
+}
+
 export function estimatePasscodeStrength(passcode) {
   const s = String(passcode || "");
   if (s.length < 6) return { level: "weak", score: 1, label: "Too short (min 6 chars)" };
@@ -105,8 +161,18 @@ export function estimatePasscodeStrength(passcode) {
   return { level: "pin", score: 2, label: "Moderate Passcode (Recommend 10+ chars)" };
 }
 
-async function deriveAesKeyV3(passphrase, salt, usage) {
-  const mixed = await memoryHardMix(enc.encode(passphrase), salt);
+const KDF_V1_LABEL = "MEMHARD-4MB-PBKDF2-SHA256-600000";
+const KDF_V2_LABEL = "MEMHARD-4MB-PBKDF2-SHA256-600000-V2";
+const AAD_LABEL = "bell-aad-v1";
+
+function aadBytes(format, kdf, walletId, ownerPub, saltHex) {
+  return enc.encode([format, kdf, walletId || "", ownerPub || "", saltHex || ""].join("|"));
+}
+
+async function deriveAesKeyV3(passphrase, salt, usage, hardened = false) {
+  const mixed = hardened
+    ? await memoryHardMixV2(enc.encode(passphrase), salt)
+    : await memoryHardMix(enc.encode(passphrase), salt);
   const base = await crypto.subtle.importKey("raw", mixed, "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
     { name: "PBKDF2", salt, iterations: 600_000, hash: "SHA-256" },
@@ -120,18 +186,24 @@ async function deriveAesKeyV3(passphrase, salt, usage) {
 export async function encryptPayload(obj, passphrase) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveAesKeyV3(passphrase, salt, ["encrypt"]);
+  const key = await deriveAesKeyV3(passphrase, salt, ["encrypt"], true);
+  const format = "bell-wallet-key-v4";
+  const kdf = KDF_V2_LABEL;
+  const saltHex = toHex(salt);
+  // v4.0.1: AES-GCM AAD binds format|kdf|walletId|ownerPub|salt (metadata tampering now fails auth).
+  const aad = aadBytes(format, kdf, obj.walletId, obj.ownerPub, saltHex);
   const cipher = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(JSON.stringify(obj))),
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad }, key, enc.encode(JSON.stringify(obj))),
   );
   return {
-    format: "bell-wallet-key-v3",
-    kdf: "MEMHARD-4MB-PBKDF2-SHA256-600000",
+    format,
+    kdf,
     cipher: "AES-256-GCM",
+    aad: AAD_LABEL,
     walletId: obj.walletId || "",
     ownerPub: obj.ownerPub || "",
     createdAt: new Date().toISOString(),
-    salt: toHex(salt),
+    salt: saltHex,
     iv: toHex(iv),
     ciphertext: toHex(cipher),
   };
@@ -148,9 +220,12 @@ export async function decryptPayload(bundle, passphrase) {
     throw new Error("Unsupported .bellkey.json format");
   }
   const salt = fromHex(bundle.salt);
+  const saltHex = toHex(salt);
+  // v4.0.1: new bundles use the hardened ROMix; legacy bundles keep the v1 KDF verbatim.
+  const hardened = bundle.kdf === KDF_V2_LABEL;
   let key;
   if (fmt === "bell-wallet-key-v4" || fmt === "bell-wallet-key-v3") {
-    key = await deriveAesKeyV3(passphrase, salt, ["decrypt"]);
+    key = await deriveAesKeyV3(passphrase, salt, ["decrypt"], hardened);
   } else {
     const iter = fmt === "bell-wallet-key-v2" ? 200_000 : 100_000;
     const base = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
@@ -162,7 +237,11 @@ export async function decryptPayload(bundle, passphrase) {
       ["decrypt"],
     );
   }
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromHex(bundle.iv) }, key, fromHex(bundle.ciphertext));
+  const params = { name: "AES-GCM", iv: fromHex(bundle.iv) };
+  if (bundle.aad === AAD_LABEL) {
+    params.additionalData = aadBytes(bundle.format, bundle.kdf, bundle.walletId, bundle.ownerPub, saltHex);
+  }
+  const plain = await crypto.subtle.decrypt(params, key, fromHex(bundle.ciphertext));
   return JSON.parse(dec.decode(plain));
 }
 
@@ -179,16 +258,23 @@ export async function encryptPqSecret(pqSkHex, vaultPassphrase) {
   }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveAesKeyV3(cleanPass, salt, ["encrypt"]);
+  const key = await deriveAesKeyV3(cleanPass, salt, ["encrypt"], true);
+  const saltHex = toHex(salt);
+  const aad = aadBytes("bell-pq-secret-v1", KDF_V2_LABEL, "", "", saltHex);
   const cipher = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(JSON.stringify({ pqSkHex: cleanHex }))),
+    await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv, additionalData: aad },
+      key,
+      enc.encode(JSON.stringify({ pqSkHex: cleanHex })),
+    ),
   );
   return {
     format: "bell-pq-secret-v1",
-    kdf: "MEMHARD-4MB-PBKDF2-SHA256-600000",
+    kdf: KDF_V2_LABEL,
     cipher: "AES-256-GCM",
+    aad: AAD_LABEL,
     createdAt: new Date().toISOString(),
-    salt: toHex(salt),
+    salt: saltHex,
     iv: toHex(iv),
     ciphertext: toHex(cipher),
   };
@@ -200,8 +286,15 @@ export async function decryptPqSecret(bundle, vaultPassphrase) {
   }
   const cleanPass = String(vaultPassphrase || "").trim();
   if (!cleanPass) throw new Error("Vault Passphrase is required");
-  const key = await deriveAesKeyV3(cleanPass, fromHex(bundle.salt), ["decrypt"]);
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromHex(bundle.iv) }, key, fromHex(bundle.ciphertext));
+  const salt = fromHex(bundle.salt);
+  const saltHex = toHex(salt);
+  const hardened = bundle.kdf === KDF_V2_LABEL;
+  const key = await deriveAesKeyV3(cleanPass, salt, ["decrypt"], hardened);
+  const params = { name: "AES-GCM", iv: fromHex(bundle.iv) };
+  if (bundle.aad === AAD_LABEL) {
+    params.additionalData = aadBytes("bell-pq-secret-v1", bundle.kdf, "", "", saltHex);
+  }
+  const plain = await crypto.subtle.decrypt(params, key, fromHex(bundle.ciphertext));
   const parsed = JSON.parse(dec.decode(plain));
   if (!parsed || typeof parsed.pqSkHex !== "string" || !parsed.pqSkHex) {
     throw new Error("Decrypted PQ secret bundle is empty");
@@ -218,6 +311,9 @@ export function stripColdPqKey(account) {
     pqSkHex: "",
     pqSeedHex: "",
     pqEncryptedVault: null,
+    // v4.0.1: cold separation is meaningless while the 12-word seed stays in the hot snapshot,
+    // because derivePqSeedFromMnemonic() deterministically rebuilds the ML-DSA-44 key from it.
+    mnemonic: "",
     coldPqMode: true,
   };
 }
@@ -347,7 +443,7 @@ export function mergeVaultAccounts(existingList = [], incoming = []) {
       pqSkHex,
       pqSeedHex,
       pqEncryptedVault,
-      mnemonic: acc.mnemonic || prev.mnemonic,
+      mnemonic: coldPqMode ? "" : (acc.mnemonic || prev.mnemonic),
       passkeyCredId: acc.passkeyCredId || prev.passkeyCredId,
       passkeyLabel: acc.passkeyLabel || prev.passkeyLabel,
       coldPqMode,

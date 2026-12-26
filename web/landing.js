@@ -1,5 +1,5 @@
-import { WALLET_CONFIG } from "./config.js?v=4.0.0";
-import { renderQrSvg } from "./crypto-ux.js?v=4.0.0";
+import { WALLET_CONFIG } from "./config.js?v=4.0.1";
+import { renderQrSvg } from "./crypto-ux.js?v=4.0.1";
 
 const el = (id) => document.getElementById(id);
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
@@ -112,12 +112,12 @@ const I18N = {
     dl_tag: "CÀI ĐẶT BELL WALLET v4.0",
     dl_h2: "Tải xuống để bắt đầu.",
     dl_lead: "Dùng Chrome Extension MV3 chủ lực hoặc Offline Web PWA — đồng bộ qua cụm 12 từ BIP-39 hoặc file sao lưu mã hóa .bellkey.json v3.",
-    dl1_p: "Checking (G…) trên Mainnet & Testnet, Quantum Vault (C…) Preview, 12 từ BIP-39, 1-TX Horizon Swap & kết nối dApp tương thích Freighter (MV3 v4.0.0).",
+    dl1_p: "Checking (G…) trên Mainnet & Testnet, Quantum Vault (C…) Preview, 12 từ BIP-39, 1-TX Horizon Swap & kết nối dApp tương thích Freighter (MV3 v4.0.1).",
     dl1_guide_t: "Hướng dẫn cài nhanh (3 bước)",
-    dl1_s1: "Tải file bell-wallet-extension-v4.0.0-cws.zip và giải nén.",
+    dl1_s1: "Tải file bell-wallet-extension-v4.0.1-cws.zip và giải nén.",
     dl1_s2: "Mở chrome://extensions và bật Developer mode.",
     dl1_s3: "Bấm Load unpacked rồi chọn thư mục vừa giải nén.",
-    dl1_b1: "Tải bản v4.0.0 (.zip)",
+    dl1_b1: "Tải bản v4.0.1 (.zip)",
     dl1_b2: "Kết nối thử",
     dl1_b3: "Ký ML-DSA-44",
     dl2_h3: "Web PWA & Di động",
@@ -249,12 +249,12 @@ const I18N = {
     dl_tag: "GET BELL WALLET v4.0",
     dl_h2: "Download to get started.",
     dl_lead: "Use our flagship Manifest V3 Chrome Extension or Offline Web PWA — portable across devices via 12-word BIP-39 or unified .bellkey.json v3.",
-    dl1_p: "Checking (G…) on Mainnet & Testnet, opt-in Quantum Vault (C…) Preview, 12-word BIP-39, 1-TX Horizon Swap & Freighter-compatible dApp connector (MV3 v4.0.0).",
+    dl1_p: "Checking (G…) on Mainnet & Testnet, opt-in Quantum Vault (C…) Preview, 12-word BIP-39, 1-TX Horizon Swap & Freighter-compatible dApp connector (MV3 v4.0.1).",
     dl1_guide_t: "How to load unpacked (3 steps)",
-    dl1_s1: "Download bell-wallet-extension-v4.0.0-cws.zip and unzip it.",
+    dl1_s1: "Download bell-wallet-extension-v4.0.1-cws.zip and unzip it.",
     dl1_s2: "Open chrome://extensions and turn on Developer mode.",
     dl1_s3: "Click Load unpacked and select the extracted folder.",
-    dl1_b1: "Download v4.0.0 (.zip)",
+    dl1_b1: "Download v4.0.1 (.zip)",
     dl1_b2: "Test Connect",
     dl1_b3: "Sign ML-DSA-44",
     dl2_h3: "Web PWA & Mobile",
@@ -674,7 +674,7 @@ function updateExtensionIdleText() {
   const out = el("ext-demo-out");
   if (!out) return;
   if (window.bellWallet && window.bellWallet.isBellWallet) {
-    out.textContent = t("ext_found").replace("{v}", window.bellWallet.version || "4.0.0");
+    out.textContent = t("ext_found").replace("{v}", window.bellWallet.version || "4.0.1");
     if (el("btn-test-ext-sign")) el("btn-test-ext-sign").disabled = false;
   } else {
     out.textContent = t("ext_idle");
@@ -711,7 +711,7 @@ async function hydrateTelemetry() {
     if (h.ok) {
       if (el("tel-ledger")) el("tel-ledger").textContent = `#${h.latestLedger}`;
       if (el("tel-sponsor")) el("tel-sponsor").textContent = `${Number(h.balanceXlm || 0).toLocaleString()} XLM`;
-      if (el("tel-x402")) el("tel-x402").textContent = `v${h.version || "4.0.0"} · Hardened`;
+      if (el("tel-x402")) el("tel-x402").textContent = `v${h.version || "4.0.1"} · Hardened`;
     }
   } catch {}
   try {

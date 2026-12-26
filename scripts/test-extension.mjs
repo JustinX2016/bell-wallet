@@ -238,8 +238,9 @@ assertI18nParity(path.join(webDir, "app", "index.html"), path.join(webDir, "app"
 const st = estimatePasscodeStrength("BellQuantum#2026!");
 assert.equal(st.score, 4, "expected strong passphrase score 4");
 const encV3 = await encryptPayload({ walletId: "CTEST", secret: "pq-ok" }, "BellQuantum#2026!");
-assert.equal(encV3.format, "bell-wallet-key-v3");
-assert.equal(encV3.kdf, "MEMHARD-4MB-PBKDF2-SHA256-600000");
+assert.equal(encV3.format, "bell-wallet-key-v4");
+assert.equal(encV3.kdf, "MEMHARD-4MB-PBKDF2-SHA256-600000-V2");
+assert.equal(encV3.aad, "bell-aad-v1", "v4.0.1 bundles must bind AES-GCM AAD metadata");
 const decV3 = await decryptPayload(encV3, "BellQuantum#2026!");
 assert.equal(decV3.secret, "pq-ok");
 await assert.rejects(() => decryptPayload(encV3, "wrong-pass"), "wrong password must fail GCM tag");
@@ -275,9 +276,11 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf}`);
   const cold = stripColdPqKey(w2);
   assert.equal(cold.coldPqMode, true);
   assert.equal(cold.pqSkHex, "");
+  assert.equal(cold.mnemonic, "", "v4.0.1: Cold-PQ separation must also drop the 12-word seed");
   const mergedCold = mergeVaultAccounts([cold], [w2]);
   assert.equal(mergedCold[0].coldPqMode, true);
   assert.equal(mergedCold[0].pqSkHex, "", "Cold-PQ merge must not resurrect stripped pqSkHex");
+  assert.equal(mergedCold[0].mnemonic, "", "Cold-PQ merge must not resurrect the BIP-39 seed");
 
   const legV2 = await encryptLegacy(w1, "LegacyPass#2", "bell-wallet-key-v2", 200_000);
   const decV2 = normalizeVaultSnapshot(await decryptPayload(legV2, "LegacyPass#2"));
@@ -342,7 +345,7 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf}`);
 
     // Assert Copy-on-Write encrypted backup saved previous snapshot
     const backups = await listVaultBackups();
-    assert.ok(backups.length >= 1 && backups[0].record?.encrypted?.format === "bell-wallet-key-v3", "CoW encrypted backup missing");
+    assert.ok(backups.length >= 1 && backups[0].record?.encrypted?.format === "bell-wallet-key-v4", "CoW encrypted backup missing");
   } finally {
     globalThis.chrome = prevChrome;
   }

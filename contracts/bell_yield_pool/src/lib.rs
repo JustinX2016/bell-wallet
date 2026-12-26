@@ -55,11 +55,18 @@ impl BellYieldPool {
             panic!("amount");
         }
         let me = env.current_contract_address();
+        let client = token::TokenClient::new(&env, &token);
+        let before = client.balance(&me);
         token::TokenClient::new(&env, &token).transfer(&from, &me, &amount);
+        // v4.0.1: credit only what actually arrived (fee-on-transfer / rebasing tokens).
+        let received = client.balance(&me).saturating_sub(before);
+        if received <= 0 {
+            panic!("no_received");
+        }
         let key = Key::Deposited(from, token);
         let ps = env.storage().persistent();
         let prev: i128 = ps.get(&key).unwrap_or(0);
-        let next = prev.checked_add(amount).unwrap_or_else(|| panic!("overflow"));
+        let next = prev.checked_add(received).unwrap_or_else(|| panic!("overflow"));
         ps.set(&key, &next);
         ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
         env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
@@ -99,7 +106,12 @@ impl BellYieldPool {
             .saturating_add(1);
         env.storage().instance().set(&Key::Recalls, &next);
         env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        let bal_before = client.balance(&to);
         client.transfer(&me, &to, &amount);
+        // v4.0.1: the recipient must receive the full amount (fee-on-transfer safety).
+        if client.balance(&to).saturating_sub(bal_before) < amount {
+            panic!("short_transfer");
+        }
     }
 
     pub fn extend(env: Env) {

@@ -1,4 +1,4 @@
-// Bell Wallet MV3 Background Service Worker v4.0.0
+// Bell Wallet MV3 Background Service Worker v4.0.1
 // Hardened IPC sender verification, secret-stripped session storage, Mainnet/Testnet network state,
 // persistent Passkey Bridge polling (survives popup close), zero-data-loss migrations & dApp approvals.
 
@@ -31,6 +31,24 @@ const NETWORK_DETAILS = {
 };
 
 const pendingApprovals = new Map();
+// v4.0.1: in-RAM signing secrets (never written to chrome.storage.session / disk).
+const sessionSecrets = new Map();
+// v4.0.1: per-origin approval popup cooldown (anti popup-spam / click-fatigue).
+const lastApprovalAt = new Map();
+
+function secretKeyOf(w) {
+  return String((w && (w.walletId || w.ownerPub)) || "").trim();
+}
+
+function secureReqId() {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function clearSessionSecrets() {
+  sessionSecrets.clear();
+}
 let passkeyPollTimer = null;
 let passkeyPollSid = "";
 
@@ -47,6 +65,8 @@ function isTrustedExtensionSender(sender) {
 }
 
 // NEVER persist mnemonic, pqSkHex, pqSeedHex, or pqEncryptedVault inside chrome.storage.session!
+// v4.0.1: the Ed25519 signing secret is no longer persisted either — it lives only in service-worker
+// RAM and is handed out one-shot per pending signing request (`EXT_GET_SIGNING_SECRET`).
 function sanitizeSessionWallet(w) {
   if (!w || typeof w !== "object") return null;
   const walletId = String(w.walletId || "").trim();
@@ -55,7 +75,6 @@ function sanitizeSessionWallet(w) {
   return {
     name: String(w.name || "Main Wallet").slice(0, 40),
     walletId,
-    ownerSecret: String(w.ownerSecret || ""),
     ownerPub,
     pqPkHex: String(w.pqPkHex || ""),
     passkeyCredId: String(w.passkeyCredId || ""),
@@ -93,7 +112,7 @@ function sanitizePublicWallet(w) {
 // NEVER overwrites or deletes existing encrypted vaults, backups, accounts, contacts, tokens, or origins.
 async function runExtensionMigrations(details) {
   try {
-    const manifestVer = chrome.runtime.getManifest?.().version || "4.0.0";
+    const manifestVer = chrome.runtime.getManifest?.().version || "4.0.1";
     const cur = await chrome.storage.local.get([
       "bellExtensionMeta",
       "bellAccountsMeta",
@@ -163,7 +182,15 @@ async function getApprovedOrigins() {
 
 async function setApprovedOrigin(origin, meta) {
   const map = await getApprovedOrigins();
-  map[origin] = { origin, title: meta.title || origin, connectedAt: new Date().toISOString() };
+  const net = await getActiveNetwork();
+  // v4.0.1: approvals are scoped to the network they were granted on (testnet approval can no
+  // longer silently authorize mainnet signing).
+  map[origin] = {
+    origin,
+    title: meta.title || origin,
+    network: net.id,
+    connectedAt: new Date().toISOString(),
+  };
   await chrome.storage.local.set({ approvedOrigins: map });
   return map;
 }
@@ -288,6 +315,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === AUTO_LOCK_ALARM) {
     stopPasskeyPolling();
     await chrome.storage.session.remove(["activeWallet", "sessionAccounts", "decoyMode", PASSKEY_SESSION_KEY]);
+    clearSessionSecrets();
     updateBadge(null);
   }
 });
@@ -336,6 +364,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           ? msg.accounts
           : (cleanActive ? [cleanActive] : []);
         const sessionAccounts = rawList.map(sanitizeSessionWallet).filter(Boolean);
+        // v4.0.1: capture signing secrets into worker RAM (they are NOT stored in the session bag).
+        sessionSecrets.clear();
+        for (const a of (Array.isArray(msg.accounts) ? msg.accounts : [])) {
+          const k = secretKeyOf(a);
+          if (k && a && a.ownerSecret) sessionSecrets.set(k, String(a.ownerSecret));
+        }
+        if (msg.wallet && msg.wallet.ownerSecret) {
+          const k = secretKeyOf(msg.wallet);
+          if (k) sessionSecrets.set(k, String(msg.wallet.ownerSecret));
+        }
         await chrome.storage.session.set({
           activeWallet: cleanActive,
           sessionAccounts,
@@ -349,6 +387,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg.type === "EXT_LOCK_SESSION") {
         stopPasskeyPolling();
         await chrome.storage.session.remove(["activeWallet", "sessionAccounts", "decoyMode", PASSKEY_SESSION_KEY]);
+        clearSessionSecrets();
         updateBadge(null);
         sendResponse({ ok: true });
         return;
@@ -378,16 +417,31 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (!entry) { sendResponse({ ok: false, error: "Request expired or not found" }); return; }
         const { activeWallet } = await getSessionWallet();
         const netDetails = await getActiveNetwork();
-        // NEVER send private keys (ownerSecret) to approve.js on `requestAccess`!
-        const safeWallet = entry.method === "requestAccess"
-          ? sanitizePublicWallet(activeWallet)
-          : activeWallet;
+        // v4.0.1: no private key ever travels with the pending request, for ANY method.
         sendResponse({
           ok: true,
           request: { reqId: msg.reqId, method: entry.method, params: entry.params, origin: entry.origin, title: entry.title },
-          wallet: safeWallet,
+          wallet: sanitizePublicWallet(activeWallet),
           network: netDetails,
         });
+        return;
+      }
+
+      if (msg.type === "EXT_GET_SIGNING_SECRET") {
+        const entry = pendingApprovals.get(String(msg.reqId || ""));
+        if (!entry) { sendResponse({ ok: false, error: "Request expired or not found" }); return; }
+        if (entry.method !== "signTransaction" && entry.method !== "signMessage") {
+          sendResponse({ ok: false, error: "No signing secret required for this request" });
+          return;
+        }
+        const { activeWallet } = await getSessionWallet();
+        const k = secretKeyOf(activeWallet);
+        const secret = k ? sessionSecrets.get(k) : "";
+        if (!secret) {
+          sendResponse({ ok: false, error: "Wallet locked — reopen the extension popup to unlock again" });
+          return;
+        }
+        sendResponse({ ok: true, ownerSecret: secret });
         return;
       }
 
@@ -413,7 +467,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         stopPasskeyPolling();
         const prev = await readPasskeyBridgeState();
         if (prev?.sid && prev.status === "pending") {
-          fetch(`${PASSKEY_BRIDGE_API}/api/passkey-bridge/${encodeURIComponent(prev.sid)}/cancel`, { method: "POST" }).catch(() => {});
+          fetch(`${PASSKEY_BRIDGE_API}/api/passkey-bridge/${encodeURIComponent(prev.sid)}/cancel`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ creatorToken: prev.creatorToken || "" }),
+          }).catch(() => {});
         }
         const r = await fetch(`${PASSKEY_BRIDGE_API}/api/passkey-bridge/create`, {
           method: "POST",
@@ -435,6 +493,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const hybridUrl = `${d.url}&hybrid=1`;
         const bridgeState = await writePasskeyBridgeState({
           sid: d.sid,
+          // v4.0.1: creator token proves we own this bridge session (required to cancel it).
+          creatorToken: String(d.creatorToken || ""),
           action: String(msg.action || ""),
           walletId: String(msg.walletId || ""),
           challengeHex: String(msg.challengeHex || ""),
@@ -482,7 +542,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const cur = await readPasskeyBridgeState();
         const targetSid = String(msg.sid || cur?.sid || "");
         if (!msg.clearOnly && targetSid && cur?.status === "pending") {
-          fetch(`${PASSKEY_BRIDGE_API}/api/passkey-bridge/${encodeURIComponent(targetSid)}/cancel`, { method: "POST" }).catch(() => {});
+          fetch(`${PASSKEY_BRIDGE_API}/api/passkey-bridge/${encodeURIComponent(targetSid)}/cancel`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ creatorToken: cur?.creatorToken || "" }),
+          }).catch(() => {});
         }
         await writePasskeyBridgeState(null);
         sendResponse({ ok: true });
@@ -495,7 +559,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
     // 2. dApp Inpage Requests (content.js -> service worker): ALWAYS derive origin from sender.url, NEVER trust msg.origin!
     if (msg.type === "DAPP_REQUEST" || msg.type === "BELL_WALLET_INPAGE_REQ") {
-      if (!sender || sender.id !== chrome.runtime.id || !sender.url) {
+      // v4.0.1: only the top-level frame of a page may talk to the wallet (no iframe phishing).
+      if (!sender || sender.id !== chrome.runtime.id || !sender.url || Number(sender.frameId || 0) !== 0) {
         sendResponse({ ok: false, error: "Untrusted dApp sender" });
         return;
       }
@@ -516,8 +581,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const title = String(sender.tab?.title || msg.title || origin).slice(0, 120);
       const { activeWallet } = await getSessionWallet();
       const approved = await getApprovedOrigins();
-      const isTrustedSite = Boolean(approved[origin]);
       const netInfo = await getActiveNetwork();
+      const originMeta = approved[origin];
+      // v4.0.1: a connection is only trusted on the network it was approved on.
+      const isTrustedSite = Boolean(originMeta)
+        && (!originMeta.network || originMeta.network === netInfo.id);
 
       if (method === "getNetwork" || method === "getNetworkDetails") {
         sendResponse({ ok: true, result: netInfo });
@@ -551,7 +619,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: false, error: "Site not authorized. Call bellWallet.requestAccess() first." });
           return;
         }
-        const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const reqId = `req_${Date.now()}_${secureReqId()}`;
+        // v4.0.1: throttle approval popups per origin + bound the number of concurrent requests.
+        const nowMs = Date.now();
+        const prevAt = Number(lastApprovalAt.get(origin) || 0);
+        if (nowMs - prevAt < 3500) {
+          sendResponse({ ok: false, error: "Too many approval requests — please wait a few seconds." });
+          return;
+        }
+        if (pendingApprovals.size >= 8) {
+          sendResponse({ ok: false, error: "Too many pending Bell Wallet approvals — finish or reject one first." });
+          return;
+        }
+        lastApprovalAt.set(origin, nowMs);
         await openApprovalWindow(reqId, { method, params, origin, title }, sendResponse);
         return;
       }

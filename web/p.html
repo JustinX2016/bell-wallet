@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://bell.astroteam.site https://horizon-testnet.stellar.org https://soroban-testnet.stellar.org; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bell Wallet · 0-Gas Passkey Signer (FIDO2 P-256)</title>
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
-  <link rel="stylesheet" href="./tokens.css?v=4.0.0">
+  <link rel="stylesheet" href="./tokens.css?v=4.0.1">
   <style>
     html, body {
       min-height: 100dvh;
@@ -189,6 +190,6 @@
     </div>
   </main>
 
-  <script type="module" src="./passkey-bridge.js?v=4.0.0"></script>
+  <script type="module" src="./passkey-bridge.js?v=4.0.1"></script>
 </body>
 </html>
