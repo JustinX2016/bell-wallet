@@ -573,12 +573,39 @@ el("btn-create").addEventListener("click", () => guard(async () => {
   toast("Bell Wallet v2 sẵn sàng!");
 }));
 
-// Copy & Deposit
+// Copy & Deposit Modal (v4.2.1)
 el("btn-copy-addr").addEventListener("click", () => { navigator.clipboard?.writeText(state.walletId || ""); toast("Đã copy Contract ID!"); });
 el("btn-copy-bridge").addEventListener("click", () => { navigator.clipboard?.writeText(state.walletId || ""); toast("Đã copy địa chỉ nhận CCTP!"); });
-el("btn-deposit").addEventListener("click", () => guard(async () => {
+const depModal = el("modal-deposit");
+function closeDepModal() { depModal?.classList.add("hidden"); }
+el("btn-deposit-close")?.addEventListener("click", closeDepModal);
+el("btn-deposit-cancel")?.addEventListener("click", closeDepModal);
+depModal?.addEventListener("click", (e) => { if (e.target === depModal) closeDepModal(); });
+el("btn-deposit").addEventListener("click", () => {
+  if (!state.walletId || !state.ownerKp) { toast("Mở khóa ví trước khi nạp!"); return; }
+  if (!depModal) {
+    guard(async () => {
+      const wallet = new (getSdk().Contract)(state.walletId);
+      await submitTx(state.ownerKp, [wallet.call("deposit", scAddr(state.ownerKp.publicKey()), scU32(ASSET_XLM), scI128(10_0000000n))], "deposit(+10 XLM)");
+    });
+    return;
+  }
+  depModal.classList.remove("hidden");
+  el("dep-amt")?.focus();
+});
+el("btn-deposit-confirm")?.addEventListener("click", () => guard(async () => {
+  if (!state.walletId || !state.ownerKp) throw new Error("Mở khóa ví trước khi nạp!");
+  const assetIdx = Number(el("dep-asset")?.value || ASSET_XLM);
+  const amt = Number(el("dep-amt")?.value || 0);
+  if (!Number.isFinite(amt) || amt <= 0) throw new Error("Nhập số lượng hợp lệ (> 0)");
+  const stroops = BigInt(Math.round(amt * 1e7));
+  if (stroops <= 0n) throw new Error("Số lượng quá nhỏ");
+  const label = assetIdx === 1 ? `deposit(+${amt} USDC)` : `deposit(+${amt} XLM)`;
   const wallet = new (getSdk().Contract)(state.walletId);
-  await submitTx(state.ownerKp, [wallet.call("deposit", scAddr(state.ownerKp.publicKey()), scU32(ASSET_XLM), scI128(10_0000000n))], "deposit(+10 XLM)");
+  closeDepModal();
+  await submitTx(state.ownerKp, [wallet.call("deposit", scAddr(state.ownerKp.publicKey()), scU32(assetIdx), scI128(stroops))], label);
+  toast(`✓ Đã nạp ${amt} ${assetIdx === 1 ? "USDC" : "XLM"} vào Quantum Vault!`);
+  loadWebActivity(true);
 }));
 
 // 6-Digit PIN IndexedDB Vault & Duress Mode (Track A + B)
@@ -1136,7 +1163,18 @@ if (window.BellNative && typeof window.BellNative.getNativeCapabilities === "fun
     np.textContent = `${caps.platform.toUpperCase()} NATIVE`;
   }
   if (!caps.isNative && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js").then((reg) => {
+      reg.addEventListener("updatefound", () => {
+        const sw = reg.installing;
+        if (!sw) return;
+        sw.addEventListener("statechange", () => {
+          if (sw.state === "installed" && navigator.serviceWorker.controller) {
+            el("pwa-update-banner")?.classList.remove("hidden");
+          }
+        });
+      });
+    }).catch(() => {});
+    el("btn-pwa-reload")?.addEventListener("click", () => location.reload());
   }
 }
 
@@ -1180,7 +1218,20 @@ el("btn-x402-run")?.addEventListener("click", () => guard(async () => {
   toast("AI Agent thanh toán x402 thành công (402 → Pay → 200)!");
 }));
 
-// Oracle Price Guard & Stellar DEX Multi-Asset Quote / Swap
+// Oracle Price Guard & Stellar DEX Multi-Asset Quote / Swap (v4.2.1 slippage + shortcut)
+let dexSlippageBps = 100;
+el("dex-slippage")?.querySelectorAll("[data-slip]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    dexSlippageBps = Number(btn.dataset.slip || 100);
+    el("dex-slippage").querySelectorAll("[data-slip]").forEach((b) => b.classList.toggle("active", b === btn));
+    refreshOracleAndDex();
+  });
+});
+el("btn-swap-to-send")?.addEventListener("click", () => {
+  if (state.ownerKp && el("send-to")) el("send-to").value = state.ownerKp.publicKey();
+  document.querySelector('.tab[data-tab="home"]')?.click();
+  toast("Đã chuyển sang Send — điền sẵn địa chỉ Standard (G…) của bạn");
+});
 async function refreshOracleAndDex() {
   try {
     const o = await (await fetch(`${API_BASE}/api/oracle/prices`)).json();
@@ -1197,7 +1248,9 @@ async function refreshOracleAndDex() {
     const amt = Number(el("dex-amt")?.value || 10);
     const q = await (await fetch(`${API_BASE}/api/dex/quote?from=${encodeURIComponent(pair[0])}&to=${encodeURIComponent(pair[1])}&amount=${encodeURIComponent(amt)}`)).json();
     if (q.ok && el("dex-quote-out")) {
-      el("dex-quote-out").textContent = `${q.amountIn} ${q.from} ≈ ${q.estimatedOut} ${q.to} (Min nhận: ${q.minOut} · Tỷ giá ${q.rate} · ${q.route.join(" → ")})`;
+      const est = Number(q.estimatedOut || 0);
+      const minAdj = est * (1 - dexSlippageBps / 10000);
+      el("dex-quote-out").textContent = `Standard (G…) · ${q.amountIn} ${q.from} ≈ ${q.estimatedOut} ${q.to} (Min: ${minAdj.toFixed(4)} · Slip ${(dexSlippageBps / 100).toFixed(1)}% · ${q.route.join(" → ")})`;
     }
   } catch {}
 }
@@ -1225,8 +1278,10 @@ el("btn-dex-swap")?.addEventListener("click", () => guard(async () => {
   const q = await (await fetch(`${API_BASE}/api/dex/quote?from=${encodeURIComponent(pair[0])}&to=${encodeURIComponent(pair[1])}&amount=${encodeURIComponent(amt)}`)).json();
   if (!q.ok) throw new Error(q.error || "Không lấy được tỷ giá DEX");
   if (q.pegStatus !== "HEALTHY") throw new Error("Oracle Price Guard đang bật cảnh báo lệch peg — đã chặn Swap!");
+  const estOut = Number(q.estimatedOut || 0);
+  const minOutSlip = Math.max(0, estOut * (1 - dexSlippageBps / 10000));
   if (!q.testnetPoolAvailable) {
-    log(`✓ Pre-Flight DEX Swap [${srcShort}]: ${q.amountIn} ${q.from} → ${q.estimatedOut} ${q.to} (Min ${q.minOut} · Slippage 1%)`);
+    log(`✓ Pre-Flight DEX Swap [${srcShort}]: ${q.amountIn} ${q.from} → ${q.estimatedOut} ${q.to} (Min ${minOutSlip.toFixed(4)} · Slippage ${(dexSlippageBps / 100).toFixed(1)}%)`);
     toast(`Pre-Flight Swap (${srcShort}): ${q.amountIn} ${q.from} ≈ ${q.estimatedOut} ${q.to}`);
     return;
   }
@@ -1239,7 +1294,7 @@ el("btn-dex-swap")?.addEventListener("click", () => guard(async () => {
       sendAmount: amt.toFixed(7),
       destination: state.ownerKp.publicKey(),
       destAsset: usdc,
-      destMin: q.minOut.toFixed(7),
+      destMin: minOutSlip.toFixed(7),
       path: [],
     }),
   ], `Stellar DEX Swap [${srcShort}] ${amt} XLM → USDC`);
@@ -1367,25 +1422,56 @@ function renderWebActivityList(items, acct) {
   return true;
 }
 
-el("btn-load-history")?.addEventListener("click", () => guard(async () => {
+let webActivityLoadedFor = "";
+async function loadWebActivity(silent = false) {
   const acct = state.ownerKp?.publicKey();
-  if (!acct) throw new Error("Create or restore a wallet first to query its on-chain history");
-  const r = await fetch(`${API_BASE}/api/history?account=${encodeURIComponent(acct)}&limit=15`);
-  const d = await r.json();
-  if (!r.ok || !d.ok) throw new Error(d.error || "History fetch failed");
-  if (!d.items.length) {
-    renderWebActivityList([], acct);
-    toast("No on-chain operations yet");
+  if (!acct) {
+    if (!silent) throw new Error("Create or restore a wallet first to query its on-chain history");
     return;
   }
-  if (!renderWebActivityList(d.items, acct)) {
-    for (const it of d.items.reverse()) {
-      const lbl = it.amount ? `[Horizon] ${it.type} (${Number(it.amount).toFixed(2)} ${it.asset})` : `[Horizon] ${it.fn || it.type}`;
-      log(lbl, it.hash);
+  const list = el("activity-list");
+  try {
+    const r = await fetch(`${API_BASE}/api/history?account=${encodeURIComponent(acct)}&limit=15`);
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || "History fetch failed");
+    webActivityLoadedFor = acct;
+    if (!d.items.length) {
+      renderWebActivityList([], acct);
+      if (!silent) toast("No on-chain operations yet");
+      return;
     }
+    if (!renderWebActivityList(d.items, acct)) {
+      for (const it of d.items.reverse()) {
+        const lbl = it.amount ? `[Horizon] ${it.type} (${Number(it.amount).toFixed(2)} ${it.asset})` : `[Horizon] ${it.fn || it.type}`;
+        log(lbl, it.hash);
+      }
+    }
+    if (!silent) toast(`Loaded ${d.items.length} persistent on-chain operations!`);
+  } catch (err) {
+    if (list && !list.querySelector(".act-item")) {
+      list.replaceChildren();
+      const li = document.createElement("li");
+      li.className = "act-item is-error";
+      const sp = document.createElement("span");
+      sp.textContent = "Activity unavailable — retry";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn ghost xs";
+      btn.textContent = "Retry";
+      btn.addEventListener("click", () => loadWebActivity(false).catch((e) => toast(e.message || String(e), true)));
+      li.append(sp, btn);
+      list.appendChild(li);
+    }
+    if (!silent) throw err;
   }
-  toast(`Loaded ${d.items.length} persistent on-chain operations!`);
-}));
+}
+el("btn-load-history")?.addEventListener("click", () => guard(() => loadWebActivity(false)));
+// Auto-load Activity once when switching to Home/Activity with an unlocked wallet
+setTimeout(() => {
+  if (state.ownerKp && webActivityLoadedFor !== state.ownerKp.publicKey()) {
+    loadWebActivity(true).catch(() => {});
+  }
+}, 1200);
 
 // v3.0: Live Testnet Auto-Yield Pool Integration (set_yield_adapter -> yield_deposit -> yield_recall)
 if (el("yield-pool-id") && WALLET_CONFIG.yieldPoolId) {

@@ -956,3 +956,51 @@ body {
   .act-hash { max-width: 22ch; }
 }
 
+
+/* --- v4.2.1: Deposit modal, slippage selector, PWA update banner, mobile bottom nav --- */
+.hidden { display: none !important; }
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 90;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(4, 7, 14, 0.72); backdrop-filter: blur(8px);
+}
+.modal-card {
+  width: min(400px, 100%);
+  border-radius: 18px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev, #0f1521);
+  padding: 18px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.modal-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.modal-body { display: flex; flex-direction: column; gap: 10px; }
+.field-lbl { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+.slip-row {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 10px; font-size: 12px;
+}
+.slip-chips { display: flex; gap: 6px; }
+
+.pwa-banner {
+  position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); z-index: 80;
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--border-accent);
+  background: rgba(12, 18, 30, 0.96); backdrop-filter: blur(12px);
+  font-size: 12.5px; color: var(--text);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 640px) {
+  .tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: rgba(10, 14, 22, 0.94); backdrop-filter: blur(16px);
+    border-top: 1px solid var(--border);
+    overflow-x: auto; flex-wrap: nowrap;
+  }
+  main { padding-bottom: 84px; }
+}
