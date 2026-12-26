@@ -7,20 +7,55 @@ use soroban_sdk::auth::{Context, ContractContext};
 use soroban_sdk::testutils::{Address as _, Ledger as _};
 use soroban_sdk::{token, vec, Address, Bytes, BytesN, Env, IntoVal, Symbol, Vec};
 
+#[contracttype]
+#[derive(Clone)]
+enum PoolKey {
+    Bal(Address, Address),
+}
+
 #[contract]
 struct MockYieldPool;
 
 #[contractimpl]
 impl MockYieldPool {
+    // Mirrors contracts/bell_yield_pool: auth + per-(depositor, token) ledger, so the
+    // wallet tests would fail if `yield_deposit` bypassed the adapter's `deposit` entry.
     pub fn deposit(env: Env, from: Address, token_addr: Address, amount: i128) {
-        token::TokenClient::new(&env, &token_addr).transfer(
-            &from,
-            &env.current_contract_address(),
-            &amount,
-        );
+        from.require_auth();
+        if amount <= 0 {
+            panic!("amount");
+        }
+        let me = env.current_contract_address();
+        let client = token::TokenClient::new(&env, &token_addr);
+        let before = client.balance(&me);
+        client.transfer(&from, &me, &amount);
+        let received = client.balance(&me).saturating_sub(before);
+        if received <= 0 {
+            panic!("no_received");
+        }
+        let key = PoolKey::Bal(from, token_addr);
+        let ps = env.storage().persistent();
+        let prev: i128 = ps.get(&key).unwrap_or(0);
+        ps.set(&key, &prev.checked_add(received).unwrap_or_else(|| panic!("overflow")));
     }
 
     pub fn withdraw(env: Env, to: Address, token_addr: Address, amount: i128) {
+        to.require_auth();
+        if amount <= 0 {
+            panic!("amount");
+        }
+        let key = PoolKey::Bal(to.clone(), token_addr.clone());
+        let ps = env.storage().persistent();
+        let deposited: i128 = ps.get(&key).unwrap_or(0);
+        if amount > deposited {
+            panic!("insufficient_deposit");
+        }
+        let rem = deposited - amount;
+        if rem == 0 {
+            ps.remove(&key);
+        } else {
+            ps.set(&key, &rem);
+        }
         token::TokenClient::new(&env, &token_addr).transfer(
             &env.current_contract_address(),
             &to,

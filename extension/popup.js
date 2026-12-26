@@ -1239,7 +1239,7 @@ async function finalizePasskeyRegistration(res, expectedChallengeHex, passcode =
     authDataHex: res.authDataHex,
     clientDataJsonHex: res.clientDataJsonHex,
     sigHex: res.sigHex,
-    // v4.0.1: mandatory RP binding — never verify a passkey assertion without it.
+    // v4.1.0: mandatory RP binding — never verify a passkey assertion without it.
     expectedRpId: "bell.astroteam.site",
     expectedOrigin: "https://bell.astroteam.site",
   });

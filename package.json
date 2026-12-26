@@ -6,6 +6,7 @@
   "scripts": {
     "test": "cargo test --workspace",
     "deploy:testnet": "node scripts/deploy-wallet.mjs",
+    "deploy:v4": "node scripts/deploy-v4.mjs",
     "deploy:yield": "node scripts/deploy-yield-pool.mjs",
     "demo:x402": "node scripts/x402-agent-demo.mjs",
     "icons": "python scripts/generate-icons.py",

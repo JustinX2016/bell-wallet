@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bell Wallet v4.0 — The Guarded Stellar Wallet</title>
-  <meta name="description" content="Bell Wallet v4.0 — The Guarded Stellar Wallet. Checking (G…) on Mainnet & Testnet with 12-word BIP-39 & 1-TX Horizon Swap, plus Quantum Vault (C…) on Protocol 30 Testnet Preview with ML-DSA-44 CAP-87 & per-asset anti-phishing caps.">
+  <title>Bell Wallet v4.1 — The Guarded Stellar Wallet</title>
+  <meta name="description" content="Bell Wallet v4.1 — The Guarded Stellar Wallet. Checking (G…) on Mainnet & Testnet with 12-word BIP-39 & 1-TX Horizon Swap, plus Quantum Vault (C…) on Protocol 30 Testnet Preview with ML-DSA-44 CAP-87 & per-asset anti-phishing caps.">
   <meta name="theme-color" content="#06090f">
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="./tokens.css?v=4.0.1">
-  <link rel="stylesheet" href="./landing.css?v=4.0.1">
+  <link rel="stylesheet" href="./tokens.css?v=4.1.0">
+  <link rel="stylesheet" href="./landing.css?v=4.1.0">
 </head>
 <body>
   <header class="nav-wrap" id="site-nav">
@@ -41,7 +41,7 @@
       <div class="wrap hero-inner">
         <div class="hero-kicker">
           <span class="live-dot" aria-hidden="true"></span>
-          <span data-i18n="hero_kicker">Bell Wallet v4.0 · Stellar Mainnet &amp; Protocol 30 Preview · Non-Custodial</span>
+          <span data-i18n="hero_kicker">Bell Wallet v4.1 · Stellar Mainnet &amp; Protocol 30 Preview · Non-Custodial</span>
         </div>
 
         <h1>
@@ -54,15 +54,25 @@
         </p>
 
         <div class="hero-ctas">
-          <a class="btn primary lg" href="./downloads/bell-wallet-extension-v4.0.1-cws.zip" download>
+          <a class="btn primary lg" href="./downloads/bell-wallet-extension-v4.1.0-cws.zip" download>
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.4M8.9 13.7L4.7 6.5M15.1 13.7l-4.2 7.2"/></svg>
-            <span data-i18n="cta_ext">Add to Chrome (v4.0)</span>
+            <span data-i18n="cta_ext">Add to Chrome (v4.1)</span>
           </a>
           <a class="btn secondary lg" href="./app/">
             <span data-i18n="cta_web">Open Web App</span>
             <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </a>
         </div>
+
+        <!-- On-chain reference vault (live, v4.1.0 wasm) -->
+        <a class="hero-trust" id="hero-trust" href="#" target="_blank" rel="noopener noreferrer">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span data-i18n="hero_trust">Reference vault live on Testnet</span>
+          <span class="dot-sep">·</span>
+          <span id="hero-trust-id" class="mono">C…</span>
+          <span class="dot-sep">·</span>
+          <span>wasm v4.1.0</span>
+        </a>
 
         <!-- Live Telemetry -->
         <div class="telemetry-row" aria-label="Live Stellar Protocol 30 Telemetry">
@@ -80,7 +90,7 @@
           </div>
           <div class="tel-item">
             <span class="tel-lbl" data-i18n="tel_4">Security Architecture</span>
-            <div class="tel-val tabular"><span id="tel-x402">v4.0 · Hardened</span><span class="tel-status is-ok">SEP-55</span></div>
+            <div class="tel-val tabular"><span id="tel-x402">v4.1 · Hardened</span><span class="tel-status is-ok">SEP-55</span></div>
           </div>
         </div>
       </div>
@@ -160,7 +170,7 @@
     <section id="features" class="sec">
       <div class="wrap">
         <div class="sec-head center">
-          <span class="eyebrow" data-i18n="feat_tag">BELL WALLET v4.0 ARCHITECTURE</span>
+          <span class="eyebrow" data-i18n="feat_tag">BELL WALLET v4.1 ARCHITECTURE</span>
           <h2 data-i18n="feat_h2">Everyday Checking speed, guarded Vault control.</h2>
           <p class="sec-lead" data-i18n="feat_lead">Start in seconds with a standards-compliant 12-word BIP-39 phrase on Stellar Mainnet &amp; Testnet, then opt into Quantum Vault protection whenever your balance grows.</p>
         </div>
@@ -347,7 +357,7 @@
               <button type="button" class="attack-btn" data-attack="freeze_exit">
                 <div>
                   <strong data-i18n="a4_t">Fast Exit bypass under Freeze or Guardians</strong>
-                  <span data-i18n="a4_s">Verified Soroban Protocol 30 on-chain revert (v4.0)</span>
+                  <span data-i18n="a4_s">Verified Soroban Protocol 30 on-chain revert (v4.1)</span>
                 </div>
                 <span class="attack-tag">REFUSED</span>
               </button>
@@ -426,7 +436,7 @@
     <section id="download" class="sec">
       <div class="wrap">
         <div class="sec-head">
-          <span class="eyebrow" data-i18n="dl_tag">GET BELL WALLET v4.0</span>
+          <span class="eyebrow" data-i18n="dl_tag">GET BELL WALLET v4.1</span>
           <h2 data-i18n="dl_h2">Download to get started.</h2>
           <p class="sec-lead" data-i18n="dl_lead">Use our flagship Manifest V3 Chrome Extension or Offline Web PWA — portable across devices via 12-word BIP-39 or unified .bellkey.json v3.</p>
         </div>
@@ -436,11 +446,11 @@
           <div class="dl-row">
             <div class="dl-meta">
               <h3>Browser Extension</h3>
-              <p data-i18n="dl1_p">Checking (G…) on Mainnet &amp; Testnet, opt-in Quantum Vault (C…) Preview, 12-word BIP-39, 1-TX Horizon Swap &amp; Freighter-compatible dApp connector (MV3 v4.0.1).</p>
+              <p data-i18n="dl1_p">Checking (G…) on Mainnet &amp; Testnet, opt-in Quantum Vault (C…) Preview, 12-word BIP-39, 1-TX Horizon Swap &amp; Freighter-compatible dApp connector (MV3 v4.1.0).</p>
               <details class="dl-guide">
                 <summary data-i18n="dl1_guide_t">How to load unpacked (3 steps)</summary>
                 <ol>
-                  <li data-i18n="dl1_s1">Download bell-wallet-extension-v4.0.1-cws.zip and unzip it.</li>
+                  <li data-i18n="dl1_s1">Download bell-wallet-extension-v4.1.0-cws.zip and unzip it.</li>
                   <li data-i18n="dl1_s2">Open chrome://extensions and turn on Developer mode.</li>
                   <li data-i18n="dl1_s3">Click Load unpacked and select the extracted folder.</li>
                 </ol>
@@ -453,31 +463,31 @@
             </div>
 
             <div class="dl-tiles">
-              <a class="dl-tile primary-tile" href="./downloads/bell-wallet-extension-v4.0.1-cws.zip" download>
+              <a class="dl-tile primary-tile" href="./downloads/bell-wallet-extension-v4.1.0-cws.zip" download>
                 <span class="tile-ico" aria-hidden="true">
                   <svg class="ico ico-lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.4M8.9 13.7L4.7 6.5M15.1 13.7l-4.2 7.2"/></svg>
                 </span>
                 <div>
                   <strong>Chrome</strong>
-                  <span class="tile-sub" data-i18n="dl1_b1">Download v4.0.1 (.zip)</span>
+                  <span class="tile-sub" data-i18n="dl1_b1">Download v4.1.0 (.zip)</span>
                 </div>
               </a>
-              <a class="dl-tile" href="./downloads/bell-wallet-extension-v4.0.1-cws.zip" download>
+              <a class="dl-tile" href="./downloads/bell-wallet-extension-v4.1.0-cws.zip" download>
                 <span class="tile-ico" aria-hidden="true">
                   <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M12 3l7 3.5v5c0 4.5-3.2 7.8-7 9.5-3.8-1.7-7-5-7-9.5v-5L12 3z"/></svg>
                 </span>
                 <div>
                   <strong>Brave</strong>
-                  <span class="tile-sub">Manifest V3 · v4.0.1</span>
+                  <span class="tile-sub">Manifest V3 · v4.1.0</span>
                 </div>
               </a>
-              <a class="dl-tile" href="./downloads/bell-wallet-extension-v4.0.1-cws.zip" download>
+              <a class="dl-tile" href="./downloads/bell-wallet-extension-v4.1.0-cws.zip" download>
                 <span class="tile-ico" aria-hidden="true">
                   <svg class="ico ico-lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
                 </span>
                 <div>
                   <strong>Edge</strong>
-                  <span class="tile-sub">Manifest V3 · v4.0.1</span>
+                  <span class="tile-sub">Manifest V3 · v4.1.0</span>
                 </div>
               </a>
             </div>
@@ -539,7 +549,7 @@
             </details>
             <details class="faq-item">
               <summary data-i18n="faq2_q">Does my 12-word phrase recover both Checking and Quantum Vault?</summary>
-              <p data-i18n="faq2_a">Yes. In v4.0, your 12-word BIP-39 phrase derives your Checking (G…) key, your ML-DSA-44 seed, and a deterministic contract salt so restoring 12 words automatically rediscovers your Quantum Vault (C…) without manual contract IDs.</p>
+              <p data-i18n="faq2_a">Yes. In v4.1, your 12-word BIP-39 phrase derives your Checking (G…) key, your ML-DSA-44 seed, and a deterministic contract salt so restoring 12 words automatically rediscovers your Quantum Vault (C…) without manual contract IDs.</p>
             </details>
             <details class="faq-item">
               <summary data-i18n="faq3_q">How does Cold-PQ Mode protect against browser malware?</summary>
@@ -555,7 +565,7 @@
                 <span class="mono res-tag">Source ↗</span>
               </a>
               <a class="res-row" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer">
-                <div><strong>Security Audit Report</strong><span data-i18n="r2_p">Hardened gates (BW-01 → BW-08), v4.0 fixes &amp; 10K fuzz tests</span></div>
+                <div><strong>Security Audit Report</strong><span data-i18n="r2_p">Hardened gates (BW-01 → BW-08), v4.1 fixes &amp; 10K fuzz tests</span></div>
                 <span class="mono res-tag">Audit ↗</span>
               </a>
               <a class="res-row" href="https://github.com/JustinX2016/bell-wallet/actions/runs/51874247075" target="_blank" rel="noreferrer">
@@ -563,7 +573,7 @@
                 <span class="mono res-tag">PASS ↗</span>
               </a>
               <a class="res-row" id="live-contract-inline" href="https://stellar.expert/explorer/testnet/contract/CA4X4LFYSQ66KAETKS7CGP2VXQUVS26LWIS7OYJ6WSBAGM7GZQQTVEJK" target="_blank" rel="noreferrer">
-                <div><strong>Live Contract (Testnet)</strong><span data-i18n="r4_p">Inspect Bell Wallet v4.0 smart account on Stellar Expert</span></div>
+                <div><strong>Live Contract (Testnet)</strong><span data-i18n="r4_p">Inspect Bell Wallet v4.1 smart account on Stellar Expert</span></div>
                 <span class="mono res-tag">CA4X4L…VEJK ↗</span>
               </a>
             </div>
@@ -577,11 +587,11 @@
     <div class="wrap foot-in">
       <div class="foot-brand">
         <img src="./assets/icon-32.png" alt="" width="20" height="20">
-        <span><strong>Bell Wallet v4.0</strong> · <span data-i18n="foot_tag">The Guarded Stellar Wallet — Mainnet Checking &amp; Protocol 30 Quantum Vault</span></span>
+        <span><strong>Bell Wallet v4.1</strong> · <span data-i18n="foot_tag">The Guarded Stellar Wallet — Mainnet Checking &amp; Protocol 30 Quantum Vault</span></span>
       </div>
       <div class="foot-links">
         <a href="./app/" data-i18n="ft_app">Web App</a>
-        <a href="./downloads/bell-wallet-extension-v4.0.1-cws.zip" download>Extension v4.0</a>
+        <a href="./downloads/bell-wallet-extension-v4.1.0-cws.zip" download>Extension v4.1</a>
         <a href="./privacy.html" data-i18n="ft_priv">Privacy</a>
         <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
         <a href="/">Bell Vault Pro</a>
@@ -589,6 +599,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./landing.js?v=4.0.1"></script>
+  <script type="module" src="./landing.js?v=4.1.0"></script>
 </body>
 </html>

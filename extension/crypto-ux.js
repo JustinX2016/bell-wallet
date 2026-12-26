@@ -1,4 +1,4 @@
-// Bell Wallet v4.0 — Offline Hardened Crypto UX & Zero-Data-Loss Vault Storage (Zero CDN)
+// Bell Wallet v4.1 — Offline Hardened Crypto UX & Zero-Data-Loss Vault Storage (Zero CDN)
 // * Hardened KDF v3: Memory-Hard 4 MB ROMix + PBKDF2-SHA256 (600,000 iter) + AES-256-GCM (backward-compatible v1/v2/v3/v4!)
 // * Chrome Extension durable SSOT: chrome.storage.local (with automatic legacy IndexedDB migration + 3-slot Copy-on-Write encrypted backups)
 // * Checking (G...) + Quantum Vault (C...) multi-account merge, unified .bellkey.json schema, separate encrypted PQ secret vault & Cold-PQ support
@@ -33,7 +33,7 @@ function chromeLocalGet(keys) {
 function chromeLocalSet(obj) {
   return new Promise((resolve, reject) => {
     const done = () => {
-      // v4.0.1: never swallow chrome.runtime.lastError — silent quota/serialization
+      // v4.1.0: never swallow chrome.runtime.lastError — silent quota/serialization
       // failures used to look like a successful vault save.
       const err = globalThis.chrome && globalThis.chrome.runtime && globalThis.chrome.runtime.lastError;
       if (err) reject(new Error(err.message || "chrome.storage.local.set failed"));
@@ -55,7 +55,7 @@ export function toHex(b) {
 export function fromHex(h) {
   const c = String(h || "").trim().replace(/^0x/i, "");
   if (c.length % 2 !== 0) throw new Error("Invalid hex length");
-  // v4.0.1: reject non-hex characters — parseInt("zz", 16) is NaN and produced garbage bytes.
+  // v4.1.0: reject non-hex characters — parseInt("zz", 16) is NaN and produced garbage bytes.
   if (!/^[0-9a-fA-F]*$/.test(c)) throw new Error("Invalid hex characters");
   const out = new Uint8Array(c.length / 2);
   for (let i = 0; i < out.length; i += 1) out[i] = parseInt(c.slice(i * 2, i * 2 + 2), 16);
@@ -101,7 +101,7 @@ async function memoryHardMix(secretBytes, saltBytes) {
 }
 
 /**
- * v4.0.1 hardened ROMix: `Math.imul` (32-bit) instead of IEEE-754 float multiply, a full
+ * v4.1.0 hardened ROMix: `Math.imul` (32-bit) instead of IEEE-754 float multiply, a full
  * sequential pass over the whole 4 MB table (not 1.6% of it), and explicit zeroization.
  * Emitted under a distinct KDF label so v1/v2/v3 bundles keep decrypting unchanged.
  */
@@ -190,7 +190,7 @@ export async function encryptPayload(obj, passphrase) {
   const format = "bell-wallet-key-v4";
   const kdf = KDF_V2_LABEL;
   const saltHex = toHex(salt);
-  // v4.0.1: AES-GCM AAD binds format|kdf|walletId|ownerPub|salt (metadata tampering now fails auth).
+  // v4.1.0: AES-GCM AAD binds format|kdf|walletId|ownerPub|salt (metadata tampering now fails auth).
   const aad = aadBytes(format, kdf, obj.walletId, obj.ownerPub, saltHex);
   const cipher = new Uint8Array(
     await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad }, key, enc.encode(JSON.stringify(obj))),
@@ -221,7 +221,7 @@ export async function decryptPayload(bundle, passphrase) {
   }
   const salt = fromHex(bundle.salt);
   const saltHex = toHex(salt);
-  // v4.0.1: new bundles use the hardened ROMix; legacy bundles keep the v1 KDF verbatim.
+  // v4.1.0: new bundles use the hardened ROMix; legacy bundles keep the v1 KDF verbatim.
   const hardened = bundle.kdf === KDF_V2_LABEL;
   let key;
   if (fmt === "bell-wallet-key-v4" || fmt === "bell-wallet-key-v3") {
@@ -311,7 +311,7 @@ export function stripColdPqKey(account) {
     pqSkHex: "",
     pqSeedHex: "",
     pqEncryptedVault: null,
-    // v4.0.1: cold separation is meaningless while the 12-word seed stays in the hot snapshot,
+    // v4.1.0: cold separation is meaningless while the 12-word seed stays in the hot snapshot,
     // because derivePqSeedFromMnemonic() deterministically rebuilds the ML-DSA-44 key from it.
     mnemonic: "",
     coldPqMode: true,
@@ -578,7 +578,7 @@ export async function listVaultBackups() {
   return Array.isArray(list) ? list : [];
 }
 
-// Note: Duress Decoy PIN generation was removed in v4.0 (extra positional args are safely ignored for backward compatibility).
+// Note: Duress Decoy PIN generation was removed in v4.1 (extra positional args are safely ignored for backward compatibility).
 export async function savePinVault(snapshot, pin, _legacyUnused = "", _opts = {}) {
   const cleanPin = String(pin || "").trim();
   if (cleanPin.length < 6) throw new Error("Passcode / PIN must be at least 6 characters");

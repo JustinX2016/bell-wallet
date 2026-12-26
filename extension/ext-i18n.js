@@ -1,4 +1,4 @@
-// Bell Wallet Extension v4.0 — Complete Bilingual i18n (English Default + Vietnamese)
+// Bell Wallet Extension v4.1 — Complete Bilingual i18n (English Default + Vietnamese)
 const LANG_KEY = "bell_ext_lang";
 
 export const EXT_I18N = {
@@ -181,7 +181,7 @@ export const EXT_I18N = {
     ob_seed_ph: "Enter your 12 or 24 words separated by spaces…",
     ob_seed_pass_lbl: "Browser Passcode (min 6 chars)",
     ob_legacy_cid_sum: "Manual Legacy Contract ID (v3.0–v3.4)",
-    ob_legacy_cid_hint: "Bell Wallet automatically discovers both deterministic v4.0 vaults and recent legacy vaults from your 12 words alone. Only enter a C… contract ID if you have an older custom deployment.",
+    ob_legacy_cid_hint: "Bell Wallet automatically discovers both deterministic v4.1 vaults and recent legacy vaults from your 12 words alone. Only enter a C… contract ID if you have an older custom deployment.",
     ob_seed_cid_lbl: "Legacy Contract ID (Optional C…)",
     ob_seed_go: "Restore Wallet",
     ob_restore_btn: "Restore Backup (.bellkey.json)",
@@ -389,7 +389,7 @@ export const EXT_I18N = {
     ob_seed_ph: "Nhập 12 hoặc 24 từ cách nhau bởi dấu cách…",
     ob_seed_pass_lbl: "Mật khẩu trình duyệt (tối thiểu 6 ký tự)",
     ob_legacy_cid_sum: "Nhập thủ công Contract ID cũ (v3.0–v3.4)",
-    ob_legacy_cid_hint: "Bell Wallet tự động tìm thấy cả Két v4.0 xác định lẫn Két cũ gần đây chỉ từ 12 từ Seed. Chỉ nhập C… nếu bạn có hợp đồng tùy chỉnh đời cũ.",
+    ob_legacy_cid_hint: "Bell Wallet tự động tìm thấy cả Két v4.1 xác định lẫn Két cũ gần đây chỉ từ 12 từ Seed. Chỉ nhập C… nếu bạn có hợp đồng tùy chỉnh đời cũ.",
     ob_seed_cid_lbl: "Contract ID cũ (Tùy chọn C…)",
     ob_seed_go: "Khôi phục ví",
     ob_restore_btn: "Khôi phục file sao lưu (.bellkey.json)",

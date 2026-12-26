@@ -1,8 +1,8 @@
-# Bell Wallet v4.0 — Privacy Policy (Chrome Web Store & Web PWA)
+# Bell Wallet v4.1 — Privacy Policy (Chrome Web Store & Web PWA)
 
 **Last Updated:** 2026-12-26  
 **Live URL:** https://bell.astroteam.site/wallet/privacy.html  
-**Applies to:** Bell Wallet Browser Extension (`v4.0.1`, Manifest V3 for Chrome / Brave / Edge) and Bell Wallet Web PWA (`https://bell.astroteam.site/wallet/app/`).
+**Applies to:** Bell Wallet Browser Extension (`v4.1.0`, Manifest V3 for Chrome / Brave / Edge) and Bell Wallet Web PWA (`https://bell.astroteam.site/wallet/app/`).
 
 ---
 

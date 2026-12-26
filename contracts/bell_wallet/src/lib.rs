@@ -27,7 +27,7 @@
 #![cfg_attr(not(test), no_std)]
 
 use soroban_sdk::{
-    auth::{Context, CustomAccountInterface},
+    auth::{Context, CustomAccountInterface, ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contracterror, contractevent, contractimpl, contracttype,
     crypto::Hash,
     token, vec, Address, Bytes, BytesN, Env, IntoVal, String, Symbol, TryFromVal, Vec,
@@ -1456,10 +1456,46 @@ impl BellWallet {
                 }
             }
         }
-        // v4.0.1: raw token push is kept because the CAP-46 smart-account frame cannot
-        // satisfy the adapter's nested `from.require_auth()` without invoker plumbing.
-        // Compensating control: `do_yield_recall` verifies the received balance delta >= amount.
-        push(&env, asset, &adapter, amount);
+        // v4.0.1b (post-deploy fix): route through the adapter's `deposit` entry point.
+        // The hardened adapter only lets a depositor withdraw what its per-(depositor, token)
+        // ledger credits, so a bare token push would strand the principal. The adapter's
+        // `from.require_auth()` is satisfied because this contract is the immediate invoker.
+        // Compensating control: verify our own balance actually decreased by `amount`.
+        let me = env.current_contract_address();
+        let token = asset_id(&env, asset);
+        let before = token_balance(&env, asset);
+        // Record, as an ancestor in the call stack, the exact nested auth the adapter will need:
+        // token.transfer(from = this wallet, to = adapter, amount).
+        env.authorize_as_current_contract(vec![
+            &env,
+            InvokerContractAuthEntry::Contract(SubContractInvocation {
+                context: ContractContext {
+                    contract: token.clone(),
+                    fn_name: Symbol::new(&env, "transfer"),
+                    args: vec![
+                        &env,
+                        me.into_val(&env),
+                        adapter.into_val(&env),
+                        amount.into_val(&env),
+                    ],
+                },
+                sub_invocations: vec![&env],
+            }),
+        ]);
+        env.invoke_contract::<()>(
+            &adapter,
+            &Symbol::new(&env, "deposit"),
+            vec![
+                &env,
+                me.into_val(&env),
+                token.into_val(&env),
+                amount.into_val(&env),
+            ],
+        );
+        let after = token_balance(&env, asset);
+        if before.saturating_sub(after) != amount {
+            panic!("deposit_delta");
+        }
         env.storage().instance().set(&DataKey::YieldAsset, &asset);
         let deployed = prev.checked_add(amount).unwrap_or_else(|| panic!("overflow"));
         env.storage()

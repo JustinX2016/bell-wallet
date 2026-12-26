@@ -1,9 +1,9 @@
-# Bell Wallet (`v4.0.1`) — The Guarded Stellar Wallet
+# Bell Wallet (`v4.1.0`) — The Guarded Stellar Wallet
 
 **Open-source, non-custodial Stellar wallet combining everyday Mainnet & Testnet Checking (`G…`) with an opt-in Soroban Protocol 30 Quantum Vault (`C…`) — English Default + full EN/VI support — sibling product to [Bell Vault](https://github.com/JustinX2016/bell-vault).**
 
 - **Product Homepage**: https://bell.astroteam.site/wallet/
-- **Chrome / Brave / Edge Extension (`v4.0.1` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.0.1` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.0.1-cws.zip)
+- **Chrome / Brave / Edge Extension (`v4.1.0` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.1.0` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.1.0-cws.zip)
 - **Web App & Pro Vault Portal (Offline PWA)**: https://bell.astroteam.site/wallet/app/
 - **0-Gas Passkey Signer Bridge (FIDO2 P-256 + WebCrypto PoP)**: https://bell.astroteam.site/wallet/p.html
 - **Mobile Native (`mobile/`)**: *Frozen / Coming Soon — use the Chrome Extension MV3 or Offline Web PWA while shared native plugins are developed.*
@@ -12,7 +12,7 @@
 
 ---
 
-## v4.0.1 Security Patch (2026-12-26)
+## v4.0.1 Security Patch (2026-12-26) — shipped on-chain in `v4.1.0`
 
 Defensive hardening from a 4-agent adversarial audit (contracts · key storage & WebAuthn · MV3 IPC/dApp approval · relayer).
 
@@ -42,12 +42,22 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 - Passkey bridge: 128-bit `sid`, `creatorToken` required to cancel, mandatory registration PoP, `429` instead of session eviction.
 - x402: in-flight hash marking (no TOCTOU), every redeemed hash persisted (no 500-entry slice), 1.0 XLM base fee.
 
-> [!WARNING]
-> The live Testnet reference vault (`CA4X4LFY…`) still runs the **v4.0.0** wasm (`574514cc…`). The v4.0.1 contract source and tests are in this repository; putting the contract fixes on-chain requires a fresh Testnet deploy (new wasm hash + new vault ID) and a `web/config.js` address update.
+> [!IMPORTANT]
+> **On-chain status (2026-12-26)**: the hardened wasm is now live on Testnet.
+> - Reference vault [`CDUC2GFLDAUHLWMJXWR5AQOO5W2EOWYXVT2Q5CJMAX37OLFJG4ABUPAJ`](https://stellar.expert/explorer/testnet/contract/CDUC2GFLDAUHLWMJXWR5AQOO5W2EOWYXVT2Q5CJMAX37OLFJG4ABUPAJ) runs wasm `764807a1…` (`55,260 bytes`, spec-shaken by `stellar-cli 30.1.0`).
+> - Shared yield adapter [`CABF2DFZHXGYXIOF26FLN2GCP72RIOP45LV2YO54KKQLKIQRO4WEVFLA`](https://stellar.expert/explorer/testnet/contract/CABF2DFZHXGYXIOF26FLN2GCP72RIOP45LV2YO54KKQLKIQRO4WEVFLA).
+> - `web/config.js`, `extension/config.js` and `mobile/www/config.js` all point at these IDs; deploy with `npm run deploy:v4`.
+> - The previous v4.0.0 vault (`CA4X4LFY…`) is superseded and kept only for the historical tx record below.
+>
+> A first deploy attempt surfaced a real bug — `yield_deposit` pushed tokens straight into the adapter, which the per-depositor ledger then refused to release (`insufficient_deposit`). `yield_deposit` now invokes the adapter's `deposit` entry point with a flat `InvokerContractAuthEntry` for the nested `token.transfer`, and verifies its own balance delta (`deposit_delta`). The unit-test mock pool now mirrors the real ledger so this class of bug fails CI.
 
 ---
 
-## What's New in `v4.0.1`
+## What's New in `v4.1.0`
+
+### 0. Website Uplift — "Aurora"
+- Homepage and Web App share a new ambient layer: fixed multi-stop aurora gradients, a slow bloom behind the hero headline, platinum gradient display type, glass nav, CTA light sweep, ticker edge fades with hover pause, pointer-tracked spotlight inside feature cards, and an IntersectionObserver scroll-reveal system (staggered, disabled under `prefers-reduced-motion` and fully visible without JS).
+- A live **on-chain reference vault strip** under the hero CTAs links the shipped contract to Stellar Expert.
 
 ### 1. Checking (`G…`) + Opt-In Quantum Vault (`C…`) Dual-Bucket Architecture
 - **Checking (`G…`) on Stellar Mainnet & Testnet**: Standards-compliant 12-word BIP-39 / SEP-0005 (`m/44'/148'/0'`) account ready in ~1 second (0 on-chain TXs) with a mandatory 2-word backup verification quiz. Directly compatible with CEX deposits, Freighter-compatible dApps (`window.bellWallet` + non-clobbering Freighter shim), and **1-TX Direct Horizon DEX Swap (`XLM ⇄ USDC`)** with automatic USDC trustline creation.
@@ -64,20 +74,28 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 
 ---
 
-## Live Testnet Reference Deployment (`v4.0.1` · 2026-12-26)
+## Live Testnet Reference Deployment (`v4.1.0` · 2026-12-26)
 
-- **Contract ID**: [`CA4X4LFYSQ66KAETKS7CGP2VXQUVS26LWIS7OYJ6WSBAGM7GZQQTVEJK`](https://stellar.expert/explorer/testnet/contract/CA4X4LFYSQ66KAETKS7CGP2VXQUVS26LWIS7OYJ6WSBAGM7GZQQTVEJK) (deterministic salt + 1-TX `init_shielded`)
-- **Wasm Hash (SHA-256)**: `574514cca15a2bf1e705d444c23876522a11e0846c45c399be05909a7fbe7781` (`50,981 bytes` optimized via `stellar-cli 30.0.1`)
-- **Verification**: **17 / 17 Rust workspace security & property fuzz tests PASS** (`cargo test --workspace`), plus live Testnet verification proving 5 USDC reverts under a 50 XLM cap until `set_asset_limit(1, 20 USDC, 5 USDC)` is signed.
-- **Soroban RPC / Horizon**: Direct `soroban-testnet.stellar.org` & `horizon-testnet.stellar.org` (Mainnet Checking uses `horizon.stellar.org` & `mainnet.sorobanrpc.com`).
+- **Contract ID**: [`CDUC2GFLDAUHLWMJXWR5AQOO5W2EOWYXVT2Q5CJMAX37OLFJG4ABUPAJ`](https://stellar.expert/explorer/testnet/contract/CDUC2GFLDAUHLWMJXWR5AQOO5W2EOWYXVT2Q5CJMAX37OLFJG4ABUPAJ) (deterministic salt + 1-TX `init_shielded`)
+- **Wasm Hash (SHA-256)**: `764807a1e3c52ebd218023003838f8395beb35041950c00d45835d1d7fc47fd7` (`55,260 bytes`, spec-shaken by `stellar-cli 30.1.0`)
+- **Yield Adapter**: [`CABF2DFZHXGYXIOF26FLN2GCP72RIOP45LV2YO54KKQLKIQRO4WEVFLA`](https://stellar.expert/explorer/testnet/contract/CABF2DFZHXGYXIOF26FLN2GCP72RIOP45LV2YO54KKQLKIQRO4WEVFLA) (wasm `2e4464f9…`)
+- **Verification**: **17 / 17 Rust workspace tests PASS**; the live Testnet run executed 10 transactions (deploy → init → deposit → per-asset limit → adapter → 4 XLM deposit → 4 XLM recall with `yield_deployed = 0`) plus 7 revert-only guard simulations (guardian timelock floor, ML-DSA requirement, cumulative untrusted cap, passkey-without-passkey, unknown sub-card, missing proposal, asset adds).
+- **Soroban RPC / Horizon**: Direct `soroban-testnet.stellar.org` & `horizon-testnet.stellar.org`.
 
 | # | Step | Transaction Hash (Stellar Expert) |
 | --- | --- | --- |
-| 1 | `upload_wallet_v4_wasm` | [`d4796a71904e…75462ecd`](https://stellar.expert/explorer/testnet/tx/d4796a71904e2e08acde105856b6f465d1c8cd0b3f1995fc415f75d875462ecd) |
-| 2 | `deploy_bell_wallet_v4` | [`cdcddc3eeae6…49400ade`](https://stellar.expert/explorer/testnet/tx/cdcddc3eeae652e22f4a9544fc3c8f5de53f4fa3156b6157ba79956049400ade) |
-| 3 | `init_shielded_v4_atomic` | [`549a3f285603…39709a4b`](https://stellar.expert/explorer/testnet/tx/549a3f285603f2b38072164feaa6a49c0eed94ee1ba17c83cc7d148d39709a4b) |
-| 4 | `deposit_25_xlm_v4` | [`1f4d17148c0f…504b0b9c`](https://stellar.expert/explorer/testnet/tx/1f4d17148c0fc5921b5795df40e6560806575f40bc02d98169611e1f504b0b9c) |
-| 5 | `set_asset_limit_usdc_v4` | [`bdb5488b639f…2856e38e`](https://stellar.expert/explorer/testnet/tx/bdb5488b639f420fe28c0635fd6d9ececd23ec82d5c9f408c300d2a12856e38e) |
+| 1 | `v401_upload_wallet_wasm` | [`60ff26004a86…e73a6c`](https://stellar.expert/explorer/testnet/tx/60ff26004a86c0cd2e55407e80b49ced42ca948db7f2c3f57610edb2b39c77b4) |
+| 2 | `v401_deploy_wallet` | [`a8f12bafae6e…8747d81c`](https://stellar.expert/explorer/testnet/tx/a8f12bafae6eb5f13b76bbd1d58e50af64ebd751e311c5f5175ce8878747d81c) |
+| 3 | `v401_init_shielded` | [`f720e55fe09f…0970916`](https://stellar.expert/explorer/testnet/tx/f720e55fe09f0c9ccc740e028052e6197140d1371ad06dc73223877123770916) |
+| 4 | `v401_deposit_25_xlm` | [`acf98ebf83b0…a21915b`](https://stellar.expert/explorer/testnet/tx/acf98ebf83b022c991b2b8f85471082824f7d56c82e86f9c72f1c95aca21915b) |
+| 5 | `v401_set_usdc_asset_limit` | [`f7fe1d1a44aa…fd29e49`](https://stellar.expert/explorer/testnet/tx/f7fe1d1a44aa56e17c1e375af74a83624c8da53b7dc33a85f86da1e85fd29e49) |
+| 6 | `v401_upload_yield_pool_wasm` | [`0c528d34c41e…885fefa`](https://stellar.expert/explorer/testnet/tx/0c528d34c41e4a4afa7ff72d4fbc34ec66bace5bef868927fb3b71df6885fefa) |
+| 7 | `v401_deploy_yield_pool` | [`3d4381e41b86…960143b2`](https://stellar.expert/explorer/testnet/tx/3d4381e41b8605f9902e45c6a7f326b97b282ee8f3b09de9ff8a2e5d096143b2) |
+| 8 | `v401_set_yield_adapter` | [`3d30e75d4e23…b3e2ba15`](https://stellar.expert/explorer/testnet/tx/3d30e75d4e23a649428337e6a1c4746a90564097930325cbfa2f2527b3e2ba15) |
+| 9 | `v401_yield_deposit_4_xlm` | [`169d9bc52c40…b67c014b`](https://stellar.expert/explorer/testnet/tx/169d9bc52c40a03eaea342eab517f2784a27fe91ee28a309a1b90cc0b67c014b) |
+| 10 | `v401_yield_recall_4_xlm` | [`7b60327b5682…a7bf56e`](https://stellar.expert/explorer/testnet/tx/7b60327b568d5243a507a38be179b33507f9d23f65f15e289fb65f70aa7bf56e) |
+
+> Historical (superseded) v4.0.0 vault `CA4X4LFY…` / wasm `574514cc…` — kept for reference only.
 
 ---
 
@@ -87,10 +105,15 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 # Run full Rust workspace security, per-asset cap, WebAuthn UV & fuzz test suite
 cargo test --workspace
 
-# Build Chrome Web Store MV3 Extension package (v4.0.1) & run automated regression tests
+# Build Chrome Web Store MV3 Extension package (v4.1.0) & run automated regression tests
 npm install
 node scripts/build-extension.mjs
 node scripts/test-extension.mjs
+
+# Redeploy the hardened contracts to Testnet (needs a stellar-cli 30+ wasm build)
+stellar contract build --package bell_wallet
+stellar contract build --package bell_yield_pool
+npm run deploy:v4
 ```
 
 ## Layout
@@ -98,10 +121,10 @@ node scripts/test-extension.mjs
 ```text
 contracts/bell_wallet      Soroban Protocol 30 Quantum Vault contract (ML-DSA-44, per-asset caps, init_shielded)
 contracts/bell_yield_pool  Per-depositor locked yield adapter test contract (unused in consumer Extension UI)
-extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.0.1 (Checking G... + Quantum Vault C...)
+extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.1.0 (Checking G... + Quantum Vault C...)
 web/                       Product Homepage (/), Offline Web PWA (/app/), 0-Gas Passkey Signer (p.html), shared soroban-client.js & crypto-ux.js
 mobile/                    Capacitor Native Mobile wrapper (frozen / coming soon)
 docs/                      PRIVACY.md, CHROME_WEB_STORE_LISTING.md, SECURITY_AUDIT.md, DORAHACKS_SUBMISSION.md
-scripts/                   build-extension.mjs, test-extension.mjs, generate-cws-assets.py, deploy-wallet.mjs
+scripts/                   build-extension.mjs, test-extension.mjs, generate-cws-assets.py, deploy-wallet.mjs, deploy-v4.mjs
 .github/workflows/         SEP-55 provenance (release.yml) & CI (build-apps.yml)
 ```

@@ -1,45 +1,65 @@
 export const WALLET_CONFIG = {
   "rpc": "https://soroban-testnet.stellar.org",
   "networkPassphrase": "Test SDF Network ; September 2015",
-  "walletId": "CA4X4LFYSQ66KAETKS7CGP2VXQUVS26LWIS7OYJ6WSBAGM7GZQQTVEJK",
-  "wasmHash": "574514cca15a2bf1e705d444c23876522a11e0846c45c399be05909a7fbe7781",
-  "yieldPoolId": "CDZ7XVJXHR7OXJVJH27L4TCUX24YFUA4IES5GT33P6EHINROSX2FOJ2Z",
+  "walletId": "CDUC2GFLDAUHLWMJXWR5AQOO5W2EOWYXVT2Q5CJMAX37OLFJG4ABUPAJ",
+  "wasmHash": "764807a1e3c52ebd218023003838f8395beb35041950c00d45835d1d7fc47fd7",
+  "yieldPoolId": "CABF2DFZHXGYXIOF26FLN2GCP72RIOP45LV2YO54KKQLKIQRO4WEVFLA",
   "nativeSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "circleUsdcSac": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   "labeledTxs": [
     {
-      "step": "upload_wallet_v4_wasm",
-      "hash": "d4796a71904e2e08acde105856b6f465d1c8cd0b3f1995fc415f75d875462ecd"
+      "step": "v401_upload_wallet_wasm",
+      "hash": "60ff26004a86c0cd2e55407e80b49ced42ca948db7f2c3f57610edb2b39c77b4"
     },
     {
-      "step": "deploy_bell_wallet_v4",
-      "hash": "cdcddc3eeae652e22f4a9544fc3c8f5de53f4fa3156b6157ba79956049400ade"
+      "step": "v401_deploy_wallet",
+      "hash": "a8f12bafae6eb5f13b76bbd1d58e50af64ebd751e311c5f5175ce8878747d81c"
     },
     {
-      "step": "init_shielded_v4_atomic",
-      "hash": "549a3f285603f2b38072164feaa6a49c0eed94ee1ba17c83cc7d148d39709a4b"
+      "step": "v401_init_shielded",
+      "hash": "f720e55fe09f0c9ccc740e028052e6197140d1371ad06dc73223877123770916"
     },
     {
-      "step": "deposit_25_xlm_v4",
-      "hash": "1f4d17148c0fc5921b5795df40e6560806575f40bc02d98169611e1f504b0b9c"
+      "step": "v401_deposit_25_xlm",
+      "hash": "acf98ebf83b022c991b2b8f85471082824f7d56c82e86f9c72f1c95aca21915b"
     },
     {
-      "step": "set_asset_limit_usdc_v4",
-      "hash": "bdb5488b639f420fe28c0635fd6d9ececd23ec82d5c9f408c300d2a12856e38e"
+      "step": "v401_set_usdc_asset_limit",
+      "hash": "f7fe1d1a44aa56e17c1e375af74a83624c8da53b7dc33a85f86da1e85fd29e49"
+    },
+    {
+      "step": "v401_upload_yield_pool_wasm",
+      "hash": "0c528d34c41e4a4afa7ff72d4fbc34ec66bace5bef868927fb3b71df6885fefa"
+    },
+    {
+      "step": "v401_deploy_yield_pool",
+      "hash": "3d4381e41b8605f9902e45c6a7f326b97b282ee8f3b09de9ff8a2e5d096143b2"
+    },
+    {
+      "step": "v401_set_yield_adapter",
+      "hash": "3d30e75d4e23a649428337e6a1c4746a90564097930325cbfa2f2527b3e2ba15"
+    },
+    {
+      "step": "v401_yield_deposit_4_xlm",
+      "hash": "169d9bc52c40a03eaea342eab517f2784a27fe91ee28a309a1b90cc0b67c014b"
+    },
+    {
+      "step": "v401_yield_recall_4_xlm",
+      "hash": "7b60327b568d5243a507a38be179b33507f9d23f65f15e289fb65f70aa7bf56e"
     }
   ],
   "yieldTxs": [
     {
-      "step": "set_yield_adapter_live",
-      "hash": "bce1b4085f604cd9121ff4955645ba78ecbcc757cdb9922b3aa86fc25084bf86"
+      "step": "v401_set_yield_adapter",
+      "hash": "3d30e75d4e23a649428337e6a1c4746a90564097930325cbfa2f2527b3e2ba15"
     },
     {
-      "step": "yield_deposit_4_xlm_live",
-      "hash": "9020f16d314eeea76020e19c0862ddfabf742769dfffb934ac263b0b06c934a2"
+      "step": "v401_yield_deposit_4_xlm",
+      "hash": "169d9bc52c40a03eaea342eab517f2784a27fe91ee28a309a1b90cc0b67c014b"
     },
     {
-      "step": "yield_recall_4_xlm_live",
-      "hash": "8c78d7ccadde97e5bd22e793ccbbc3b4326aad36eb50603cb407afa7787ac8b7"
+      "step": "v401_yield_recall_4_xlm",
+      "hash": "7b60327b568d5243a507a38be179b33507f9d23f65f15e289fb65f70aa7bf56e"
     }
   ]
 };

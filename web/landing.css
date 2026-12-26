@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Bell Wallet v3.1 Homepage — Adena Restraint x Totient Precision
+   Bell Wallet v4.1 Homepage — Adena Restraint x Totient Precision
    Uses shared design tokens from ./tokens.css (zero duplicate :root).
    ========================================================================== */
 
@@ -1102,3 +1102,177 @@ body {
   .ring-node[data-idx="1"] { right: -10px; }
   .ring-node[data-idx="4"] { left: -10px; }
 }
+
+/* ==========================================================================
+   Bell Wallet v4.1 "Aurora" polish layer
+   Additive only: depth, reveal motion, micro-interactions.
+   Disabled automatically under prefers-reduced-motion (see the end of file).
+   ========================================================================== */
+
+/* --- Page ambiance: fixed multi-stop aurora + deep vignette --- */
+html { background: var(--bg); }
+body {
+  background:
+    radial-gradient(1100px 560px at 14% -12%, rgba(20, 102, 255, 0.20), transparent 62%),
+    radial-gradient(900px 520px at 88% -4%, rgba(112, 92, 255, 0.14), transparent 60%),
+    radial-gradient(1200px 760px at 50% 108%, rgba(0, 69, 196, 0.13), transparent 64%),
+    var(--bg);
+  background-attachment: fixed, fixed, fixed, fixed;
+}
+
+/* --- Hero: slow aurora bloom behind the headline --- */
+.hero { position: relative; isolation: isolate; }
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: -180px -10% auto -10%;
+  height: 760px;
+  z-index: -1;
+  background:
+    radial-gradient(520px 300px at 50% 44%, rgba(43, 119, 255, 0.24), transparent 70%),
+    conic-gradient(from 200deg at 50% 42%, rgba(20, 102, 255, 0.13), transparent 20%, rgba(120, 90, 255, 0.11) 52%, transparent 80%);
+  filter: blur(4px);
+  animation: aurora-bloom 26s var(--ease) infinite alternate;
+  pointer-events: none;
+}
+@keyframes aurora-bloom {
+  from { transform: translate3d(-2.5%, -1.5%, 0) scale(1.02); opacity: 0.82; }
+  to   { transform: translate3d(2.5%, 1.5%, 0) scale(1.08); opacity: 1; }
+}
+
+/* --- Headline: platinum gradient on the second line --- */
+.hero h1 span:last-of-type {
+  background: linear-gradient(96deg, #ffffff 4%, #c6dcff 42%, #7fb2ff 74%, #ffffff 98%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+/* --- Nav: stronger glass once scrolled --- */
+.nav-wrap.scrolled .nav-pill {
+  backdrop-filter: blur(20px) saturate(1.25);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.hero-kicker { backdrop-filter: blur(10px); }
+
+/* --- Primary CTA: hairline light sweep + lift --- */
+.btn.primary { position: relative; overflow: hidden; }
+.btn.primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(104deg, transparent 32%, rgba(255, 255, 255, 0.26) 48%, transparent 64%);
+  transform: translateX(-140%);
+  transition: transform 720ms var(--ease);
+  pointer-events: none;
+}
+.btn.primary:hover::after { transform: translateX(140%); }
+.btn.primary:hover:not(:disabled) {
+  box-shadow: 0 12px 36px rgba(20, 102, 255, 0.42);
+  transform: translateY(-1px);
+}
+
+/* --- Ticker: edge fade + hover pause --- */
+.ticker-band {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+.ticker-track:hover { animation-play-state: paused; }
+
+/* --- Telemetry: hover spotlight --- */
+.tel-item { border-radius: var(--r-md); transition: background var(--dur) var(--ease); }
+.tel-item:hover { background: rgba(255, 255, 255, 0.025); }
+
+/* --- Cards: lift + inner spotlight --- */
+.b-card, .check-card, .pillar, .dl-row, .attack-btn {
+  transition: transform 220ms var(--ease), border-color 220ms var(--ease), background 220ms var(--ease);
+}
+.b-card:hover, .check-card:hover, .dl-row:hover { transform: translateY(-3px); }
+.lab-slab { position: relative; overflow: hidden; }
+.lab-slab::after {
+  content: "";
+  position: absolute;
+  inset: -180px -140px auto auto;
+  width: 520px;
+  height: 520px;
+  background: radial-gradient(circle, rgba(20, 102, 255, 0.15), transparent 64%);
+  pointer-events: none;
+}
+
+/* --- On-chain trust strip under the hero CTAs --- */
+.hero-trust {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: rgba(8, 13, 24, 0.7);
+  backdrop-filter: blur(12px);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-3);
+  transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.hero-trust:hover { border-color: var(--border-accent); color: var(--text-2); }
+.hero-trust a { color: var(--accent-ink); text-decoration: none; }
+.hero-trust a:hover { text-decoration: underline; }
+.hero-trust .dot-sep { opacity: 0.4; }
+
+/* --- Scroll reveal (JS adds .js-reveal to <html>; no-JS stays visible) --- */
+.js-reveal .sec-head,
+.js-reveal .stage-shell,
+.js-reveal .b-card,
+.js-reveal .pillar,
+.js-reveal .attack-btn,
+.js-reveal .dev-layout,
+.js-reveal .dl-row,
+.js-reveal .lab-slab,
+.js-reveal .check-card,
+.js-reveal .ring-layout,
+.js-reveal .dl-tiles {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition: opacity 660ms var(--ease), transform 660ms var(--ease);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.js-reveal .is-in {
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+/* --- Tabular, calm typography for live numbers --- */
+#tel-ledger, #tel-oracle, #tel-sponsor, #tel-x402 { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero::before,
+  .ticker-track { animation: none !important; }
+  .js-reveal .sec-head,
+  .js-reveal .stage-shell,
+  .js-reveal .b-card,
+  .js-reveal .pillar,
+  .js-reveal .attack-btn,
+  .js-reveal .dev-layout,
+  .js-reveal .dl-row,
+  .js-reveal .lab-slab,
+  .js-reveal .check-card,
+  .js-reveal .ring-layout,
+  .js-reveal .dl-tiles { opacity: 1 !important; transform: none !important; }
+}
+/* --- Pointer spotlight inside feature cards (JS sets --mx/--my) --- */
+.b-card, .check-card { position: relative; overflow: hidden; }
+.b-card::after,
+.check-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 0%), rgba(20, 102, 255, 0.16), transparent 62%);
+  opacity: 0;
+  transition: opacity 260ms var(--ease);
+  pointer-events: none;
+}
+.b-card:hover::after,
+.check-card:hover::after { opacity: 1; }

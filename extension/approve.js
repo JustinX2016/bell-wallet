@@ -11,7 +11,7 @@ let wallet = null;
 let activeNet = getNet("testnet");
 let needPasscode = false;
 
-// v4.0.1: off-chain signatures are domain-separated from on-chain `__check_auth` /
+// v4.1.0: off-chain signatures are domain-separated from on-chain `__check_auth` /
 // `authorize_guardian` (CONTEXT "bell-wallet-v2") to kill cross-protocol replay.
 const OFFCHAIN_CONTEXT_STR = "bell-wallet-offchain-msg-v1";
 const OFFCHAIN_CONTEXT = new TextEncoder().encode(OFFCHAIN_CONTEXT_STR);
@@ -35,7 +35,7 @@ function describeAsset(asset) {
   } catch { return "unknown"; }
 }
 
-/** v4.0.1: full, honest operation preview (asset, source, memo, fee-bump, dangerous ops). */
+/** v4.1.0: full, honest operation preview (asset, source, memo, fee-bump, dangerous ops). */
 function describeTx(tx) {
   try {
     const inner = tx.innerTransaction || tx;
@@ -74,7 +74,7 @@ function resolveAndClose(payload) {
   chrome.runtime.sendMessage({ type: "EXT_RESOLVE_PENDING", reqId, ...payload }, () => { window.close(); });
 }
 
-/** v4.0.1: fetch the signing secret one-shot from the service worker's RAM (never from the payload). */
+/** v4.1.0: fetch the signing secret one-shot from the service worker's RAM (never from the payload). */
 function requestSigningSecret() {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage({ type: "EXT_GET_SIGNING_SECRET", reqId }, (r) => {
@@ -173,7 +173,7 @@ function init() {
       el("req-action-title").textContent = "Sign Stellar Transaction (XDR)";
       el("req-badge").textContent = "SIGN TX";
       const xdrStr = String(pending.params?.xdr || "");
-      // v4.0.1: the wallet's own network is authoritative — a dApp can no longer force a
+      // v4.1.0: the wallet's own network is authoritative — a dApp can no longer force a
       // different network passphrase (e.g. sign a Mainnet TX while the wallet shows Testnet).
       const netMismatch = Boolean(pending.params?.networkPassphrase)
         && pending.params.networkPassphrase !== activeNet.passphrase;
@@ -193,7 +193,7 @@ function init() {
         parseError = e?.message || "unparseable XDR";
       }
       if (parseError) {
-        // v4.0.1: an undecodable XDR used to leave the Sign button clickable after `catch {}`.
+        // v4.1.0: an undecodable XDR used to leave the Sign button clickable after `catch {}`.
         el("req-badge").textContent = "UNDECODABLE";
         el("guard-status").textContent = "BLOCKED · Transaction Cannot Be Decoded";
         el("guard-status").className = "is-danger";
@@ -282,7 +282,7 @@ el("btn-approve").addEventListener("click", async () => {
     }
 
     if (pending.method === "signMessage") {
-      // v4.0.1: SEP-0053 domain prefix + dedicated ML-DSA context (no on-chain replay).
+      // v4.1.0: SEP-0053 domain prefix + dedicated ML-DSA context (no on-chain replay).
       const signedBytes = sep53Payload(pending.params?.message || "");
       const pqSkHex = decryptedAccount?.pqSkHex || "";
       const pqPkHex = decryptedAccount?.pqPkHex || wallet.pqPkHex || "";

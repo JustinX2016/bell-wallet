@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Bell Wallet v3.1 Web & Mobile App Stylesheet
+   Bell Wallet v4.1 Web & Mobile App Stylesheet
    Uses shared design tokens from ./tokens.css (zero duplicate :root).
    ========================================================================== */
 
@@ -559,3 +559,82 @@ pre.out-box {
   .qr-panel { flex-direction: column; align-items: flex-start; }
   input[type="text"], input[type="number"], select { font-size: 16px; }
 }
+
+/* ==========================================================================
+   Bell Wallet v4.1 "Aurora" layer — web app (PWA) refinement
+   Additive only; motion auto-disabled by tokens.css under reduced motion.
+   ========================================================================== */
+
+/* --- Ambient canvas --- */
+body {
+  background:
+    radial-gradient(900px 520px at 12% -10%, rgba(20, 102, 255, 0.15), transparent 62%),
+    radial-gradient(760px 440px at 92% -2%, rgba(112, 92, 255, 0.10), transparent 60%),
+    var(--bg);
+  background-attachment: fixed, fixed, fixed;
+}
+
+/* --- Top bar: deeper glass --- */
+.topbar { backdrop-filter: blur(18px) saturate(1.15); }
+
+/* --- Hero strip: hairline gradient edge + inner bloom --- */
+.hero-strip {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.34);
+  background:
+    radial-gradient(560px 240px at 10% -50%, rgba(20, 102, 255, 0.18), transparent 72%),
+    var(--surface);
+}
+.hero-strip::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2) 20%, rgba(20, 102, 255, 0.55) 50%, rgba(255, 255, 255, 0.2) 80%, transparent);
+  opacity: 0.85;
+}
+
+/* --- Cards: softer lift --- */
+.card {
+  transition: border-color 200ms var(--ease), box-shadow 200ms var(--ease), transform 200ms var(--ease);
+}
+.card:hover { border-color: var(--border-strong); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.26); }
+
+/* --- Hairline meta row: subtle hover plate --- */
+.meta-box {
+  border-radius: var(--r-sm);
+  padding: 6px 8px;
+  margin: -6px -8px;
+  transition: background 200ms var(--ease);
+}
+.meta-box:hover { background: rgba(255, 255, 255, 0.03); }
+.meta-box strong { font-variant-numeric: tabular-nums; }
+
+/* --- Tabs: glass + active glow --- */
+.tabs { backdrop-filter: blur(12px); }
+.tab { transition: background var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform 120ms var(--ease); }
+.tab:active { transform: scale(0.985); }
+.tab.active { box-shadow: 0 8px 22px rgba(20, 102, 255, 0.3); }
+
+/* --- Panes: gentle rise on switch --- */
+.pane.active { animation: fadeInUp 300ms var(--ease); }
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* --- Buttons: press feedback + CTA light sweep --- */
+.btn { transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform 120ms var(--ease); }
+.btn:active:not(:disabled) { transform: scale(0.985); }
+.btn.primary { position: relative; overflow: hidden; }
+.btn.primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(104deg, transparent 32%, rgba(255, 255, 255, 0.24) 48%, transparent 64%);
+  transform: translateX(-140%);
+  transition: transform 720ms var(--ease);
+  pointer-events: none;
+}
+.btn.primary:hover:not(:disabled)::after { transform: translateX(140%); }

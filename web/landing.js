@@ -1,5 +1,5 @@
-import { WALLET_CONFIG } from "./config.js?v=4.0.1";
-import { renderQrSvg } from "./crypto-ux.js?v=4.0.1";
+import { WALLET_CONFIG } from "./config.js?v=4.1.0";
+import { renderQrSvg } from "./crypto-ux.js?v=4.1.0";
 
 const el = (id) => document.getElementById(id);
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
@@ -14,18 +14,19 @@ let liveOracleUsd = 0.1205;
 
 const I18N = {
   vi: {
-    page_title: "Bell Wallet v4.0 — Ví Stellar Có Khiên Bảo Vệ",
+    page_title: "Bell Wallet v4.1 — Ví Stellar Có Khiên Bảo Vệ",
     nav_feat: "Tính năng",
     nav_sec: "Bảo mật",
     nav_dev: "Nhà phát triển",
     nav_dl: "Tải về",
     nav_cta: "Mở App",
-    hero_kicker: "Bell Wallet v4.0 · Stellar Mainnet & Protocol 30 Preview · Tự quản hoàn toàn",
+    hero_kicker: "Bell Wallet v4.1 · Stellar Mainnet & Protocol 30 Preview · Tự quản hoàn toàn",
     hero_h1_a: "Ví Stellar có khiên bảo vệ,",
     hero_h1_b: "vững trước kỷ nguyên lượng tử.",
     hero_sub: "Tài khoản Checking (G…) chạy trên Mainnet & Testnet với 12 từ BIP-39 và 1-TX Horizon Swap — kết hợp Quantum Vault (C…) tùy chọn bảo vệ bằng ML-DSA-44 và hạn mức chống lừa đảo theo từng tài sản.",
-    cta_ext: "Thêm vào Chrome (v4.0)",
+    cta_ext: "Thêm vào Chrome (v4.1)",
     cta_web: "Mở Web App",
+    hero_trust: "Vault tham chiếu đang chạy on-chain",
     tel_1: "Block Testnet mới nhất",
     tel_2: "Giá thị trường XLM / USD",
     tel_3: "Quỹ Tài trợ Gas tùy chọn",
@@ -34,7 +35,7 @@ const I18N = {
     mode_1: "Checking (G…)",
     mode_2: "Quantum Vault (C…)",
     mode_3: "Chế độ Cold-PQ",
-    feat_tag: "KIẾN TRÚC BELL WALLET v4.0",
+    feat_tag: "KIẾN TRÚC BELL WALLET v4.1",
     feat_h2: "Nhanh như ví Checking, chắc như két Quantum Vault.",
     feat_lead: "Khởi tạo trong vài giây với cụm 12 từ BIP-39 chuẩn trên Stellar Mainnet & Testnet, và kích hoạt Quantum Vault (C…) bất cứ khi nào tài sản lớn lên.",
     b1_h3: "Checking (G…) + Quantum Vault (C…)",
@@ -90,7 +91,7 @@ const I18N = {
     a3_t: "Chặn URL Webhook nội bộ",
     a3_s: "Gửi POST /api/watchdog/register với địa chỉ 127.0.0.1",
     a4_t: "Vượt rào Fast Exit khi đang đóng băng hoặc bật Guardians",
-    a4_s: "Bằng chứng từ chối on-chain trên Soroban Protocol 30 (v4.0)",
+    a4_s: "Bằng chứng từ chối on-chain trên Soroban Protocol 30 (v4.1)",
     a5_t: "Vượt hạn mức USDC chéo tài sản & Trần địa chỉ lạ",
     a5_s: "Bằng chứng hợp đồng tách hạn mức từng tài sản & chặn ví lạ",
     lab_rerun: "Chạy lại",
@@ -109,15 +110,15 @@ const I18N = {
     copy_code: "Copy Code",
     copied_code: "Đã Copy",
     try_vault: "Bell Vault Pro ↗",
-    dl_tag: "CÀI ĐẶT BELL WALLET v4.0",
+    dl_tag: "CÀI ĐẶT BELL WALLET v4.1",
     dl_h2: "Tải xuống để bắt đầu.",
     dl_lead: "Dùng Chrome Extension MV3 chủ lực hoặc Offline Web PWA — đồng bộ qua cụm 12 từ BIP-39 hoặc file sao lưu mã hóa .bellkey.json v3.",
-    dl1_p: "Checking (G…) trên Mainnet & Testnet, Quantum Vault (C…) Preview, 12 từ BIP-39, 1-TX Horizon Swap & kết nối dApp tương thích Freighter (MV3 v4.0.1).",
+    dl1_p: "Checking (G…) trên Mainnet & Testnet, Quantum Vault (C…) Preview, 12 từ BIP-39, 1-TX Horizon Swap & kết nối dApp tương thích Freighter (MV3 v4.1.0).",
     dl1_guide_t: "Hướng dẫn cài nhanh (3 bước)",
-    dl1_s1: "Tải file bell-wallet-extension-v4.0.1-cws.zip và giải nén.",
+    dl1_s1: "Tải file bell-wallet-extension-v4.1.0-cws.zip và giải nén.",
     dl1_s2: "Mở chrome://extensions và bật Developer mode.",
     dl1_s3: "Bấm Load unpacked rồi chọn thư mục vừa giải nén.",
-    dl1_b1: "Tải bản v4.0.1 (.zip)",
+    dl1_b1: "Tải bản v4.1.0 (.zip)",
     dl1_b2: "Kết nối thử",
     dl1_b3: "Ký ML-DSA-44",
     dl2_h3: "Web PWA & Di động",
@@ -133,36 +134,37 @@ const I18N = {
     faq1_q: "Checking (G…) và Quantum Vault (C…) khác nhau như thế nào?",
     faq1_a: "Checking (G…) là tài khoản Stellar SEP-0005 chuẩn dùng được ngay trên cả Mainnet và Testnet cho nạp sàn CEX, dApp tương thích Freighter và 1-TX Horizon Swap. Quantum Vault (C…) là tài khoản thông minh Protocol 30 Testnet Preview tùy chọn bổ sung chữ ký ML-DSA-44 và hạn mức chống lừa đảo theo từng tài sản.",
     faq2_q: "Cụm 12 từ có khôi phục được cả Checking lẫn Quantum Vault không?",
-    faq2_a: "Có. Ở v4.0, cụm 12 từ BIP-39 suy diễn khóa Checking (G…), hạt giống ML-DSA-44 và salt hợp đồng tất định để tự động tìm lại Quantum Vault (C…) mà không cần lưu tay mã hợp đồng.",
+    faq2_a: "Có. Ở v4.1, cụm 12 từ BIP-39 suy diễn khóa Checking (G…), hạt giống ML-DSA-44 và salt hợp đồng tất định để tự động tìm lại Quantum Vault (C…) mà không cần lưu tay mã hợp đồng.",
     faq3_q: "Chế độ Cold-PQ bảo vệ trước mã độc trình duyệt thế nào?",
     faq3_a: "Mặc định khóa được mã hóa cục bộ bằng Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM và cụm 12 từ/khóa PQ không bao giờ lưu vào chrome.storage.session. Khi bật Chế độ Cold-PQ, Chrome xóa hẳn khóa bí mật ML-DSA-44 nên mọi xâm nhập trình duyệt đều bị nhốt trong hạn mức ngày on-chain.",
     res_h2: "Tài liệu kiểm chứng",
     r1_p: "Toàn bộ mã nguồn hợp đồng Rust Protocol 30, MV3 Extension & Web",
-    r2_p: "8 chốt bảo mật (BW-01 → BW-08), bản vá v4.0 & 10.000 ca fuzzing",
+    r2_p: "8 chốt bảo mật (BW-01 → BW-08), bản vá v4.1 & 10.000 ca fuzzing",
     r3_p: "Chữ ký chứng thực Wasm tái lập tự động qua GitHub Actions",
-    r4_p: "Kiểm tra trực tiếp hợp đồng Bell Wallet v4.0 trên Stellar Expert",
+    r4_p: "Kiểm tra trực tiếp hợp đồng Bell Wallet v4.1 trên Stellar Expert",
     foot_tag: "Ví Stellar có khiên bảo vệ — Checking Mainnet & Quantum Vault Protocol 30",
     ft_app: "Web App",
     ft_priv: "Quyền riêng tư",
-    ext_idle: "Cài Extension v4.0 rồi bấm \"Kết nối thử\" để mở hộp thoại duyệt trực tiếp.",
+    ext_idle: "Cài Extension v4.1 rồi bấm \"Kết nối thử\" để mở hộp thoại duyệt trực tiếp.",
     ext_found: "Đã phát hiện Bell Wallet Extension v{v}. Bấm \"Kết nối thử\" để kiểm tra kết nối dApp.",
     ext_missing: "Chưa phát hiện Extension trên trình duyệt này. Hãy tải file .zip, giải nén và cài qua Load unpacked rồi tải lại trang.",
     ext_opening: "Đang mở hộp thoại duyệt trên Bell Wallet Extension…",
     ext_ok: "ĐÃ KẾT NỐI:\n",
   },
   en: {
-    page_title: "Bell Wallet v4.0 — The Guarded Stellar Wallet",
+    page_title: "Bell Wallet v4.1 — The Guarded Stellar Wallet",
     nav_feat: "Features",
     nav_sec: "Security",
     nav_dev: "Developers",
     nav_dl: "Download",
     nav_cta: "Open App",
-    hero_kicker: "Bell Wallet v4.0 · Stellar Mainnet & Protocol 30 Preview · Non-Custodial",
+    hero_kicker: "Bell Wallet v4.1 · Stellar Mainnet & Protocol 30 Preview · Non-Custodial",
     hero_h1_a: "The Guarded Stellar Wallet,",
     hero_h1_b: "built for the quantum era.",
     hero_sub: "Everyday Checking (G…) on Mainnet & Testnet with 12-word BIP-39 and 1-TX Horizon Swap — paired with an opt-in Quantum Vault (C…) enforcing ML-DSA-44 and per-asset anti-phishing caps.",
-    cta_ext: "Add to Chrome (v4.0)",
+    cta_ext: "Add to Chrome (v4.1)",
     cta_web: "Open Web App",
+    hero_trust: "Reference vault live on-chain",
     tel_1: "Latest Testnet Ledger",
     tel_2: "XLM / USD Market Price",
     tel_3: "Optional Gas Sponsor",
@@ -171,7 +173,7 @@ const I18N = {
     mode_1: "Checking (G…)",
     mode_2: "Quantum Vault (C…)",
     mode_3: "Cold-PQ Mode",
-    feat_tag: "BELL WALLET v4.0 ARCHITECTURE",
+    feat_tag: "BELL WALLET v4.1 ARCHITECTURE",
     feat_h2: "Everyday Checking speed, guarded Vault control.",
     feat_lead: "Start in seconds with a standards-compliant 12-word BIP-39 phrase on Stellar Mainnet & Testnet, then opt into Quantum Vault protection whenever your balance grows.",
     b1_h3: "Checking (G…) + Quantum Vault (C…)",
@@ -227,7 +229,7 @@ const I18N = {
     a3_t: "Internal / private webhook URL",
     a3_s: "Live POST /api/watchdog/register with 127.0.0.1",
     a4_t: "Fast Exit bypass under Freeze or Guardians",
-    a4_s: "Verified Soroban Protocol 30 on-chain revert (v4.0)",
+    a4_s: "Verified Soroban Protocol 30 on-chain revert (v4.1)",
     a5_t: "Cross-asset USDC cap & unknown-recipient guard",
     a5_s: "Verified per-asset cap & whitelist enforcement on-chain",
     lab_rerun: "Run again",
@@ -246,15 +248,15 @@ const I18N = {
     copy_code: "Copy Code",
     copied_code: "Copied",
     try_vault: "Bell Vault Pro ↗",
-    dl_tag: "GET BELL WALLET v4.0",
+    dl_tag: "GET BELL WALLET v4.1",
     dl_h2: "Download to get started.",
     dl_lead: "Use our flagship Manifest V3 Chrome Extension or Offline Web PWA — portable across devices via 12-word BIP-39 or unified .bellkey.json v3.",
-    dl1_p: "Checking (G…) on Mainnet & Testnet, opt-in Quantum Vault (C…) Preview, 12-word BIP-39, 1-TX Horizon Swap & Freighter-compatible dApp connector (MV3 v4.0.1).",
+    dl1_p: "Checking (G…) on Mainnet & Testnet, opt-in Quantum Vault (C…) Preview, 12-word BIP-39, 1-TX Horizon Swap & Freighter-compatible dApp connector (MV3 v4.1.0).",
     dl1_guide_t: "How to load unpacked (3 steps)",
-    dl1_s1: "Download bell-wallet-extension-v4.0.1-cws.zip and unzip it.",
+    dl1_s1: "Download bell-wallet-extension-v4.1.0-cws.zip and unzip it.",
     dl1_s2: "Open chrome://extensions and turn on Developer mode.",
     dl1_s3: "Click Load unpacked and select the extracted folder.",
-    dl1_b1: "Download v4.0.1 (.zip)",
+    dl1_b1: "Download v4.1.0 (.zip)",
     dl1_b2: "Test Connect",
     dl1_b3: "Sign ML-DSA-44",
     dl2_h3: "Web PWA & Mobile",
@@ -270,18 +272,18 @@ const I18N = {
     faq1_q: "What is the difference between Checking (G…) and Quantum Vault (C…)?",
     faq1_a: "Checking (G…) is a standard SEP-0005 Stellar account that works today on both Mainnet and Testnet for CEX deposits, Freighter-compatible dApps, and 1-TX Horizon Swaps. Quantum Vault (C…) is an optional Protocol 30 Testnet Preview smart account adding ML-DSA-44 verification and per-asset anti-phishing caps.",
     faq2_q: "Does my 12-word phrase recover both Checking and Quantum Vault?",
-    faq2_a: "Yes. In v4.0, your 12-word BIP-39 phrase derives your Checking (G…) key, your ML-DSA-44 seed, and a deterministic contract salt so restoring 12 words automatically rediscovers your Quantum Vault (C…) without manual contract IDs.",
+    faq2_a: "Yes. In v4.1, your 12-word BIP-39 phrase derives your Checking (G…) key, your ML-DSA-44 seed, and a deterministic contract salt so restoring 12 words automatically rediscovers your Quantum Vault (C…) without manual contract IDs.",
     faq3_q: "How does Cold-PQ Mode protect against browser malware?",
     faq3_a: "By default, keys stay encrypted locally with Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM and mnemonics/PQ keys never enter chrome.storage.session. Enabling Cold-PQ Mode removes the ML-DSA-44 secret from Chrome entirely, trapping any browser compromise inside your on-chain per-asset daily caps.",
     res_h2: "Verified Resources",
     r1_p: "Rust Protocol 30 contract, MV3 Extension & Web source",
-    r2_p: "Hardened gates (BW-01 → BW-08), v4.0 fixes & 10K fuzz tests",
+    r2_p: "Hardened gates (BW-01 → BW-08), v4.1 fixes & 10K fuzz tests",
     r3_p: "Signed reproducible Wasm build attestation",
-    r4_p: "Inspect Bell Wallet v4.0 smart account on Stellar Expert",
+    r4_p: "Inspect Bell Wallet v4.1 smart account on Stellar Expert",
     foot_tag: "The Guarded Stellar Wallet — Mainnet Checking & Protocol 30 Quantum Vault",
     ft_app: "Web App",
     ft_priv: "Privacy",
-    ext_idle: "Install Extension v4.0, then click \"Test Connect\" to trigger the live approval dialog.",
+    ext_idle: "Install Extension v4.1, then click \"Test Connect\" to trigger the live approval dialog.",
     ext_found: "Bell Wallet Extension v{v} detected. Click \"Test Connect\" to test dApp signing.",
     ext_missing: "Extension not detected in this browser. Download the .zip, unzip and load unpacked via chrome://extensions, then refresh.",
     ext_opening: "Opening Bell Wallet approval dialog…",
@@ -420,9 +422,9 @@ const CHECK_META = [
 
 const CODE_SNIPPETS = {
   vi: {
-    connect: `// Kết nối Bell Wallet v4.0 Chrome Extension từ mọi dApp Stellar (Mainnet & Testnet)
+    connect: `// Kết nối Bell Wallet v4.1 Chrome Extension từ mọi dApp Stellar (Mainnet & Testnet)
 const wallet = window.bellWallet;
-if (!wallet?.isBellWallet) throw new Error("Cài Bell Wallet Extension v4.0 trước");
+if (!wallet?.isBellWallet) throw new Error("Cài Bell Wallet Extension v4.1 trước");
 
 // 1. Yêu cầu kết nối (mở hộp thoại Pre-Flight Guard xác minh origin từ Chrome sender)
 const account = await wallet.requestAccess();
@@ -442,7 +444,7 @@ if (res1.status === 402) {
   }).then((r) => r.json());
   console.log("Unlocked Oracle Intel:", intel.intelligence.oracle);
 }`,
-    cap46: `// Lõi bảo vệ hậu lượng tử v4.0 trong contracts/bell_wallet/src/lib.rs
+    cap46: `// Lõi bảo vệ hậu lượng tử v4.1 trong contracts/bell_wallet/src/lib.rs
 pub const MIN_EXIT_COOLDOWN: u32 = 17_280; // Tối thiểu 24 giờ (~5s/block)
 
 fn verify_mldsa_action(env: &Env, action: u32, payload: &Bytes, sig: &Bytes) {
@@ -454,9 +456,9 @@ fn verify_mldsa_action(env: &Env, action: u32, payload: &Bytes, sig: &Bytes) {
 }`,
   },
   en: {
-    connect: `// Connect Bell Wallet v4.0 Chrome Extension from any Stellar dApp (Mainnet & Testnet)
+    connect: `// Connect Bell Wallet v4.1 Chrome Extension from any Stellar dApp (Mainnet & Testnet)
 const wallet = window.bellWallet;
-if (!wallet?.isBellWallet) throw new Error("Install Bell Wallet Extension v4.0 first");
+if (!wallet?.isBellWallet) throw new Error("Install Bell Wallet Extension v4.1 first");
 
 // 1. Request access (opens Pre-Flight approval window with verified Chrome sender origin)
 const account = await wallet.requestAccess();
@@ -476,7 +478,7 @@ if (res1.status === 402) {
   }).then((r) => r.json());
   console.log("Unlocked Oracle Intel:", intel.intelligence.oracle);
 }`,
-    cap46: `// Protocol 30 Post-Quantum verification core (v4.0) in contracts/bell_wallet/src/lib.rs
+    cap46: `// Protocol 30 Post-Quantum verification core (v4.1) in contracts/bell_wallet/src/lib.rs
 pub const MIN_EXIT_COOLDOWN: u32 = 17_280; // Mandatory 24h minimum floor (~5s/ledger)
 
 fn verify_mldsa_action(env: &Env, action: u32, payload: &Bytes, sig: &Bytes) {
@@ -613,7 +615,7 @@ async function runLabCase(kind) {
   if (kind === "freeze_exit") {
     title.textContent = "ON-CHAIN PROOF · BW-01/BW-02 Freeze, 24h Floor & Guardian Quorum";
     out.textContent = (isEn ? [
-      `// Contract: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.0)`,
+      `// Contract: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.1)`,
       `1. Attempt enable_pq_shield(..., exit_cooldown = 4 ledgers):`,
       `<- Soroban VM: REVERTED [exit_cooldown_below_24h_min (< 17_280)]`,
       ``,
@@ -623,7 +625,7 @@ async function runLabCase(kind) {
       `3. Attempt instant_exit_all() while Emergency Freeze is active:`,
       `<- Soroban VM: REVERTED [wallet_frozen — 0 stroops moved]`,
     ] : [
-      `// Hợp đồng: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.0)`,
+      `// Hợp đồng: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.1)`,
       `1. Thử bật enable_pq_shield(..., exit_cooldown = 4 ledgers):`,
       `<- Soroban VM: REVERTED [exit_cooldown_below_24h_min (< 17_280)]`,
       ``,
@@ -642,7 +644,7 @@ async function runLabCase(kind) {
   if (kind === "phishing_cap") {
     title.textContent = "ON-CHAIN PROOF · BW-07 Per-Asset & Unknown-Recipient Caps";
     out.textContent = (isEn ? [
-      `// Contract: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.0)`,
+      `// Contract: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.1)`,
       `1. XLM daily limit = 5 XLM (ASSET_XLM=2); USDC cap unset (defaults to 0):`,
       `2. Attempt spending 5 USDC (ASSET_PRIMARY=1) under 5 XLM cap:`,
       `<- Soroban VM: REVERTED [asset_daily_limit_exceeded]`,
@@ -650,7 +652,7 @@ async function runLabCase(kind) {
       `3. Attempt sending 3 XLM to an unlisted address above 2 XLM unknown cap:`,
       `<- Soroban VM: REVERTED [untrusted_send_above_cap]`,
     ] : [
-      `// Hợp đồng: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.0)`,
+      `// Hợp đồng: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.1)`,
       `1. Hạn mức ngày XLM = 5 XLM (ASSET_XLM=2); hạn mức USDC chưa đặt (mặc định 0):`,
       `2. Thử chi 5 USDC (ASSET_PRIMARY=1) dưới hạn mức 5 XLM:`,
       `<- Soroban VM: REVERTED [asset_daily_limit_exceeded]`,
@@ -674,7 +676,7 @@ function updateExtensionIdleText() {
   const out = el("ext-demo-out");
   if (!out) return;
   if (window.bellWallet && window.bellWallet.isBellWallet) {
-    out.textContent = t("ext_found").replace("{v}", window.bellWallet.version || "4.0.1");
+    out.textContent = t("ext_found").replace("{v}", window.bellWallet.version || "4.1.0");
     if (el("btn-test-ext-sign")) el("btn-test-ext-sign").disabled = false;
   } else {
     out.textContent = t("ext_idle");
@@ -711,7 +713,7 @@ async function hydrateTelemetry() {
     if (h.ok) {
       if (el("tel-ledger")) el("tel-ledger").textContent = `#${h.latestLedger}`;
       if (el("tel-sponsor")) el("tel-sponsor").textContent = `${Number(h.balanceXlm || 0).toLocaleString()} XLM`;
-      if (el("tel-x402")) el("tel-x402").textContent = `v${h.version || "4.0.1"} · Hardened`;
+      if (el("tel-x402")) el("tel-x402").textContent = `v${h.version || "4.1.0"} · Hardened`;
     }
   } catch {}
   try {
@@ -772,3 +774,63 @@ el("btn-test-ext-sign")?.addEventListener("click", async () => {
 setQr("mobile-qr", "https://bell.astroteam.site/wallet/app/");
 applyLanguage(currentLang);
 hydrateTelemetry();
+
+/* ==========================================================================
+   v4.1 "Aurora" interactions — scroll reveal, pointer spotlight, trust strip
+   All effects are opt-in and disable themselves under prefers-reduced-motion.
+   ========================================================================== */
+(function initAuroraInteractions() {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // 1) Live on-chain reference vault strip (links to Stellar Expert).
+  const trust = el("hero-trust");
+  if (trust && WALLET_CONFIG?.walletId) {
+    trust.href = `${EXPERT_BASE}/contract/${WALLET_CONFIG.walletId}`;
+    const idEl = el("hero-trust-id");
+    if (idEl) {
+      idEl.textContent = `${WALLET_CONFIG.walletId.slice(0, 6)}…${WALLET_CONFIG.walletId.slice(-5)}`;
+    }
+  }
+
+  // 2) Scroll reveal — progressive enhancement (no .js-reveal => everything visible).
+  const revealSel = [
+    ".sec-head", ".stage-shell", ".b-card", ".pillar", ".attack-btn",
+    ".dev-layout", ".dl-row", ".lab-slab", ".check-card", ".ring-layout", ".dl-tiles",
+  ].join(", ");
+  const targets = Array.from(document.querySelectorAll(revealSel));
+  if (targets.length && !reduce && "IntersectionObserver" in window) {
+    const vh = window.innerHeight || 800;
+    targets.forEach((t) => {
+      const r = t.getBoundingClientRect();
+      if (r.top < vh * 0.92 && r.bottom > 0) t.classList.add("is-in");
+    });
+    document.documentElement.classList.add("js-reveal");
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("is-in");
+        io.unobserve(entry.target);
+      }
+    }, { rootMargin: "0px 0px -6% 0px", threshold: 0.1 });
+    targets.forEach((t) => {
+      if (t.classList.contains("is-in")) return;
+      const siblings = t.parentElement ? Array.from(t.parentElement.children) : [];
+      const idx = siblings.indexOf(t);
+      t.style.setProperty("--reveal-delay", `${Math.min(Math.max(idx, 0), 6) * 55}ms`);
+      io.observe(t);
+    });
+  } else {
+    targets.forEach((t) => t.classList.add("is-in"));
+  }
+
+  // 3) Pointer spotlight on feature cards.
+  if (!reduce && window.matchMedia("(hover: hover)").matches) {
+    document.querySelectorAll(".b-card, .check-card").forEach((card) => {
+      card.addEventListener("pointermove", (event) => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+        card.style.setProperty("--my", `${event.clientY - rect.top}px`);
+      });
+    });
+  }
+})();

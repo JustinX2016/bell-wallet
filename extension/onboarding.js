@@ -291,7 +291,7 @@ el("btn-ob-seed-go").addEventListener("click", async () => {
         vaultIndex = Number(primary.vaultIndex ?? 0);
         const onChainHash = statusBytesToHex(primary.status?.mldsa_pk_hash);
         const pqMatches = mode === 0 || !onChainHash || /^0+$/.test(onChainHash) || onChainHash === derivedPqHashHex;
-        const kind = primary.deterministic ? `Deterministic v4.0 Vault #${vaultIndex}` : "Legacy Vault (Horizon scan)";
+        const kind = primary.deterministic ? `Deterministic v4.1 Vault #${vaultIndex}` : "Legacy Vault (Horizon scan)";
         discoveryNote = pqMatches
           ? `Auto-discovered ${kind} (${discovered.length} found) · Owner & ML-DSA-44 verified`
           : `Auto-discovered ${kind} · WARNING: ML-DSA-44 key was rotated on-chain (Seed Rotated)`;

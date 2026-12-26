@@ -1,4 +1,4 @@
-// Bell Wallet MV3 Background Service Worker v4.0.1
+// Bell Wallet MV3 Background Service Worker v4.1.0
 // Hardened IPC sender verification, secret-stripped session storage, Mainnet/Testnet network state,
 // persistent Passkey Bridge polling (survives popup close), zero-data-loss migrations & dApp approvals.
 
@@ -31,9 +31,9 @@ const NETWORK_DETAILS = {
 };
 
 const pendingApprovals = new Map();
-// v4.0.1: in-RAM signing secrets (never written to chrome.storage.session / disk).
+// v4.1.0: in-RAM signing secrets (never written to chrome.storage.session / disk).
 const sessionSecrets = new Map();
-// v4.0.1: per-origin approval popup cooldown (anti popup-spam / click-fatigue).
+// v4.1.0: per-origin approval popup cooldown (anti popup-spam / click-fatigue).
 const lastApprovalAt = new Map();
 
 function secretKeyOf(w) {
@@ -65,7 +65,7 @@ function isTrustedExtensionSender(sender) {
 }
 
 // NEVER persist mnemonic, pqSkHex, pqSeedHex, or pqEncryptedVault inside chrome.storage.session!
-// v4.0.1: the Ed25519 signing secret is no longer persisted either — it lives only in service-worker
+// v4.1.0: the Ed25519 signing secret is no longer persisted either — it lives only in service-worker
 // RAM and is handed out one-shot per pending signing request (`EXT_GET_SIGNING_SECRET`).
 function sanitizeSessionWallet(w) {
   if (!w || typeof w !== "object") return null;
@@ -112,7 +112,7 @@ function sanitizePublicWallet(w) {
 // NEVER overwrites or deletes existing encrypted vaults, backups, accounts, contacts, tokens, or origins.
 async function runExtensionMigrations(details) {
   try {
-    const manifestVer = chrome.runtime.getManifest?.().version || "4.0.1";
+    const manifestVer = chrome.runtime.getManifest?.().version || "4.1.0";
     const cur = await chrome.storage.local.get([
       "bellExtensionMeta",
       "bellAccountsMeta",
@@ -183,7 +183,7 @@ async function getApprovedOrigins() {
 async function setApprovedOrigin(origin, meta) {
   const map = await getApprovedOrigins();
   const net = await getActiveNetwork();
-  // v4.0.1: approvals are scoped to the network they were granted on (testnet approval can no
+  // v4.1.0: approvals are scoped to the network they were granted on (testnet approval can no
   // longer silently authorize mainnet signing).
   map[origin] = {
     origin,
@@ -364,7 +364,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           ? msg.accounts
           : (cleanActive ? [cleanActive] : []);
         const sessionAccounts = rawList.map(sanitizeSessionWallet).filter(Boolean);
-        // v4.0.1: capture signing secrets into worker RAM (they are NOT stored in the session bag).
+        // v4.1.0: capture signing secrets into worker RAM (they are NOT stored in the session bag).
         sessionSecrets.clear();
         for (const a of (Array.isArray(msg.accounts) ? msg.accounts : [])) {
           const k = secretKeyOf(a);
@@ -417,7 +417,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (!entry) { sendResponse({ ok: false, error: "Request expired or not found" }); return; }
         const { activeWallet } = await getSessionWallet();
         const netDetails = await getActiveNetwork();
-        // v4.0.1: no private key ever travels with the pending request, for ANY method.
+        // v4.1.0: no private key ever travels with the pending request, for ANY method.
         sendResponse({
           ok: true,
           request: { reqId: msg.reqId, method: entry.method, params: entry.params, origin: entry.origin, title: entry.title },
@@ -493,7 +493,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const hybridUrl = `${d.url}&hybrid=1`;
         const bridgeState = await writePasskeyBridgeState({
           sid: d.sid,
-          // v4.0.1: creator token proves we own this bridge session (required to cancel it).
+          // v4.1.0: creator token proves we own this bridge session (required to cancel it).
           creatorToken: String(d.creatorToken || ""),
           action: String(msg.action || ""),
           walletId: String(msg.walletId || ""),
@@ -559,7 +559,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
     // 2. dApp Inpage Requests (content.js -> service worker): ALWAYS derive origin from sender.url, NEVER trust msg.origin!
     if (msg.type === "DAPP_REQUEST" || msg.type === "BELL_WALLET_INPAGE_REQ") {
-      // v4.0.1: only the top-level frame of a page may talk to the wallet (no iframe phishing).
+      // v4.1.0: only the top-level frame of a page may talk to the wallet (no iframe phishing).
       if (!sender || sender.id !== chrome.runtime.id || !sender.url || Number(sender.frameId || 0) !== 0) {
         sendResponse({ ok: false, error: "Untrusted dApp sender" });
         return;
@@ -583,7 +583,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const approved = await getApprovedOrigins();
       const netInfo = await getActiveNetwork();
       const originMeta = approved[origin];
-      // v4.0.1: a connection is only trusted on the network it was approved on.
+      // v4.1.0: a connection is only trusted on the network it was approved on.
       const isTrustedSite = Boolean(originMeta)
         && (!originMeta.network || originMeta.network === netInfo.id);
 
@@ -620,7 +620,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           return;
         }
         const reqId = `req_${Date.now()}_${secureReqId()}`;
-        // v4.0.1: throttle approval popups per origin + bound the number of concurrent requests.
+        // v4.1.0: throttle approval popups per origin + bound the number of concurrent requests.
         const nowMs = Date.now();
         const prevAt = Number(lastApprovalAt.get(origin) || 0);
         if (nowMs - prevAt < 3500) {

@@ -1,4 +1,4 @@
-// Bell Wallet v4.0 — Shared Soroban & Horizon Core Client (Zero CDN, 100% Browser + Node ESM Safe)
+// Bell Wallet v4.1 — Shared Soroban & Horizon Core Client (Zero CDN, 100% Browser + Node ESM Safe)
 // Direct Stellar Mainnet & Testnet RPC/Horizon queries, deterministic C... vault prediction,
 // legacy vault discovery, 1-TX Horizon DEX quotes, unified activity feed & local WebCrypto P-256 WebAuthn PoP verifier.
 
@@ -308,13 +308,13 @@ export async function discoverVaultsForOwner(S, ownerPub, rpcUrl, horizonUrl, pa
   const found = [];
   const seen = new Set();
 
-  // 1. Probe deterministic v4.0 vault slots (vaultIndex 0..2) in parallel FIRST
+  // 1. Probe deterministic v4.1 vault slots (vaultIndex 0..2) in parallel FIRST
   const deterministicProbes = await Promise.allSettled(
     [0, 1, 2].map(async (vaultIndex) => {
       const salt = await deriveDeterministicVaultSalt(pub, vaultIndex);
       const walletId = predictContractId(sdk, pub, salt, net.passphrase);
       const status = await simRead(sdk, walletId, "status", [], net);
-      // v4.0.1: bound to OUR owner — a look-alike vault owned by someone else must never be adopted.
+      // v4.1.0: bound to OUR owner — a look-alike vault owned by someone else must never be adopted.
       if (status && typeof status === "object" && "owner" in status && String(status.owner) === pub) {
         return { walletId, status, deterministic: true, vaultIndex };
       }
@@ -975,7 +975,7 @@ export async function verifyWebAuthnAssertionLocal({
   expectedOrigin = "",
   expectedRpId = "",
 }) {
-  // v4.0.1: RP binding is mandatory — an empty expectedRpId/expectedOrigin silently disabled the
+  // v4.1.0: RP binding is mandatory — an empty expectedRpId/expectedOrigin silently disabled the
   // strongest anti-phishing check of the whole passkey flow.
   if (!expectedRpId || !expectedOrigin) {
     throw new Error("WebAuthn verification requires expectedRpId and expectedOrigin");
@@ -1023,7 +1023,7 @@ export async function verifyWebAuthnAssertionLocal({
   if (expectedOrigin && clientData.origin !== expectedOrigin) {
     throw new Error(`WebAuthn origin mismatch (expected ${expectedOrigin})`);
   }
-  // v4.0.1: a cross-origin assertion must never be accepted, even with a matching origin field.
+  // v4.1.0: a cross-origin assertion must never be accepted, even with a matching origin field.
   if (clientData.crossOrigin === true) {
     throw new Error("WebAuthn assertion flagged crossOrigin=true — rejected");
   }
