@@ -39,6 +39,17 @@
           <button type="button" id="btn-go-restore" class="btn ghost full" data-i18n="ob_restore_btn">Restore Backup (.bellkey.json)</button>
           <input type="file" id="ob-file" accept=".json,.bellkey.json" hidden>
         </div>
+        <div id="ob-restore-panel" class="restore-panel hidden">
+          <p id="ob-restore-fname" class="muted"></p>
+          <div class="field">
+            <label for="ob-restore-pass" data-i18n="ob_rest_pass_lbl">Backup Password</label>
+            <input id="ob-restore-pass" type="password" autocomplete="off" placeholder="Enter password to decrypt…">
+          </div>
+          <div class="grid2">
+            <button type="button" id="btn-ob-restore-cancel" class="btn ghost" data-i18n="cancel">Cancel</button>
+            <button type="button" id="btn-ob-restore-go" class="btn primary" data-i18n="ob_rest_go">Decrypt &amp; Restore</button>
+          </div>
+        </div>
         <div id="ob-s1-err" class="log-box is-danger hidden"></div>
       </div>
 

@@ -34,9 +34,15 @@ for (const shared of ["tokens.css", "config.js", "crypto-ux.js"]) {
   copyFileSync(path.join(webDir, shared), path.join(extDir, shared));
 }
 
-// 2. Validate manifest.json & strict MV3 CSP
+// 2. Validate manifest.json, Chrome Web Store limits & strict MV3 CSP
 const manifest = JSON.parse(readFileSync(path.join(extDir, "manifest.json"), "utf8"));
 if (manifest.manifest_version !== 3) throw new Error("manifest_version must be 3");
+if (!manifest.name || manifest.name.length > 45) throw new Error(`CWS name exceeds 45 chars (${manifest.name?.length})`);
+if (!manifest.short_name || manifest.short_name.length > 12) throw new Error(`CWS short_name exceeds 12 chars (${manifest.short_name?.length})`);
+if (!manifest.description || manifest.description.length > 132) throw new Error(`CWS description exceeds 132 chars (${manifest.description?.length})`);
+if (Array.isArray(manifest.permissions) && manifest.permissions.includes("notifications")) {
+  throw new Error("CWS least-privilege violation: unused 'notifications' permission present");
+}
 const version = manifest.version;
 
 // Ensure zero inline scripts or event handlers in extension HTML files
@@ -50,18 +56,24 @@ for (const htmlFile of ["popup.html", "approve.html", "onboarding.html"]) {
   }
 }
 
-// 3. Create clean cross-platform ZIP archive using Python zipfile (works identically on Windows & Linux CI!)
+// 3. Create clean cross-platform ZIP archives (standard + Chrome Web Store -cws.zip)
 const zipName = `bell-wallet-extension-v${version}.zip`;
+const cwsZipName = `bell-wallet-extension-v${version}-cws.zip`;
 const distZip = path.join(distDir, zipName);
+const distCwsZip = path.join(distDir, cwsZipName);
 const webZip = path.join(dlDir, zipName);
+const webCwsZip = path.join(dlDir, cwsZipName);
 
 const pyZip = `
 import os, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
+SKIP = {".DS_Store", "Thumbs.db", ".gitkeep"}
 with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
     for r, dirs, files in os.walk(src):
-        dirs.sort()
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
         for f in sorted(files):
+            if f in SKIP or f.startswith(".") or f.endswith(".map"):
+                continue
             full = os.path.join(r, f)
             rel = os.path.relpath(full, src).replace("\\\\", "/")
             zf.write(full, rel)
@@ -70,6 +82,10 @@ print(f"PACKAGED {dst} ({os.path.getsize(dst)} bytes)")
 
 const pyCmd = process.platform === "win32" ? "python" : "python3";
 execFileSync(pyCmd, ["-c", pyZip, extDir, distZip], { stdio: "inherit" });
+copyFileSync(distZip, distCwsZip);
 copyFileSync(distZip, webZip);
-if (!existsSync(webZip)) throw new Error("Failed to copy extension zip to web/downloads");
-console.log(`EXTENSION_BUILD_OK version=${version} zip=${webZip}`);
+copyFileSync(distZip, webCwsZip);
+if (!existsSync(webZip) || !existsSync(webCwsZip) || !existsSync(distCwsZip)) {
+  throw new Error("Failed to copy extension zip packages to dist/ and web/downloads/");
+}
+console.log(`EXTENSION_BUILD_OK version=${version} zip=${webZip} cws=${distCwsZip}`);

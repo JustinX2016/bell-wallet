@@ -1,5 +1,6 @@
 import { createHash, generateKeyPairSync, randomBytes, sign as nodeSign } from "node:crypto";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -142,16 +143,32 @@ async function statusOf(kp, id) {
   return scValToNative(sim.result.retval);
 }
 
+function loadDeployer() {
+  if (process.env.STELLAR_DEPLOYER_SECRET) return Keypair.fromSecret(process.env.STELLAR_DEPLOYER_SECRET.trim());
+  const p = path.join(os.homedir(), ".stellar-deployer", "deployer.json");
+  if (existsSync(p)) {
+    const d = JSON.parse(readFileSync(p, "utf8"));
+    if (d.secret) return Keypair.fromSecret(d.secret);
+  }
+  return Keypair.random();
+}
+
+async function ensureFunded(pub) {
+  try { await server.getAccount(pub); return; } catch {}
+  await fund(pub);
+}
+
 async function main() {
   const wasm = readFileSync(path.join(root, "target", "wasm32v1-none", "release", "bell_wallet.wasm"));
   const wasmHashHex = sha256(wasm).toString("hex");
   console.log(`bell_wallet v2.0.0 wasm=${wasm.length}B sha256=${wasmHashHex}`);
 
-  const owner = Keypair.random();
+  const owner = loadDeployer();
+  console.log(`deployer=${owner.publicKey()}`);
   const friend = Keypair.random();
   const subAgent = Keypair.random();
   const newOwner = Keypair.random();
-  await Promise.all([fund(owner.publicKey()), fund(friend.publicKey()), fund(subAgent.publicKey()), fund(newOwner.publicKey())]);
+  await Promise.all([ensureFunded(owner.publicKey()), fund(friend.publicKey()), fund(subAgent.publicKey()), fund(newOwner.publicKey())]);
 
   const xlmSac = Asset.native().contractId(PASSPHRASE);
   const usdcSac = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bell Wallet — Privacy Policy</title>
+  <meta name="description" content="Bell Wallet Privacy Policy for Chrome Web Store, Google Play, App Store, and Web App. 100% self-custodial, zero tracking, zero remote code.">
+  <meta name="theme-color" content="#06090f">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="stylesheet" href="./tokens.css?v=3.1.1">
+  <style>
+    body {
+      background:
+        radial-gradient(840px 400px at 50% -110px, rgba(0, 89, 255, 0.22), transparent 64%),
+        var(--bg);
+      font-size: 15px;
+      line-height: 1.7;
+    }
+    .wrap { width: min(820px, calc(100% - 40px)); margin: 0 auto; }
+    .top {
+      position: sticky;
+      top: 0;
+      background: rgba(6, 9, 15, 0.86);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+    .top-in {
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      font-family: var(--font-display);
+      font-size: 15.5px;
+      font-weight: 600;
+    }
+    .brand img { border-radius: 7px; }
+    .back-link {
+      font-family: var(--font-display);
+      font-size: 13.5px;
+      color: var(--text-2);
+      text-decoration: none;
+    }
+    .back-link:hover { color: var(--text); }
+    main { padding: 56px 0 84px; }
+    .eyebrow {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.06em;
+      color: var(--accent-ink);
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(30px, 4.5vw, 42px);
+      font-weight: 600;
+      letter-spacing: -0.035em;
+      line-height: 1.1;
+    }
+    .meta {
+      margin: 0 0 36px;
+      font-size: 13.5px;
+      color: var(--text-3);
+    }
+    section {
+      padding: 26px 0;
+      border-top: 1px solid var(--border);
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    p, li { color: var(--text-2); }
+    ul, ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+    strong { color: var(--text); }
+    code {
+      font-size: 12.5px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    a.inline { color: var(--accent-ink); text-decoration: none; }
+    a.inline:hover { text-decoration: underline; }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 24px 0 40px;
+      font-size: 13px;
+      color: var(--text-3);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-in">
+      <a class="brand" href="./">
+        <img src="./assets/logo.svg" alt="Bell Wallet" width="26" height="26">
+        <span>Bell Wallet</span>
+      </a>
+      <a class="back-link" href="./">&larr; Back to Bell Wallet</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <span class="eyebrow">CHROME WEB STORE &middot; GOOGLE PLAY &middot; APP STORE</span>
+    <h1>Privacy Policy</h1>
+    <p class="meta">Last updated: December 26, 2026 &middot; Applies to Bell Wallet Extension (v3.1.1, MV3), Web App, and Mobile App.</p>
+
+    <section>
+      <h2>1. Zero Custody &amp; Zero Private Key Collection</h2>
+      <ul>
+        <li><strong>100% self-custodial:</strong> Stellar Ed25519 keys, NIST FIPS 204 <code>ML-DSA-44</code> post-quantum keys, passcodes, Duress PINs, and GF(256) Shamir shares are generated and stored exclusively on your local device.</li>
+        <li><strong>Hardened local encryption:</strong> Local vault snapshots and <code>.bellkey.json</code> exports are encrypted client-side using Memory-Hard 4 MB ROMix + 600,000 PBKDF2-SHA256 iterations + AES-256-GCM.</li>
+        <li><strong>Private keys never leave your device:</strong> Keys, seed phrases, and passcodes are never transmitted to Bell Protocol servers, analytics vendors, or third parties.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>2. Zero Trackers, Zero Remote Code &amp; Zero External CDNs</h2>
+      <ul>
+        <li>All JavaScript bundles, cryptographic libraries (<code>@noble/post-quantum</code>, <code>@stellar/stellar-sdk</code>), fonts, and offline QR encoders are packaged directly inside the extension.</li>
+        <li>Bell Wallet loads <strong>no remotely hosted code</strong> and collects <strong>no analytics, advertising IDs, browsing history, or tracking cookies</strong>.</li>
+        <li>We never sell, rent, or transfer user data to any third party.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. Strictly Functional Network Requests</h2>
+      <p>Network calls occur only when you initiate a wallet action:</p>
+      <ol>
+        <li><strong>Stellar Soroban RPC &amp; Horizon</strong> (<code>soroban-testnet.stellar.org</code>, <code>horizon-testnet.stellar.org</code>): Read public contract balances/state, query Stellar DEX prices, and submit transactions signed locally by you.</li>
+        <li><strong>Stellar Testnet Friendbot</strong> (<code>friendbot.stellar.org</code>): Fund newly created Testnet wallets during onboarding.</li>
+        <li><strong>Bell Relayer &amp; Watchdog API</strong> (<code>bell.astroteam.site/api/*</code>): Used only when you request Oracle price quotes, Horizon activity history, SEP-2 Federation lookups, x402 API probes, or explicitly register a public Contract ID (<code>C&hellip;</code>) for Watchdog alerts.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>4. Chrome Extension Permissions (Least Privilege)</h2>
+      <ul>
+        <li><code>storage</code>: Saves your locally encrypted vault metadata, language preference, auto-lock timer, custom SEP-41 tokens, named address book, and the list of websites you explicitly approved via <code>window.bellWallet.requestAccess()</code>.</li>
+        <li><code>alarms</code>: Automatically locks the unlocked extension session after your configured inactivity timeout (default: 15 minutes).</li>
+        <li><code>content_scripts</code> (<code>https://*/*</code>, <code>http://localhost/*</code>, <code>http://127.0.0.1/*</code>): Injects the lightweight <code>window.bellWallet</code> dApp provider (and non-clobbering Freighter shim) so Stellar web applications can request user-approved connections and signatures. The script never reads webpage forms, credentials, or browsing history.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>5. Mobile Optional Permissions</h2>
+      <ul>
+        <li><code>CAMERA</code> (Android / iOS, optional): Scans Stellar SEP-7 QR codes strictly on-device. No images or video are stored or transmitted.</li>
+        <li><code>NFC</code> (Android / iOS, optional): Writes and reads offline GF(256) Shamir 2-of-3 recovery shares on physical NFC cards.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>6. Open Source &amp; Contact</h2>
+      <p>
+        Bell Wallet is open-source with SEP-55 reproducible smart contract build provenance.<br>
+        Source code: <a class="inline" href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">github.com/JustinX2016/bell-wallet</a><br>
+        Security audit: <a class="inline" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer">docs/SECURITY_AUDIT.md</a><br>
+        Support &amp; privacy requests: <a class="inline" href="https://github.com/JustinX2016/bell-wallet/issues" target="_blank" rel="noreferrer">github.com/JustinX2016/bell-wallet/issues</a>
+      </p>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>Bell Wallet v3.1.1 &middot; Bell Protocol</span>
+    <a class="back-link" href="./">bell.astroteam.site/wallet/</a>
+  </footer>
+</body>
+</html>

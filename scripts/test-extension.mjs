@@ -12,10 +12,16 @@ const extDir = path.join(root, "extension");
 const webDir = path.join(root, "web");
 const mobWww = path.join(root, "mobile", "www");
 
-// 1. Validate MV3 Manifest & referenced files
+// 1. Validate MV3 Manifest, Chrome Web Store compliance & referenced files
 const manifest = JSON.parse(readFileSync(path.join(extDir, "manifest.json"), "utf8"));
 assert.equal(manifest.manifest_version, 3, "manifest_version must be 3");
 assert.equal(manifest.content_security_policy.extension_pages, "script-src 'self'; object-src 'self';");
+assert.ok(manifest.name && manifest.name.length <= 45, `CWS manifest.name must be <= 45 chars (got ${manifest.name?.length})`);
+assert.ok(manifest.short_name && manifest.short_name.length <= 12, `CWS manifest.short_name must be <= 12 chars (got ${manifest.short_name?.length})`);
+assert.ok(manifest.description && manifest.description.length <= 132, `CWS manifest.description must be <= 132 chars (got ${manifest.description?.length})`);
+assert.ok(typeof manifest.homepage_url === "string" && manifest.homepage_url.startsWith("https://"), "CWS manifest.homepage_url must be HTTPS");
+assert.ok(!manifest.permissions.includes("notifications"), "CWS least-privilege: unused 'notifications' permission must be removed");
+assert.deepEqual([...manifest.permissions].sort(), ["alarms", "storage"], "CWS least-privilege: permissions must be strictly ['alarms', 'storage']");
 for (const iconPath of Object.values(manifest.icons)) {
   assert.ok(existsSync(path.join(extDir, iconPath)), `missing icon ${iconPath}`);
 }
@@ -47,6 +53,7 @@ const htmlTargets = [
   path.join(extDir, "onboarding.html"),
   path.join(extDir, "approve.html"),
   path.join(webDir, "index.html"),
+  path.join(webDir, "privacy.html"),
   path.join(webDir, "app", "index.html"),
 ];
 for (const f of htmlTargets) {
@@ -86,6 +93,11 @@ for (const f of jsTargets) {
   assert.ok(popSrc.includes("balance_xlm"), "popup.js must read WalletStatus.balance_xlm");
   assert.ok(popSrc.includes("balance_primary"), "popup.js must read WalletStatus.balance_primary");
   assert.ok(popSrc.includes("st.spent"), "popup.js must read WalletStatus.spent");
+  for (const extJs of ["background.js", "content.js", "inpage.js", "popup.js", "onboarding.js", "ext-i18n.js", "approve.js"]) {
+    const s = readFileSync(path.join(extDir, extJs), "utf8");
+    assert.ok(!/\bwindow\.(?:prompt|alert|confirm)\s*\(/.test(s), `blocking browser dialog (window.prompt/alert/confirm) found in extension/${extJs}`);
+    assert.ok(!/(?:^|[^\w$.])(?:prompt|alert|confirm)\s*\(/m.test(s), `blocking native dialog (prompt/alert/confirm) found in extension/${extJs}`);
+  }
   for (const extJs of ["popup.js", "onboarding.js", "approve.js"]) {
     const s = readFileSync(path.join(extDir, extJs), "utf8");
     assert.ok(!/\.style\.(?:color|fontSize|display)\s*=/.test(s), `inline .style.color/fontSize/display found in extension/${extJs}`);
@@ -110,18 +122,23 @@ assert.deepEqual(parseStellarQr(`web+stellar:pay?destination=${sampleAcct}&amoun
 assert.equal(parseStellarQr("javascript:alert(1)"), null);
 assert.equal(parseStellarQr("not-a-stellar-address"), null);
 
-// 4. Verify ZIP package integrity
+// 4. Verify ZIP package integrity (standard + Chrome Web Store -cws.zip)
 const zipFile = path.join(root, "dist", `bell-wallet-extension-v${manifest.version}.zip`);
-assert.ok(existsSync(zipFile), `missing packaged zip ${zipFile}`);
+const cwsZipFile = path.join(root, "dist", `bell-wallet-extension-v${manifest.version}-cws.zip`);
+const webCwsZipFile = path.join(webDir, "downloads", `bell-wallet-extension-v${manifest.version}-cws.zip`);
+for (const zf of [zipFile, cwsZipFile, webCwsZipFile]) {
+  assert.ok(existsSync(zf), `missing packaged zip ${zf}`);
+}
 const pyCmd = process.platform === "win32" ? "python" : "python3";
 const zipList = execFileSync(
   pyCmd,
-  ["-c", "import sys, zipfile; z=zipfile.ZipFile(sys.argv[1]); print('\\n'.join(z.namelist())); assert z.testzip() is None", zipFile],
+  ["-c", "import sys, zipfile; z=zipfile.ZipFile(sys.argv[1]); print('\\n'.join(z.namelist())); assert z.testzip() is None", cwsZipFile],
   { encoding: "utf8" }
 );
 for (const expected of ["manifest.json", "tokens.css", "background.js", "content.js", "inpage.js", "popup.html", "popup.js", "onboarding.html", "onboarding.js", "ext-i18n.js", "approve.html", "approve.js", "assets/icon-128.png", "assets/fonts/inter-400.woff2", "vendor/pq-bundle.js"]) {
-  assert.ok(zipList.includes(expected), `ZIP missing ${expected}`);
+  assert.ok(zipList.includes(expected), `CWS ZIP missing ${expected}`);
 }
+assert.ok(!zipList.includes(".DS_Store") && !zipList.includes("Thumbs.db"), "CWS ZIP must not contain OS junk files");
 
 // 5. Verify mobile/www synced bundle if present
 if (existsSync(mobWww)) {
@@ -177,5 +194,38 @@ const seed = new Uint8Array(32).map((_, i) => (i * 17 + 3) & 0xff);
 const shares = shamirSplit2of3(seed);
 assert.equal(toHex(shamirCombine2of3(shares[0], shares[2])), toHex(seed));
 console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
+
+// 8. Verify Chrome Web Store Store Assets (PNG IHDR dimensions + 24-bit RGB no-alpha) & Documentation
+{
+  for (const docFile of ["PRIVACY.md", "CHROME_WEB_STORE_LISTING.md"]) {
+    assert.ok(existsSync(path.join(root, "docs", docFile)), `missing docs/${docFile}`);
+  }
+  const storeDir = path.join(root, "store-assets");
+  const expectedAssets = [
+    ["cws-icon-128x128.png", 128, 128, false],
+    ["cws-promo-small-440x280.png", 440, 280, true],
+    ["cws-promo-marquee-1400x560.png", 1400, 560, true],
+    ["cws-1-popup-home-1280x800.png", 1280, 800, true],
+    ["cws-2-settings-security-1280x800.png", 1280, 800, true],
+    ["cws-3-onboarding-1280x800.png", 1280, 800, true],
+    ["cws-4-dapp-preflight-1280x800.png", 1280, 800, true],
+  ];
+  for (const [name, expW, expH, requireRgbNoAlpha] of expectedAssets) {
+    const p = path.join(storeDir, name);
+    assert.ok(existsSync(p), `missing CWS store asset store-assets/${name}`);
+    const buf = readFileSync(p);
+    assert.equal(buf.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", `invalid PNG header in ${name}`);
+    assert.equal(buf.subarray(12, 16).toString("ascii"), "IHDR", `missing IHDR in ${name}`);
+    const w = buf.readUInt32BE(16);
+    const h = buf.readUInt32BE(20);
+    const colorType = buf[25];
+    assert.equal(w, expW, `${name}: expected width ${expW}, got ${w}`);
+    assert.equal(h, expH, `${name}: expected height ${expH}, got ${h}`);
+    if (requireRgbNoAlpha) {
+      assert.equal(colorType, 2, `${name}: CWS screenshots/promos must be 24-bit RGB without alpha (colorType=2, got ${colorType})`);
+    }
+  }
+  console.log(`CWS_COMPLIANCE_OK assets=${expectedAssets.length} manifest_desc=${manifest.description.length}/132`);
+}
 
 console.log(`ALL_EXTENSION_MOBILE_WEB_TESTS_PASS version=${manifest.version} filesChecked=${jsTargets.length + htmlTargets.length}`);

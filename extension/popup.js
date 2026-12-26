@@ -514,11 +514,59 @@ el("btn-faucet").addEventListener("click", () => guard(async () => {
   await submitTx(kp, [new (sdk().Contract)(state.walletId).call("deposit", scAddr(kp.publicKey()), scU32(ASSET_XLM), scI128(100_000_000n))], "Deposit +10 XLM");
   await refreshStatus();
 }));
+function openModal({ title, desc = "", label1, type1 = "password", ph1 = "", val1 = "", label2 = "", type2 = "text", ph2 = "", val2 = "", okLabel = "Confirm" }) {
+  return new Promise((resolve) => {
+    const bd = el("ext-modal");
+    const form = el("modal-form");
+    const in1 = el("modal-in1");
+    const in2 = el("modal-in2");
+    el("modal-title").textContent = title;
+    el("modal-desc").textContent = desc;
+    el("modal-desc").classList.toggle("hidden", !desc);
+    el("modal-lbl1").textContent = label1;
+    in1.type = type1; in1.placeholder = ph1; in1.value = val1;
+    el("modal-f2").classList.toggle("hidden", !label2);
+    if (label2) { el("modal-lbl2").textContent = label2; in2.type = type2; in2.placeholder = ph2; in2.value = val2; }
+    el("modal-ok").textContent = okLabel;
+    bd.classList.remove("hidden");
+    setTimeout(() => in1.focus(), 20);
+
+    const done = (val) => {
+      bd.classList.add("hidden");
+      form.removeEventListener("submit", onSubmit);
+      el("modal-cancel").removeEventListener("click", onCancel);
+      window.removeEventListener("keydown", onKey);
+      in1.value = ""; in2.value = "";
+      resolve(val);
+    };
+    const onSubmit = (ev) => { ev.preventDefault(); done(label2 ? [in1.value, in2.value] : in1.value); };
+    const onCancel = () => done(null);
+    const onKey = (ev) => { if (ev.key === "Escape") done(null); };
+    form.addEventListener("submit", onSubmit);
+    el("modal-cancel").addEventListener("click", onCancel);
+    window.addEventListener("keydown", onKey);
+  });
+}
+
 el("btn-add-token").addEventListener("click", async () => {
-  const contract = window.prompt("Enter SEP-41 Token Contract ID (C…):");
-  if (!contract || !/^C[A-Z2-7]{55}$/.test(contract.trim())) return toast("Invalid Contract ID (must start with C)");
-  const symbol = (window.prompt("Token symbol (e.g. EURC, BENJI):", "TOKEN") || "TOKEN").trim().slice(0, 8).toUpperCase();
-  state.customTokens.push({ contract: contract.trim(), symbol });
+  const res = await openModal({
+    title: "Add Custom SEP-41 Token",
+    desc: "Track any Stellar Soroban token contract inside Assets & Yield.",
+    label1: "Token Contract ID (C…)",
+    type1: "text",
+    ph1: "C…",
+    label2: "Token Symbol",
+    type2: "text",
+    ph2: "e.g. EURC, BENJI",
+    val2: "TOKEN",
+    okLabel: "Add Token",
+  });
+  if (!res) return;
+  const [rawContract, rawSym] = res;
+  const contract = String(rawContract || "").trim();
+  if (!/^C[A-Z2-7]{55}$/.test(contract)) return toast("Invalid Contract ID (must start with C)");
+  const symbol = (String(rawSym || "TOKEN").trim() || "TOKEN").slice(0, 8).toUpperCase();
+  state.customTokens.push({ contract, symbol });
   await chrome.storage.local.set({ customTokens: state.customTokens });
   if (state.status) renderTokens(state.status);
   toast(`Added ${symbol}`);
@@ -647,12 +695,20 @@ el("btn-shamir").addEventListener("click", () => guard(async () => {
   toast("Generated 3 offline Shamir shares!");
 }));
 
-// Backup / Import
+// Backup / Import (Inline Masked Password Modal — Zero window.prompt)
 el("menu-export").addEventListener("click", () => guard(async () => {
   const active = activeAccountObj();
   if (!active) throw new Error("No active wallet to export");
-  const pass = window.prompt("Set password for .bellkey.json (Memory-Hard 4MB + 600k PBKDF2):");
-  if (!pass || pass.length < 6) throw new Error("Password must be at least 6 characters");
+  const pass = await openModal({
+    title: "Export Encrypted Backup",
+    desc: "Protected locally with Memory-Hard 4MB + 600k PBKDF2-SHA256 & AES-256-GCM.",
+    label1: "Backup Password (min 6 chars)",
+    type1: "password",
+    ph1: "Enter password…",
+    okLabel: "Export .bellkey.json",
+  });
+  if (pass === null) return;
+  if (pass.length < 6) throw new Error("Password must be at least 6 characters");
   const bundle = await encryptPayload({ version: 3, ...active }, pass);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" }));
@@ -665,9 +721,17 @@ el("btn-import-acc").addEventListener("click", () => el("file-import").click());
 el("file-import").addEventListener("change", () => guard(async () => {
   const f = el("file-import").files?.[0]; el("file-import").value = "";
   if (!f) return;
-  const pass = window.prompt(`Enter password to decrypt ${f.name}:`);
+  const rawText = await f.text();
+  const pass = await openModal({
+    title: "Restore Backup",
+    desc: `Decrypt ${f.name} locally on this device.`,
+    label1: "Backup Password",
+    type1: "password",
+    ph1: "Enter backup password…",
+    okLabel: "Decrypt & Restore",
+  });
   if (!pass) return;
-  const snap = await decryptPayload(JSON.parse(await f.text()), pass);
+  const snap = await decryptPayload(JSON.parse(rawText), pass);
   applyAccount({ ...snap, name: snap.name || "Restored Wallet" });
   state.decoyMode = false;
   await refreshStatus();

@@ -1,6 +1,7 @@
 // Deploys live Bell Testnet Yield Pool (bell_yield_pool.wasm) and verifies live set_yield_adapter -> yield_deposit -> yield_recall on Protocol 30 Testnet
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -75,14 +76,30 @@ async function sendTx(kp, ops, label) {
   throw new Error(`${label} timeout`);
 }
 
+function loadDeployer() {
+  if (process.env.STELLAR_DEPLOYER_SECRET) return Keypair.fromSecret(process.env.STELLAR_DEPLOYER_SECRET.trim());
+  const p = path.join(os.homedir(), ".stellar-deployer", "deployer.json");
+  if (existsSync(p)) {
+    const d = JSON.parse(readFileSync(p, "utf8"));
+    if (d.secret) return Keypair.fromSecret(d.secret);
+  }
+  return Keypair.random();
+}
+
+async function ensureFunded(pub) {
+  try { await server.getAccount(pub); return; } catch {}
+  await fund(pub);
+}
+
 async function main() {
   const dep = JSON.parse(readFileSync(path.join(root, "deployments.json"), "utf8"));
   const wasmPath = path.join(root, "target", "wasm32v1-none", "release", "bell_yield_pool.wasm");
   const wasm = readFileSync(wasmPath);
   console.log(`bell_yield_pool wasm=${wasm.length}B sha256=${sha256(wasm).toString("hex")}`);
 
-  const owner = Keypair.random();
-  await fund(owner.publicKey());
+  const owner = loadDeployer();
+  console.log(`deployer=${owner.publicKey()}`);
+  await ensureFunded(owner.publicKey());
 
   const { got: upGot } = await sendTx(owner, [Operation.uploadContractWasm({ wasm })], "upload_yield_pool_wasm");
   const poolHash = Buffer.from(scValToNative(upGot.returnValue ?? upGot.result?.retval));

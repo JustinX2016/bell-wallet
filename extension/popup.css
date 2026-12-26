@@ -506,6 +506,29 @@ input:focus, select:focus { outline: none; border-color: var(--accent-hi); }
   border-top: 1px solid var(--border);
 }
 
+/* ---------- Inline Modal Dialog (Zero window.prompt) ---------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(3, 5, 10, 0.78);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal-card {
+  width: 100%;
+  max-width: 340px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  padding: 18px;
+  box-shadow: var(--shadow-2);
+}
+.modal-card h3 { margin: 0 0 6px; font-size: 15.5px; font-weight: 600; }
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed;

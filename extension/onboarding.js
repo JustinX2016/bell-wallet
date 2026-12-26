@@ -118,7 +118,8 @@ document.querySelectorAll(".lang-btn").forEach((b) => {
   });
 });
 
-// Step 1
+// Step 1 (Inline Masked Restore Panel — Zero window.prompt)
+let pendingRestoreBundle = null;
 el("btn-go-create").addEventListener("click", () => setStep(2));
 el("btn-go-restore").addEventListener("click", () => el("ob-file").click());
 el("ob-file").addEventListener("change", async () => {
@@ -128,9 +129,29 @@ el("ob-file").addEventListener("change", async () => {
   const errBox = el("ob-s1-err");
   errBox.classList.add("hidden");
   try {
-    const pass = window.prompt(`Enter password to decrypt ${f.name}:`);
-    if (!pass) return;
-    const snap = await decryptPayload(JSON.parse(await f.text()), pass);
+    pendingRestoreBundle = JSON.parse(await f.text());
+    el("ob-restore-fname").textContent = `Selected backup: ${f.name}`;
+    el("ob-restore-pass").value = "";
+    el("ob-restore-panel").classList.remove("hidden");
+    el("ob-restore-pass").focus();
+  } catch (e) {
+    errBox.classList.remove("hidden");
+    errBox.textContent = `Invalid backup file: ${e.message || e}`;
+  }
+});
+el("btn-ob-restore-cancel").addEventListener("click", () => {
+  pendingRestoreBundle = null;
+  el("ob-restore-pass").value = "";
+  el("ob-restore-panel").classList.add("hidden");
+});
+el("btn-ob-restore-go").addEventListener("click", async () => {
+  if (!pendingRestoreBundle) return;
+  const pass = el("ob-restore-pass").value;
+  const errBox = el("ob-s1-err");
+  errBox.classList.add("hidden");
+  if (!pass) { errBox.classList.remove("hidden"); errBox.textContent = "Please enter your backup password."; return; }
+  try {
+    const snap = await decryptPayload(pendingRestoreBundle, pass);
     const acc = {
       name: snap.name || "Restored Wallet",
       walletId: snap.walletId || "",
@@ -146,6 +167,9 @@ el("ob-file").addEventListener("change", async () => {
     if (!acc.walletId || !acc.ownerSecret) throw new Error("Backup file missing walletId or ownerSecret");
     createdAccount = acc;
     chosenPasscode = pass;
+    pendingRestoreBundle = null;
+    el("ob-restore-pass").value = "";
+    el("ob-restore-panel").classList.add("hidden");
     await persistAccountAndSession(acc, pass, "");
     el("ob-summary").textContent = `Account: ${acc.name}\nWallet Contract: ${acc.walletId}\nOwner: ${acc.ownerPub}\nProtection: ${acc.pqSkHex ? "Quantum Shield (ML-DSA-44)" : "Standard Mode"}`;
     setStep(4);

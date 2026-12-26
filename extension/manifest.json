@@ -1,9 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Bell Wallet — Post-Quantum Stellar Smart Wallet",
+  "name": "Bell Wallet — Post-Quantum Stellar Wallet",
   "short_name": "Bell Wallet",
-  "version": "3.1.0",
-  "description": "Post-Quantum ML-DSA-44 Smart Wallet on Stellar Protocol 30 with Guided Onboarding, Multi-Account Manager, Stellar DEX Swap, Named Address Book, Duress PIN, Dual-Path Fast Full-Exit, and SEP-43 / Freighter dApp Connector.",
+  "version": "3.1.1",
+  "description": "Non-custodial Stellar smart wallet with Passkey spending, post-quantum ML-DSA-44 vault protection, daily caps & DEX swap.",
+  "author": "Bell Protocol",
+  "homepage_url": "https://bell.astroteam.site/wallet/",
   "icons": {
     "16": "assets/icon-16.png",
     "32": "assets/icon-32.png",
@@ -11,7 +13,7 @@
     "128": "assets/icon-128.png"
   },
   "action": {
-    "default_title": "Bell Wallet (Post-Quantum Stellar)",
+    "default_title": "Bell Wallet",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "assets/icon-16.png",
@@ -26,8 +28,7 @@
   },
   "permissions": [
     "storage",
-    "alarms",
-    "notifications"
+    "alarms"
   ],
   "host_permissions": [
     "https://soroban-testnet.stellar.org/*",
