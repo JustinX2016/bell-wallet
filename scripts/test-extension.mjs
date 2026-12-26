@@ -18,7 +18,14 @@ import {
   shamirCombine2of3,
   toHex,
   unlockPinVault,
+  verifyPinVaultPasscode,
 } from "../web/crypto-ux.js";
+import {
+  derivePqSeedFromMnemonic,
+  deriveStellarSecretFromMnemonic,
+  generateMnemonic12,
+  validateMnemonic,
+} from "../web/bip39-stellar.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const extDir = path.join(root, "extension");
@@ -53,6 +60,7 @@ for (const reqFile of [
   "approve.js",
   "tokens.css",
   "crypto-ux.js",
+  "bip39-stellar.js",
   "config.js",
   "vendor/pq-bundle.js",
   "vendor/stellar-sdk.min.js",
@@ -89,6 +97,7 @@ const jsTargets = [
   path.join(webDir, "passkey-bridge.js"),
   path.join(webDir, "wallet.js"),
   path.join(webDir, "crypto-ux.js"),
+  path.join(webDir, "bip39-stellar.js"),
   path.join(webDir, "config.js"),
   path.join(webDir, "app", "native-bridge.js"),
   path.join(webDir, "app", "i18n.js"),
@@ -111,6 +120,9 @@ for (const f of jsTargets) {
   assert.ok(popSrc.includes("Horizon.Server"), "popup.js must submit classic DEX Swap via Horizon.Server");
   assert.ok(popSrc.includes("passkey-bridge/create"), "popup.js must support Mobile Passkey QR Bridge");
   assert.ok(popSrc.includes("withdrawForDex"), "popup.js must handle Quantum Shield DEX withdrawal");
+  assert.ok(popSrc.includes("authorizeTx("), "popup.js must gate transactions via policy-aware authorizeTx()");
+  assert.ok(popSrc.includes("Debiting "), "popup.js Swap must debit Smart Wallet balance 1:1 before Horizon DEX swap");
+  assert.ok(popSrc.includes("revealRecoverySecretsUi"), "popup.js must provide authenticated Recovery Phrase & Keys screen");
   for (const extJs of ["background.js", "content.js", "inpage.js", "popup.js", "onboarding.js", "ext-i18n.js", "approve.js"]) {
     const s = readFileSync(path.join(extDir, extJs), "utf8");
     assert.ok(!/\bwindow\.(?:prompt|alert|confirm)\s*\(/.test(s), `blocking browser dialog (window.prompt/alert/confirm) found in extension/${extJs}`);
@@ -226,7 +238,7 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
     return { format, salt: toHex(salt), iv: toHex(iv), ciphertext: toHex(cipher) };
   }
   const w1 = { name: "Vault One", walletId: "CDXMGXEIYA5BE6HV7SFZ33IYBQCXQ4WKCELCLJQW4EWWC3D4TYEJEXV7", ownerSecret: "SSECRET_WALLET_ONE_TEST_KEY_1", ownerPub: "GDGJZJMI36MZQ4VW6XSRJNMJVECBFEZIVOPXKYO6OUHJZH537GDBHA2J", mode: 0 };
-  const w2 = { name: "Vault Two", walletId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4", ownerSecret: "SSECRET_WALLET_TWO_TEST_KEY_2", ownerPub: "GA33FSL743NKN7A2HDVHMX6PJYIEVLKHDMTZIQ4GNWHIYEAU5ZQ5ILYE", pqSkHex: "deadbeef".repeat(8), pqSeedHex: "11223344".repeat(8), mode: 1 };
+  const w2 = { name: "Vault Two", walletId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4", ownerSecret: "SSECRET_WALLET_TWO_TEST_KEY_2", ownerPub: "GA33FSL743NKN7A2HDVHMX6PJYIEVLKHDMTZIQ4GNWHIYEAU5ZQ5ILYE", pqSkHex: "deadbeef".repeat(8), pqSeedHex: "11223344".repeat(8), mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about", mode: 1 };
 
   const legV1 = await encryptLegacy(w1, "LegacyPass#1", "bell-wallet-key-v1", 100_000);
   const decV1 = normalizeVaultSnapshot(await decryptPayload(legV1, "LegacyPass#1"));
@@ -278,6 +290,10 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
     assert.ok(!rawDump.includes("SSECRET_WALLET_ONE_TEST_KEY_1"), "Wallet #1 secret leaked in plaintext storage!");
     assert.ok(!rawDump.includes("SSECRET_WALLET_TWO_TEST_KEY_2"), "Wallet #2 secret leaked in plaintext storage!");
     assert.ok(!rawDump.includes("deadbeefdeadbeef"), "ML-DSA-44 secret leaked in plaintext storage!");
+    assert.ok(!rawDump.includes("abandon abandon abandon"), "BIP-39 mnemonic leaked in plaintext storage!");
+    assert.equal(await verifyPinVaultPasscode("MainPass#2026"), true, "verifyPinVaultPasscode must accept valid passcode");
+    assert.equal(await verifyPinVaultPasscode("wrong-pin"), false, "verifyPinVaultPasscode must reject wrong passcode");
+    assert.equal(await verifyPinVaultPasscode("998877"), false, "verifyPinVaultPasscode must reject Duress PIN for sensitive tx auth");
 
     // Assert both wallets unlock intact
     const unlocked = await unlockPinVault("MainPass#2026");
@@ -285,6 +301,7 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
     assert.equal(unlocked.snapshot.accounts.length, 2, "Both wallets must survive upgrade save");
     assert.equal(unlocked.snapshot.accounts[0].ownerSecret, w1.ownerSecret);
     assert.equal(unlocked.snapshot.accounts[1].pqSkHex, w2.pqSkHex);
+    assert.equal(unlocked.snapshot.accounts[1].mnemonic, w2.mnemonic, "12-word BIP-39 mnemonic must survive encrypted vault round-trip");
 
     // Assert Duress PIN survived preserveDuress upgrade
     const dur = await unlockPinVault("998877");
@@ -302,6 +319,19 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
   assert.ok(bgSrc.includes("runExtensionMigrations"), "background.js missing runExtensionMigrations");
   assert.ok(/if\s*\(\s*details\.reason\s*===\s*["']install["']\s*\)/.test(bgSrc), "background.js must only launch onboarding on fresh install");
   console.log("UPGRADE_ZERO_DATA_LOSS_OK v1/v2/v3=OK multiAccountMerge=OK preserveDuress=OK cowBackups=OK");
+
+  // 9e. BIP-39 / Stellar SEP-0005 deterministic derivation & validation tests
+  const vec12 = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+  assert.equal(await validateMnemonic(vec12), true);
+  assert.equal(await validateMnemonic("invalid word phrase test"), false);
+  const derivedSec = await deriveStellarSecretFromMnemonic(vec12, 0);
+  assert.ok(/^S[A-Z2-7]{55}$/.test(derivedSec), "Derived Stellar secret must be valid StrKey S-seed");
+  const gen12 = await generateMnemonic12();
+  assert.equal(gen12.split(" ").length, 12);
+  assert.equal(await validateMnemonic(gen12), true);
+  const pqSeed32 = await derivePqSeedFromMnemonic(gen12, 0);
+  assert.equal(pqSeed32.length, 32);
+  console.log("BIP39_SEP0005_OFFLINE_OK words=12 deterministicPqSeed=32B");
 }
 
 // 8. Verify Chrome Web Store Store Assets (PNG IHDR dimensions + 24-bit RGB no-alpha) & Documentation

@@ -172,6 +172,7 @@ function sanitizeAccount(raw) {
     pqPkHex: String(raw.pqPkHex || ""),
     pqSkHex: String(raw.pqSkHex || ""),
     pqSeedHex: String(raw.pqSeedHex || ""),
+    mnemonic: String(raw.mnemonic || "").trim(),
     passkeyCredId: String(raw.passkeyCredId || ""),
     passkeyLabel: String(raw.passkeyLabel || ""),
     mode: Number(raw.mode ?? (raw.pqSkHex ? 1 : 0)),
@@ -204,6 +205,7 @@ export function mergeVaultAccounts(existingList = [], incoming = []) {
       pqPkHex: acc.pqPkHex || prev.pqPkHex,
       pqSkHex: acc.pqSkHex || prev.pqSkHex,
       pqSeedHex: acc.pqSeedHex || prev.pqSeedHex,
+      mnemonic: acc.mnemonic || prev.mnemonic,
       passkeyCredId: acc.passkeyCredId || prev.passkeyCredId,
       passkeyLabel: acc.passkeyLabel || prev.passkeyLabel,
       mode: Math.max(Number(prev.mode || 0), Number(acc.mode || 0), (acc.pqSkHex || prev.pqSkHex) ? 1 : 0),
@@ -415,6 +417,17 @@ export async function unlockPinVault(enteredPin) {
   const raw = await decryptPayload(rec.encrypted, enteredPin);
   const snapshot = normalizeVaultSnapshot(raw);
   return { mode: "normal", snapshot, payload: snapshot };
+}
+
+/** Verifies whether `enteredPin` unlocks the stored normal vault (returns true/false; rejects Duress PIN). */
+export async function verifyPinVaultPasscode(enteredPin) {
+  if (!enteredPin) return false;
+  try {
+    const res = await unlockPinVault(enteredPin);
+    return res.mode === "normal";
+  } catch {
+    return false;
+  }
 }
 
 // ---------- Local Named Address Book (Mirrored to chrome.storage.local + localStorage) ----------

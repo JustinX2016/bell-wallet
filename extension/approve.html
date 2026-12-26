@@ -40,6 +40,28 @@
       <span class="muted">Active Account</span>
       <div id="wallet-info" class="mono wallet-info-box">—</div>
     </div>
+
+    <div id="approve-auth-card" class="card hidden">
+      <div class="field">
+        <label for="approve-pass">Confirm Wallet Passcode to Sign</label>
+        <input id="approve-pass" type="password" autocomplete="current-password" placeholder="Enter your passcode or 6-digit PIN">
+      </div>
+      <p id="approve-err" class="err-line hidden"></p>
+    </div>
+
+    <div id="approve-pk-card" class="card center-card hidden">
+      <span class="dex-pill">MOBILE PASSKEY 2FA</span>
+      <h3>Confirm on Your Phone</h3>
+      <p class="muted">Scan with iPhone / Android camera to approve this dApp signature.</p>
+      <div class="pk-qr-ring">
+        <div id="approve-pk-qr" class="qr-center pk-qr-inner"></div>
+      </div>
+      <div class="pk-wait-line">
+        <span class="radar-dot" aria-hidden="true"></span>
+        <span id="approve-pk-status">Waiting for phone biometric approval…</span>
+      </div>
+      <button type="button" id="btn-approve-hybrid" class="btn secondary pill-btn sm full mt-sm">Or open Bluetooth / Windows Hello ↗</button>
+    </div>
   </main>
 
   <footer class="approve-actions">

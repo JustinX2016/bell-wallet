@@ -30,7 +30,7 @@ if (existsSync(fontsSrc)) {
 for (const v of ["stellar-sdk.min.js", "pq-bundle.js"]) {
   copyFileSync(path.join(webDir, "vendor", v), path.join(extDir, "vendor", v));
 }
-for (const shared of ["tokens.css", "config.js", "crypto-ux.js"]) {
+for (const shared of ["tokens.css", "config.js", "crypto-ux.js", "bip39-stellar.js"]) {
   copyFileSync(path.join(webDir, shared), path.join(extDir, shared));
 }
 

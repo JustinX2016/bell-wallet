@@ -1,6 +1,6 @@
-# Bell Wallet v3.3.0 — Chrome Web Store Submission Guide (Copy-Paste Ready)
+# Bell Wallet v3.4.0 — Chrome Web Store Submission Guide (Copy-Paste Ready)
 
-> Upload package: **`dist/bell-wallet-extension-v3.3.0-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v3.3.0-cws.zip`).
+> Upload package: **`dist/bell-wallet-extension-v3.4.0-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v3.4.0-cws.zip`).
 > Graphic assets folder: **`store-assets/`** (all 24-bit RGB PNG, zero alpha on screenshots & promo tiles).
 
 ---
@@ -25,7 +25,8 @@ Bell Wallet is an open-source, 100% self-custodial smart wallet for the Stellar 
 Start effortlessly in Standard Mode like any everyday Stellar wallet, or activate Post-Quantum Shield (NIST FIPS 204 ML-DSA-44) in one tap without changing your contract address.
 
 KEY FEATURES
-• Guided 4-Step Onboarding: Create a new Stellar Testnet smart wallet in seconds or restore a portable encrypted .bellkey.json backup.
+• Guided 4-Step Onboarding & 12-Word BIP-39 Seed Phrase: Generates a genuine SEP-0005 (m/44'/148'/0') 12-word Recovery Phrase (deriving both Stellar Owner & ML-DSA-44 keys) alongside encrypted .bellkey.json backup and restore.
+• Policy-Aware Transaction Auth Gate: Every transfer, DEX swap, security change, and secret-key reveal displays a clear review sheet and enforces the account's active security stack (Passcode, Mobile Passkey biometrics, and ML-DSA-44).
 • Post-Quantum Vault Protection: Native Protocol 30 CAP-87 ML-DSA-44 signature verification paired with daily spending limits and unknown-address anti-phishing caps.
 • Fast 100% Full-Exit: Withdraw 100% of assets in ~5 seconds using independent 2FA (Owner + ML-DSA-44), automatically unwinding deployed yield first.
 • Duress Decoy PIN: Optional secondary PIN reveals a believable low-balance decoy wallet while silently locking the real vault on-chain.

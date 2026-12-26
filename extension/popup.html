@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Bell Wallet v3.3</title>
+  <title>Bell Wallet v3.4</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="popup.css">
 </head>
@@ -359,6 +359,11 @@
           <div class="menu-copy"><strong data-i18n="menu_passcode">Passcode &amp; Duress PIN</strong><small data-i18n="menu_passcode_sub">Local unlock + decoy wallet PIN</small></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
+        <button type="button" class="menu-row" data-nav="set-recovery">
+          <span class="menu-ico is-warn-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 11-7.8 7.8 5.5 5.5 0 017.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_recovery">Recovery Phrase &amp; Keys</strong><small data-i18n="menu_recovery_sub">12-word BIP-39 seed &amp; secret keys</small></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
         <button type="button" class="menu-row" data-nav="set-shamir">
           <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/></svg></span>
           <div class="menu-copy"><strong data-i18n="menu_shamir">Shamir 2-of-3 Cold Shares</strong><small data-i18n="menu_shamir_sub">Split recovery key into 3 offline shares</small></div>
@@ -489,6 +494,62 @@
       </div>
     </section>
 
+    <section id="v-set-recovery" class="view">
+      <div class="sub-head">
+        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <h2 data-i18n="rec_h">Recovery Phrase &amp; Keys</h2>
+        <span class="sub-spacer"></span>
+      </div>
+
+      <div id="rec-locked" class="card center-card stagger-1">
+        <div class="rec-shield-ico" aria-hidden="true">
+          <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 11-7.8 7.8 5.5 5.5 0 017.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+        </div>
+        <h3 data-i18n="rec_lock_h">Protected Recovery Secrets</h3>
+        <p class="muted card-desc" data-i18n="rec_lock_p">Never share your 12-word Recovery Phrase or Secret Key. Authenticate using your active security policy to reveal.</p>
+        <div id="rec-policy-hint" class="pf-box rec-policy-hint">
+          <strong id="rec-pol-title" class="is-info">Security Verification Required</strong>
+          <div id="rec-pol-desc" class="muted">Requires Wallet Passcode (and Mobile Passkey if enabled).</div>
+        </div>
+        <button type="button" id="btn-rec-reveal" class="btn primary pill-btn full" disabled data-i18n="rec_btn_reveal">Authenticate &amp; Reveal Secrets</button>
+      </div>
+
+      <div id="rec-revealed" class="hidden">
+        <div class="card stagger-1">
+          <div class="row-between rec-bar">
+            <strong class="item-title" data-i18n="rec_seed_h">12-Word Recovery Phrase</strong>
+            <span id="rec-timer" class="row-badge on">30s</span>
+          </div>
+          <div id="rec-seed-wrap">
+            <div id="rec-seed-grid" class="seed-grid"></div>
+            <div class="grid2 mt-sm">
+              <button type="button" id="btn-rec-copy-seed" class="btn secondary pill-btn sm" data-i18n="rec_copy_seed">Copy 12 Words</button>
+              <button type="button" id="btn-rec-hide" class="btn ghost pill-btn sm" data-i18n="rec_hide">Hide Now</button>
+            </div>
+          </div>
+          <div id="rec-legacy-note" class="rec-warn hidden">
+            <strong data-i18n="rec_leg_h">Legacy No-Seed Wallet (v3.0–v3.3)</strong>
+            <p class="muted" data-i18n="rec_leg_p">This wallet was created before BIP-39 Seed Phrase support. Use the Stellar Secret Key (S…), ML-DSA-44 Seed below, or Export .bellkey.json to back up safely.</p>
+          </div>
+        </div>
+
+        <div class="card stagger-2">
+          <div class="secret-kv">
+            <div class="row-between"><span class="muted">Stellar Owner Secret (S…)</span><button type="button" id="btn-rec-copy-sk" class="mini-pill" data-i18n="copy">Copy</button></div>
+            <code id="rec-owner-sk" class="secret-code">—</code>
+          </div>
+          <div class="secret-kv">
+            <div class="row-between"><span class="muted">Smart Wallet Contract (C…)</span><button type="button" id="btn-rec-copy-cid" class="mini-pill" data-i18n="copy">Copy</button></div>
+            <code id="rec-contract-id" class="secret-code">—</code>
+          </div>
+          <div id="rec-pq-wrap" class="secret-kv hidden">
+            <div class="row-between"><span class="muted">ML-DSA-44 Quantum Seed</span><button type="button" id="btn-rec-copy-pq" class="mini-pill" data-i18n="copy">Copy</button></div>
+            <code id="rec-pq-seed" class="secret-code">—</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="v-set-shamir" class="view">
       <div class="sub-head">
         <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
@@ -576,6 +637,31 @@
       <div class="grid2 mt-sm">
         <button type="button" id="modal-cancel" class="btn secondary pill-btn" data-i18n="cancel">Cancel</button>
         <button type="submit" id="modal-ok" class="btn primary pill-btn" data-i18n="save">Confirm</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- UNIFIED TRANSACTION CONFIRMATION & SECURITY AUTH GATE -->
+  <div id="tx-auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="txa-title">
+    <form id="txa-form" class="modal-card txa-card">
+      <div class="txa-head">
+        <span id="txa-badge" class="dex-pill">CONFIRM TX</span>
+        <span id="txa-net" class="txa-net">Testnet</span>
+      </div>
+      <h3 id="txa-title">Confirm Transaction</h3>
+      <div id="txa-rows" class="txa-rows"></div>
+      <div id="txa-policy" class="txa-policy">
+        <strong id="txa-pol-title">Active Security Policy</strong>
+        <p id="txa-pol-desc" class="muted"></p>
+      </div>
+      <div id="txa-pass-wrap" class="field">
+        <label id="txa-pass-lbl" for="txa-pass" data-i18n="txa_pass_lbl">Enter Wallet Passcode to Authorize</label>
+        <input id="txa-pass" type="password" autocomplete="current-password" placeholder="Passcode or 6-digit PIN" data-i18n-ph="unlock_ph">
+      </div>
+      <p id="txa-err" class="err-line hidden"></p>
+      <div class="grid2 mt-sm">
+        <button type="button" id="txa-cancel" class="btn secondary pill-btn" data-i18n="cancel">Cancel</button>
+        <button type="submit" id="txa-ok" class="btn primary pill-btn" data-i18n="txa_confirm">Confirm &amp; Sign</button>
       </div>
     </form>
   </div>

@@ -870,6 +870,7 @@ input:focus, select:focus {
 .menu-ico { width: 32px; height: 32px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); color: var(--text-2); display: grid; place-items: center; flex-shrink: 0; }
 .menu-ico.is-accent { background: rgba(20, 102, 255, 0.16); color: #78a7ff; }
 .menu-ico.is-ok-ico { background: rgba(17, 214, 149, 0.14); color: #3ce6ad; }
+.menu-ico.is-warn-ico { background: rgba(245, 185, 76, 0.14); color: #f6c25b; }
 .menu-copy { flex: 1; min-width: 0; }
 .menu-copy strong { display: block; font-family: var(--font-display); font-size: 13.5px; font-weight: 500; }
 .menu-copy small { display: block; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1072,6 +1073,111 @@ body.approve-page .pf-box { margin-bottom: 10px; padding: 10px 12px; }
   border-radius: 50%;
   background: #3b82f6;
   animation: livePulse 1.4s ease-in-out infinite;
+}
+
+/* ---------- Transaction Confirmation & Auth Gate Modal ---------- */
+.txa-card { padding: 18px; max-width: 348px; }
+.txa-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.txa-net { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3); }
+.txa-rows {
+  display: grid;
+  gap: 7px;
+  padding: 11px 12px;
+  margin: 10px 0;
+  border-radius: 14px;
+  background: #0a0e16;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.txa-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; font-size: 12px; }
+.txa-row span { color: var(--text-3); flex-shrink: 0; }
+.txa-row strong {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.txa-policy {
+  padding: 10px 12px;
+  border-radius: 13px;
+  margin-bottom: 11px;
+  background: rgba(20, 102, 255, 0.1);
+  border: 1px solid rgba(55, 125, 255, 0.28);
+  font-size: 11.5px;
+}
+.txa-policy.is-pk {
+  background: rgba(17, 214, 149, 0.1);
+  border-color: rgba(17, 214, 149, 0.34);
+}
+.txa-policy.is-danger {
+  background: rgba(240, 82, 82, 0.1);
+  border-color: rgba(240, 82, 82, 0.34);
+}
+.txa-policy strong { display: block; font-size: 12px; color: #ffffff; margin-bottom: 2px; }
+.txa-policy p { margin: 0; line-height: 1.4; }
+.err-line { margin: -4px 0 8px; font-size: 11.5px; color: #ff7b7b; font-weight: 500; }
+
+/* ---------- Recovery Phrase (12-Word BIP-39) & Secret Keys ---------- */
+.rec-shield-ico {
+  width: 52px;
+  height: 52px;
+  margin: 4px auto 12px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: rgba(245, 185, 76, 0.14);
+  border: 1px solid rgba(245, 185, 76, 0.32);
+  color: #f6c25b;
+}
+.rec-policy-hint { text-align: left; }
+.rec-bar { margin-bottom: 10px; }
+.seed-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.seed-word {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: #0a0e16;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text);
+}
+.seed-word i {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--text-3);
+  min-width: 14px;
+}
+.rec-warn {
+  padding: 11px 12px;
+  border-radius: 13px;
+  background: rgba(245, 185, 76, 0.08);
+  border: 1px solid rgba(245, 185, 76, 0.26);
+  font-size: 12px;
+}
+.rec-warn strong { display: block; color: #f6c25b; margin-bottom: 4px; }
+.rec-warn p { margin: 0; line-height: 1.45; }
+.secret-kv { padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, 0.055); }
+.secret-kv:first-child { padding-top: 0; border-top: 0; }
+.secret-code {
+  display: block;
+  margin-top: 5px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: #0a0e16;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-2);
+  word-break: break-all;
+  user-select: all;
 }
 
 /* ---------- Toast ---------- */

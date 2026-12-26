@@ -11,7 +11,7 @@
     <div class="brand">
       <img src="assets/logo.svg" alt="Bell Wallet" width="28" height="28">
       <span>Bell <b>Wallet</b></span>
-      <span class="ver-tag">v3.3</span>
+      <span class="ver-tag">v3.4</span>
     </div>
     <div class="lang-pill" role="group" aria-label="Language">
       <button type="button" class="lang-btn active" data-lang="en">EN</button>
@@ -36,8 +36,27 @@
         <p class="sub" data-i18n="ob_step1_p">Your non-custodial Stellar wallet. Spend smoothly every day, and turn on post-quantum vault protection, daily limits, and Duress PIN whenever you need.</p>
         <div class="stack">
           <button type="button" id="btn-go-create" class="btn primary full" data-i18n="ob_create_btn">Create a New Wallet</button>
+          <button type="button" id="btn-go-seed" class="btn ghost full" data-i18n="ob_seed_btn">Restore from 12-Word Seed Phrase</button>
           <button type="button" id="btn-go-restore" class="btn ghost full" data-i18n="ob_restore_btn">Restore Backup (.bellkey.json)</button>
           <input type="file" id="ob-file" accept=".json,.bellkey.json" hidden>
+        </div>
+        <div id="ob-seed-panel" class="restore-panel hidden">
+          <div class="field">
+            <label for="ob-seed-in" data-i18n="ob_seed_lbl">12 or 24-Word Recovery Phrase (BIP-39 / SEP-0005)</label>
+            <textarea id="ob-seed-in" rows="3" placeholder="Enter your 12 or 24 words separated by spaces…" data-i18n-ph="ob_seed_ph" spellcheck="false"></textarea>
+          </div>
+          <div class="field">
+            <label for="ob-seed-cid" data-i18n="ob_seed_cid_lbl">Existing Smart Wallet Contract ID (Optional — leave blank to deploy new)</label>
+            <input id="ob-seed-cid" type="text" placeholder="C… (optional)" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="ob-seed-pass" data-i18n="ob_seed_pass_lbl">Browser Passcode (min 6 chars)</label>
+            <input id="ob-seed-pass" type="password" autocomplete="new-password" placeholder="Create or enter your passcode…">
+          </div>
+          <div class="grid2">
+            <button type="button" id="btn-ob-seed-cancel" class="btn ghost" data-i18n="cancel">Cancel</button>
+            <button type="button" id="btn-ob-seed-go" class="btn primary" data-i18n="ob_seed_go">Restore Wallet</button>
+          </div>
         </div>
         <div id="ob-restore-panel" class="restore-panel hidden">
           <p id="ob-restore-fname" class="muted"></p>
@@ -144,7 +163,18 @@
         </div>
         <span class="step-tag" data-i18n="ob_step4_tag">STEP 4 OF 4 · BACKUP &amp; READY</span>
         <h1 data-i18n="ob_step4_h">Your Bell Wallet is ready</h1>
-        <p class="sub" data-i18n="ob_step4_p">Download your encrypted .bellkey.json backup so you can restore on Mobile, Web, or another computer anytime.</p>
+        <p class="sub" data-i18n="ob_step4_p">Save your 12-word Recovery Phrase offline and download your encrypted .bellkey.json backup so you can restore anytime.</p>
+        <div id="ob-seed-card" class="ob-seed-card hidden">
+          <div class="ob-seed-head">
+            <strong data-i18n="rec_seed_h">12-Word Recovery Phrase</strong>
+            <span class="choice-tag">BIP-39 · SEP-0005</span>
+          </div>
+          <div id="ob-seed-grid" class="seed-grid is-blurred"></div>
+          <div class="grid2 mt-sm">
+            <button type="button" id="btn-ob-seed-toggle" class="btn ghost sm" data-i18n="ob_seed_reveal">Reveal 12 Words</button>
+            <button type="button" id="btn-ob-seed-copy" class="btn ghost sm" data-i18n="rec_copy_seed">Copy 12 Words</button>
+          </div>
+        </div>
         <div id="ob-summary" class="log-box"></div>
         <div class="tip-box" data-i18n="ob_pin_tip">Tip: Open Chrome's Extensions menu in the toolbar and pin Bell Wallet for 1-click access on any Stellar dApp.</div>
         <div class="stack mt-md">

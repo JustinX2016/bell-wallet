@@ -13,6 +13,13 @@ import {
   unlockPinVault,
 } from "./crypto-ux.js";
 import { getExtLang, setExtLang } from "./ext-i18n.js";
+import {
+  derivePqSeedFromMnemonic,
+  deriveStellarSecretFromMnemonic,
+  generateMnemonic12,
+  normalizeMnemonic,
+  validateMnemonic,
+} from "./bip39-stellar.js";
 
 const el = (id) => document.getElementById(id);
 const sdk = () => window.StellarSdk;
@@ -148,10 +155,140 @@ document.querySelectorAll(".lang-btn").forEach((b) => {
   });
 });
 
-// Step 1 (Inline Masked Restore Panel — Zero window.prompt)
+function renderObSeedCard(mnemonic) {
+  const card = el("ob-seed-card");
+  const grid = el("ob-seed-grid");
+  if (!card || !grid) return;
+  const words = String(mnemonic || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length < 12) {
+    card.classList.add("hidden");
+    return;
+  }
+  grid.replaceChildren();
+  words.forEach((w, idx) => {
+    const cell = document.createElement("div");
+    cell.className = "seed-word";
+    const num = document.createElement("i");
+    num.textContent = String(idx + 1);
+    const txt = document.createElement("span");
+    txt.textContent = w;
+    cell.append(num, txt);
+    grid.appendChild(cell);
+  });
+  grid.classList.add("is-blurred");
+  el("btn-ob-seed-toggle").textContent = "Reveal 12 Words";
+  card.classList.remove("hidden");
+}
+
+// Step 1 (Inline Masked Restore Panel & 12-Word Seed Phrase Restore — Zero window.prompt)
 let pendingRestoreBundle = null;
 el("btn-go-create").addEventListener("click", () => setStep(2));
-el("btn-go-restore").addEventListener("click", () => el("ob-file").click());
+el("btn-go-seed").addEventListener("click", () => {
+  el("ob-restore-panel").classList.add("hidden");
+  el("ob-s1-err").classList.add("hidden");
+  el("ob-seed-panel").classList.toggle("hidden");
+  if (!el("ob-seed-panel").classList.contains("hidden")) el("ob-seed-in").focus();
+});
+el("btn-ob-seed-cancel").addEventListener("click", () => {
+  el("ob-seed-in").value = "";
+  el("ob-seed-cid").value = "";
+  el("ob-seed-pass").value = "";
+  el("ob-seed-panel").classList.add("hidden");
+});
+el("btn-ob-seed-go").addEventListener("click", async () => {
+  const errBox = el("ob-s1-err");
+  const btn = el("btn-ob-seed-go");
+  errBox.classList.add("hidden");
+  const phrase = normalizeMnemonic(el("ob-seed-in").value);
+  const existingCid = el("ob-seed-cid").value.trim().toUpperCase();
+  const pass = el("ob-seed-pass").value.trim();
+  if (!await validateMnemonic(phrase)) {
+    errBox.classList.remove("hidden");
+    errBox.textContent = "Invalid 12/24-word BIP-39 Seed Phrase. Check word spelling and order.";
+    return;
+  }
+  if (existingCid && !/^C[A-Z2-7]{55}$/.test(existingCid)) {
+    errBox.classList.remove("hidden");
+    errBox.textContent = "Invalid Smart Wallet Contract ID (must start with C, 56 chars) or leave blank.";
+    return;
+  }
+  if (pass.length < 6) {
+    errBox.classList.remove("hidden");
+    errBox.textContent = "Passcode must be at least 6 characters.";
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "Restoring…";
+  try {
+    const S = sdk();
+    const secret = await deriveStellarSecretFromMnemonic(phrase, 0);
+    const kp = S.Keypair.fromSecret(secret);
+    const pqSeed = await derivePqSeedFromMnemonic(phrase, 0);
+    const pq = ml_dsa44.keygen(pqSeed);
+
+    let walletId = existingCid;
+    let mode = 0;
+    if (!walletId) {
+      // Check if owner account exists on Testnet; fund via Friendbot if new, then deploy Smart Wallet
+      const server = new S.rpc.Server(WALLET_CONFIG.rpc);
+      try { await server.getAccount(kp.publicKey()); } catch { await fundTestnet(kp.publicKey()); }
+      const salt = crypto.getRandomValues(new Uint8Array(32));
+      const noop = () => {};
+      const got = await submitTx(kp, [
+        S.Operation.createCustomContract({ address: new S.Address(kp.publicKey()), wasmHash: fromHex(WALLET_CONFIG.wasmHash), salt }),
+      ], "Deploy Smart Wallet", noop);
+      const created = got.returnValue ?? (got.resultMetaXdr?.v4 ? got.resultMetaXdr.v4().sorobanMeta().returnValue() : got.resultMetaXdr.v3().sorobanMeta().returnValue());
+      walletId = S.Address.fromScVal(created).toString();
+      const c = new S.Contract(walletId);
+      await submitTx(kp, [c.call("init", scAddr(kp.publicKey()), scAddr(WALLET_CONFIG.circleUsdcSac), scAddr(WALLET_CONFIG.nativeSac))], "Init Smart Wallet", noop);
+      await submitTx(kp, [c.call("deposit", scAddr(kp.publicKey()), scU32(ASSET_XLM), scI128(300_000_000n))], "Deposit 30 XLM", noop);
+    } else {
+      // Probe on-chain contract mode
+      try {
+        const server = new S.rpc.Server(WALLET_CONFIG.rpc);
+        const dummy = new S.Account("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "0");
+        const simTx = new S.TransactionBuilder(dummy, { fee: "100000", networkPassphrase: WALLET_CONFIG.networkPassphrase })
+          .addOperation(new S.Contract(walletId).call("status")).setTimeout(30).build();
+        const sim = await server.simulateTransaction(simTx);
+        if (!S.rpc.Api.isSimulationError(sim) && sim.result) {
+          const st = S.scValToNative(sim.result.retval);
+          mode = Number(st?.mode || 0);
+        }
+      } catch {}
+    }
+
+    const account = {
+      name: "Restored Wallet",
+      walletId,
+      ownerSecret: kp.secret(),
+      ownerPub: kp.publicKey(),
+      pqPkHex: toHex(pq.publicKey),
+      pqSkHex: toHex(pq.secretKey),
+      pqSeedHex: toHex(pqSeed),
+      mnemonic: phrase,
+      mode,
+      frozen: false,
+      duress: false,
+    };
+    createdAccount = account;
+    chosenPasscode = pass;
+    el("ob-seed-in").value = "";
+    el("ob-seed-cid").value = "";
+    el("ob-seed-pass").value = "";
+    el("ob-seed-panel").classList.add("hidden");
+    await persistAccountAndSession(account, pass, "");
+    renderObSeedCard(phrase);
+    el("ob-summary").textContent = `Account:    ${account.name}\nContract:   ${account.walletId}\nOwner:      ${account.ownerPub}\nDerivation: BIP-39 / SEP-0005 (m/44'/148'/0')`;
+    setStep(4);
+  } catch (e) {
+    errBox.classList.remove("hidden");
+    errBox.textContent = `Seed restore failed: ${e.message || e}`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Restore Wallet";
+  }
+});
+el("btn-go-restore").addEventListener("click", () => { el("ob-seed-panel").classList.add("hidden"); el("ob-file").click(); });
 el("ob-file").addEventListener("change", async () => {
   const f = el("ob-file").files?.[0];
   el("ob-file").value = "";
@@ -191,6 +328,7 @@ el("btn-ob-restore-go").addEventListener("click", async () => {
     el("ob-restore-pass").value = "";
     el("ob-restore-panel").classList.add("hidden");
     await persistAccountAndSession(acc, pass, "", norm.accounts);
+    renderObSeedCard(acc.mnemonic || "");
     el("ob-summary").textContent = `Account: ${acc.name} (${norm.accounts.length} wallet${norm.accounts.length > 1 ? "s" : ""} restored)\nWallet Contract: ${acc.walletId}\nOwner: ${acc.ownerPub}\nProtection: ${acc.pqSkHex ? "Quantum Shield (ML-DSA-44)" : "Standard Mode"}`;
     setStep(4);
   } catch (e) {
@@ -244,9 +382,11 @@ el("btn-s3-deploy").addEventListener("click", async () => {
   try {
     const S = sdk();
     setProgressState(1, "active");
-    const kp = S.Keypair.random();
+    const mnemonic = await generateMnemonic12();
+    const ownerSecret = await deriveStellarSecretFromMnemonic(mnemonic, 0);
+    const kp = S.Keypair.fromSecret(ownerSecret);
     await fundTestnet(kp.publicKey());
-    append(`OK Funded owner ${kp.publicKey().slice(0, 8)}…`);
+    append(`OK Generated 12-word BIP-39 / SEP-0005 owner ${kp.publicKey().slice(0, 8)}…`);
     setProgressState(1, "done");
 
     activeStep = 2;
@@ -270,7 +410,7 @@ el("btn-s3-deploy").addEventListener("click", async () => {
     setProgressState(4, "active");
     let pqPkHex = "", pqSkHex = "", pqSeedHex = "", mode = 0;
     if (chosenMode === "shield") {
-      const seed = crypto.getRandomValues(new Uint8Array(32));
+      const seed = await derivePqSeedFromMnemonic(mnemonic, 0);
       const pq = ml_dsa44.keygen(seed);
       const limit = BigInt(Math.round(Number(el("ob-limit").value || 5) * 1e7));
       const untrusted = BigInt(Math.round(Number(el("ob-untrusted").value || 2) * 1e7));
@@ -298,6 +438,7 @@ el("btn-s3-deploy").addEventListener("click", async () => {
       pqPkHex,
       pqSkHex,
       pqSeedHex,
+      mnemonic,
       mode,
       frozen: false,
       duress: false,
@@ -307,10 +448,12 @@ el("btn-s3-deploy").addEventListener("click", async () => {
     await persistAccountAndSession(account, p1, duress);
     setProgressState(4, "done");
 
+    renderObSeedCard(mnemonic);
     el("ob-summary").textContent = [
       `Account:    ${account.name}`,
       `Contract:   ${account.walletId}`,
       `Owner:      ${account.ownerPub}`,
+      `Derivation: BIP-39 12-Word · SEP-0005 (m/44'/148'/0')`,
       `Protection: ${mode === 1 ? "Quantum Shield (ML-DSA-44)" : "Standard Mode"}`,
       `Duress PIN: ${duress ? "Enabled" : "Not set (configure anytime in Settings)"}`,
     ].join("\n");
@@ -323,7 +466,19 @@ el("btn-s3-deploy").addEventListener("click", async () => {
   }
 });
 
-// Step 4: Download encrypted .bellkey.json
+// Step 4: Reveal / Copy 12-Word Seed Phrase & Download encrypted .bellkey.json
+el("btn-ob-seed-toggle")?.addEventListener("click", () => {
+  const grid = el("ob-seed-grid");
+  const blurred = grid.classList.toggle("is-blurred");
+  el("btn-ob-seed-toggle").textContent = blurred ? "Reveal 12 Words" : "Hide 12 Words";
+});
+el("btn-ob-seed-copy")?.addEventListener("click", async () => {
+  if (!createdAccount?.mnemonic) return;
+  await navigator.clipboard.writeText(createdAccount.mnemonic);
+  const b = el("btn-ob-seed-copy");
+  b.textContent = "Copied!";
+  setTimeout(() => { b.textContent = "Copy 12 Words"; }, 1800);
+});
 el("btn-ob-backup").addEventListener("click", async () => {
   if (!createdAccount) return;
   const bundle = await encryptPayload({ version: 3, ...createdAccount }, chosenPasscode);
