@@ -14,12 +14,16 @@ import {
   mergeVaultAccounts,
   normalizeVaultSnapshot,
   savePinVault,
-  shamirSplit2of3,
-  shamirCombine2of3,
+  stripColdPqKey,
   toHex,
   unlockPinVault,
   verifyPinVaultPasscode,
 } from "../web/crypto-ux.js";
+import {
+  deriveDeterministicVaultSalt,
+  getNet,
+  predictContractId,
+} from "../web/soroban-client.js";
 import {
   derivePqSeedFromMnemonic,
   deriveStellarSecretFromMnemonic,
@@ -61,6 +65,7 @@ for (const reqFile of [
   "tokens.css",
   "crypto-ux.js",
   "bip39-stellar.js",
+  "soroban-client.js",
   "config.js",
   "vendor/pq-bundle.js",
   "vendor/stellar-sdk.min.js",
@@ -98,6 +103,7 @@ const jsTargets = [
   path.join(webDir, "wallet.js"),
   path.join(webDir, "crypto-ux.js"),
   path.join(webDir, "bip39-stellar.js"),
+  path.join(webDir, "soroban-client.js"),
   path.join(webDir, "config.js"),
   path.join(webDir, "app", "native-bridge.js"),
   path.join(webDir, "app", "i18n.js"),
@@ -111,18 +117,35 @@ for (const f of jsTargets) {
   assert.ok(!/\.innerHTML\s*=/.test(src) || f.endsWith("wallet.js"), `unexpected .innerHTML assignment in ${f}`);
   assert.ok(!/\bnew\s+(?:sdk|getSdk)\s*\(\)\./.test(src), `JS operator-precedence bug (new sdk().X) found in ${f}`);
 }
-// Verify Extension popup reads exact Rust WalletStatus field names & zero inline .style.color/.style.fontSize
+// Verify Extension v4.0 architecture, security invariants, zero bloat & exact Rust field names
 {
   const popSrc = readFileSync(path.join(extDir, "popup.js"), "utf8");
+  const popHtml = readFileSync(path.join(extDir, "popup.html"), "utf8");
+  const bgSrc = readFileSync(path.join(extDir, "background.js"), "utf8");
+  const clientSrc = readFileSync(path.join(webDir, "soroban-client.js"), "utf8");
+  const landHtml = readFileSync(path.join(webDir, "index.html"), "utf8");
+
   assert.ok(popSrc.includes("balance_xlm"), "popup.js must read WalletStatus.balance_xlm");
   assert.ok(popSrc.includes("balance_primary"), "popup.js must read WalletStatus.balance_primary");
-  assert.ok(popSrc.includes("st.spent"), "popup.js must read WalletStatus.spent");
-  assert.ok(popSrc.includes("Horizon.Server"), "popup.js must submit classic DEX Swap via Horizon.Server");
-  assert.ok(popSrc.includes("passkey-bridge/create"), "popup.js must support Mobile Passkey QR Bridge");
-  assert.ok(popSrc.includes("withdrawForDex"), "popup.js must handle Quantum Shield DEX withdrawal");
-  assert.ok(popSrc.includes("authorizeTx("), "popup.js must gate transactions via policy-aware authorizeTx()");
-  assert.ok(popSrc.includes("Debiting "), "popup.js Swap must debit Smart Wallet balance 1:1 before Horizon DEX swap");
+  assert.ok(popSrc.includes("mldsa_pk_hash"), "popup.js must verify WalletStatus.mldsa_pk_hash");
+  assert.ok(clientSrc.includes("Horizon.Server"), "soroban-client.js must submit classic DEX Swap directly via Horizon.Server");
+  assert.ok(clientSrc.includes("deriveDeterministicVaultSalt") && clientSrc.includes("predictContractId"), "soroban-client.js must provide deterministic salt & contract ID prediction");
+  assert.ok(clientSrc.includes("verifyWebAuthnAssertionLocal"), "soroban-client.js must verify WebAuthn P-256 assertions locally");
+  assert.ok(bgSrc.includes("sender?.id === chrome.runtime.id") || bgSrc.includes("sender.id === chrome.runtime.id"), "background.js must verify sender.id === chrome.runtime.id");
+  assert.ok(bgSrc.includes("sanitizeSessionWallet") && bgSrc.includes("EXT_PASSKEY_START"), "background.js must sanitize session secrets and run Passkey polling");
+  assert.ok(popSrc.includes("EXT_PASSKEY_START"), "popup.js must use background.js Passkey polling");
+  assert.ok(popSrc.includes("verifyWebAuthnAssertionLocal"), "popup.js must verify WebAuthn PoP on register");
+  assert.ok(popSrc.includes("set_trusted_contact") && popSrc.includes("false"), "popup.js must revoke trusted contacts on-chain when deleted");
   assert.ok(popSrc.includes("revealRecoverySecretsUi"), "popup.js must provide authenticated Recovery Phrase & Keys screen");
+
+  // Ensure removed v3 bloat never creeps back into Extension or Homepage
+  for (const banned of ["Auto-Yield", "5.4% APY", "btn-duress", "btn-shamir", "btn-x402-probe", "btn-pk-verify", "EURC"]) {
+    assert.ok(!popHtml.includes(banned), `Removed bloat '${banned}' found in extension/popup.html`);
+    assert.ok(!popSrc.includes(banned), `Removed bloat '${banned}' found in extension/popup.js`);
+  }
+  assert.ok(!/\.apk|\.aab/i.test(landHtml), "web/index.html must not contain 404 .apk/.aab links");
+  assert.ok(!/no seed phrase/i.test(landHtml), "web/index.html must not contradict 12-word BIP-39 Seed Phrase");
+
   for (const extJs of ["background.js", "content.js", "inpage.js", "popup.js", "onboarding.js", "ext-i18n.js", "approve.js"]) {
     const s = readFileSync(path.join(extDir, extJs), "utf8");
     assert.ok(!/\bwindow\.(?:prompt|alert|confirm)\s*\(/.test(s), `blocking browser dialog (window.prompt/alert/confirm) found in extension/${extJs}`);
@@ -165,7 +188,7 @@ const zipList = execFileSync(
   ["-c", "import sys, zipfile; z=zipfile.ZipFile(sys.argv[1]); print('\\n'.join(z.namelist())); assert z.testzip() is None", cwsZipFile],
   { encoding: "utf8" }
 );
-for (const expected of ["manifest.json", "tokens.css", "background.js", "content.js", "inpage.js", "popup.html", "popup.js", "onboarding.html", "onboarding.js", "ext-i18n.js", "approve.html", "approve.js", "assets/icon-128.png", "assets/fonts/inter-400.woff2", "vendor/pq-bundle.js"]) {
+for (const expected of ["manifest.json", "tokens.css", "background.js", "content.js", "inpage.js", "popup.html", "popup.js", "onboarding.html", "onboarding.js", "ext-i18n.js", "approve.html", "approve.js", "soroban-client.js", "bip39-stellar.js", "assets/icon-128.png", "assets/fonts/inter-400.woff2", "vendor/pq-bundle.js"]) {
   assert.ok(zipList.includes(expected), `CWS ZIP missing ${expected}`);
 }
 assert.ok(!zipList.includes(".DS_Store") && !zipList.includes("Thumbs.db"), "CWS ZIP must not contain OS junk files");
@@ -211,7 +234,7 @@ assertI18nParity(path.join(webDir, "app", "index.html"), path.join(webDir, "app"
   console.log(`I18N_PARITY_OK EXTENSION keys=${keys.length}`);
 }
 
-// 7. Verify Hardened KDF v3 (4MB Memory-Hard ROMix + 600k PBKDF2-SHA256 + AES-256-GCM) & Shamir 2-of-3
+// 7. Verify Hardened KDF v3 (4MB Memory-Hard ROMix + 600k PBKDF2-SHA256 + AES-256-GCM) & v4 Schema
 const st = estimatePasscodeStrength("BellQuantum#2026!");
 assert.equal(st.score, 4, "expected strong passphrase score 4");
 const encV3 = await encryptPayload({ walletId: "CTEST", secret: "pq-ok" }, "BellQuantum#2026!");
@@ -220,10 +243,7 @@ assert.equal(encV3.kdf, "MEMHARD-4MB-PBKDF2-SHA256-600000");
 const decV3 = await decryptPayload(encV3, "BellQuantum#2026!");
 assert.equal(decV3.secret, "pq-ok");
 await assert.rejects(() => decryptPayload(encV3, "wrong-pass"), "wrong password must fail GCM tag");
-const seed = new Uint8Array(32).map((_, i) => (i * 17 + 3) & 0xff);
-const shares = shamirSplit2of3(seed);
-assert.equal(toHex(shamirCombine2of3(shares[0], shares[2])), toHex(seed));
-console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
+console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf}`);
 
 // 9. Zero-Data-Loss Extension Upgrade, Multi-Account Merge & CoW Backup Regression Tests
 {
@@ -242,15 +262,32 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
 
   const legV1 = await encryptLegacy(w1, "LegacyPass#1", "bell-wallet-key-v1", 100_000);
   const decV1 = normalizeVaultSnapshot(await decryptPayload(legV1, "LegacyPass#1"));
-  assert.equal(decV1.schemaVersion, 3);
+  assert.equal(decV1.schemaVersion, 4);
   assert.equal(decV1.accounts.length, 1);
   assert.equal(decV1.accounts[0].walletId, w1.walletId);
+
+  // Legacy Web Studio .bellkey.json (mldsaPk/mldsaSk) unified into pqPkHex/pqSkHex
+  const legWeb = normalizeVaultSnapshot({ walletId: w2.walletId, ownerSecret: w2.ownerSecret, ownerPub: w2.ownerPub, mldsaPk: "aabbcc", mldsaSk: "ddeeff" });
+  assert.equal(legWeb.accounts[0].pqPkHex, "aabbcc", "Unified schema must map legacy mldsaPk -> pqPkHex");
+  assert.equal(legWeb.accounts[0].pqSkHex, "ddeeff", "Unified schema must map legacy mldsaSk -> pqSkHex");
+
+  // Cold-PQ mode strips private PQ keys cleanly and mergeVaultAccounts never resurrects them
+  const cold = stripColdPqKey(w2);
+  assert.equal(cold.coldPqMode, true);
+  assert.equal(cold.pqSkHex, "");
+  const mergedCold = mergeVaultAccounts([cold], [w2]);
+  assert.equal(mergedCold[0].coldPqMode, true);
+  assert.equal(mergedCold[0].pqSkHex, "", "Cold-PQ merge must not resurrect stripped pqSkHex");
 
   const legV2 = await encryptLegacy(w1, "LegacyPass#2", "bell-wallet-key-v2", 200_000);
   const decV2 = normalizeVaultSnapshot(await decryptPayload(legV2, "LegacyPass#2"));
   assert.equal(decV2.accounts[0].ownerSecret, w1.ownerSecret);
 
-  // 9b. Multi-account additive merge never drops Wallet #1 or wipes PQ keys
+  // 9b. Multi-account additive merge never drops Wallet #1 or wipes PQ keys (and supports Checking-only G... upgrades)
+  const wCheckOnly = { name: "Checking Only", walletId: "", ownerSecret: "SCHECK", ownerPub: w1.ownerPub, mode: 0 };
+  const mergedUpgrade = mergeVaultAccounts([wCheckOnly], [w1]);
+  assert.equal(mergedUpgrade.length, 1, "Upgrading Checking-only G... to Vault C... must merge in-place");
+  assert.equal(mergedUpgrade[0].walletId, w1.walletId);
   const merged2 = mergeVaultAccounts([w1], [w2]);
   assert.equal(merged2.length, 2, "Adding Wallet #2 must preserve Wallet #1");
   const upgradedW1 = mergeVaultAccounts(merged2, [{ ...w1, pqSkHex: "abcd".repeat(16), pqSeedHex: "ef01".repeat(8), mode: 1 }]);
@@ -280,20 +317,20 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
     },
   };
   try {
-    await savePinVault({ accounts: [w1], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026", "998877");
+    await savePinVault({ accounts: [w1], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026");
     assert.equal(await hasPinVault(), true);
-    // Simulate adding Wallet #2 with preserveDuress: true (like onboarding / import / enable PQ Shield)
-    await savePinVault({ accounts: [w1, w2], activeWalletId: w2.walletId, ...w2 }, "MainPass#2026", "", { preserveDuress: true });
+    // Simulate adding Wallet #2
+    await savePinVault({ accounts: [w1, w2], activeWalletId: w2.walletId, ...w2 }, "MainPass#2026");
 
-    // Assert zero plaintext secret keys in raw chrome.storage.local
+    // Assert zero plaintext secret keys or duressHash in raw chrome.storage.local
     const rawDump = JSON.stringify(memStore);
     assert.ok(!rawDump.includes("SSECRET_WALLET_ONE_TEST_KEY_1"), "Wallet #1 secret leaked in plaintext storage!");
     assert.ok(!rawDump.includes("SSECRET_WALLET_TWO_TEST_KEY_2"), "Wallet #2 secret leaked in plaintext storage!");
     assert.ok(!rawDump.includes("deadbeefdeadbeef"), "ML-DSA-44 secret leaked in plaintext storage!");
     assert.ok(!rawDump.includes("abandon abandon abandon"), "BIP-39 mnemonic leaked in plaintext storage!");
+    assert.ok(!rawDump.includes("duressHash"), "v4.0 vault must not store duressHash");
     assert.equal(await verifyPinVaultPasscode("MainPass#2026"), true, "verifyPinVaultPasscode must accept valid passcode");
     assert.equal(await verifyPinVaultPasscode("wrong-pin"), false, "verifyPinVaultPasscode must reject wrong passcode");
-    assert.equal(await verifyPinVaultPasscode("998877"), false, "verifyPinVaultPasscode must reject Duress PIN for sensitive tx auth");
 
     // Assert both wallets unlock intact
     const unlocked = await unlockPinVault("MainPass#2026");
@@ -302,10 +339,6 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
     assert.equal(unlocked.snapshot.accounts[0].ownerSecret, w1.ownerSecret);
     assert.equal(unlocked.snapshot.accounts[1].pqSkHex, w2.pqSkHex);
     assert.equal(unlocked.snapshot.accounts[1].mnemonic, w2.mnemonic, "12-word BIP-39 mnemonic must survive encrypted vault round-trip");
-
-    // Assert Duress PIN survived preserveDuress upgrade
-    const dur = await unlockPinVault("998877");
-    assert.equal(dur.mode, "duress", "Duress PIN must survive vault updates");
 
     // Assert Copy-on-Write encrypted backup saved previous snapshot
     const backups = await listVaultBackups();
@@ -318,9 +351,9 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
   const bgSrc = readFileSync(path.join(extDir, "background.js"), "utf8");
   assert.ok(bgSrc.includes("runExtensionMigrations"), "background.js missing runExtensionMigrations");
   assert.ok(/if\s*\(\s*details\.reason\s*===\s*["']install["']\s*\)/.test(bgSrc), "background.js must only launch onboarding on fresh install");
-  console.log("UPGRADE_ZERO_DATA_LOSS_OK v1/v2/v3=OK multiAccountMerge=OK preserveDuress=OK cowBackups=OK");
+  console.log("UPGRADE_ZERO_DATA_LOSS_OK v1/v2/v3/v4=OK unifiedSchema=OK coldPq=OK cowBackups=OK");
 
-  // 9e. BIP-39 / Stellar SEP-0005 deterministic derivation & validation tests
+  // 9e. BIP-39 / Stellar SEP-0005 + Deterministic Contract Salt & Prediction tests
   const vec12 = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
   assert.equal(await validateMnemonic(vec12), true);
   assert.equal(await validateMnemonic("invalid word phrase test"), false);
@@ -331,7 +364,17 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
   assert.equal(await validateMnemonic(gen12), true);
   const pqSeed32 = await derivePqSeedFromMnemonic(gen12, 0);
   assert.equal(pqSeed32.length, 32);
-  console.log("BIP39_SEP0005_OFFLINE_OK words=12 deterministicPqSeed=32B");
+
+  const s1 = await deriveDeterministicVaultSalt(sampleAcct, 0);
+  const s2 = await deriveDeterministicVaultSalt(sampleAcct, 0);
+  const s3 = await deriveDeterministicVaultSalt(sampleAcct, 1);
+  assert.equal(toHex(s1), toHex(s2), "Deterministic vault salt must be repeatable");
+  assert.notEqual(toHex(s1), toHex(s3), "Vault index must alter deterministic salt");
+  const sdkMod = await import("@stellar/stellar-sdk");
+  const pred0 = predictContractId(sdkMod, sampleAcct, s1, getNet("testnet").passphrase);
+  assert.ok(/^C[A-Z2-7]{55}$/.test(pred0), "Predicted contract ID must be valid C... StrKey");
+  assert.equal(pred0, predictContractId(sdkMod, sampleAcct, s2, getNet("testnet").passphrase));
+  console.log(`BIP39_AND_DETERMINISTIC_SALT_OK words=12 pqSeed=32B predictedCid=${pred0.slice(0, 10)}…`);
 }
 
 // 8. Verify Chrome Web Store Store Assets (PNG IHDR dimensions + 24-bit RGB no-alpha) & Documentation

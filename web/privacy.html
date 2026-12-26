@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bell Wallet — Privacy Policy</title>
-  <meta name="description" content="Bell Wallet Privacy Policy for Chrome Web Store, Google Play, App Store, and Web App. 100% self-custodial, zero tracking, zero remote code.">
+  <title>Bell Wallet v4.0 — Privacy Policy</title>
+  <meta name="description" content="Bell Wallet v4.0 Privacy Policy for Chrome Web Store and Web PWA. 100% self-custodial, zero tracking, zero remote code, direct Stellar Mainnet & Testnet RPC.">
   <meta name="theme-color" content="#06090f">
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
-  <link rel="stylesheet" href="./tokens.css?v=3.4.0">
+  <link rel="stylesheet" href="./tokens.css?v=4.0.0">
   <style>
     body {
       background:
@@ -117,15 +117,15 @@
   </header>
 
   <main class="wrap">
-    <span class="eyebrow">CHROME WEB STORE &middot; GOOGLE PLAY &middot; APP STORE</span>
+    <span class="eyebrow">CHROME WEB STORE &middot; WEB PWA</span>
     <h1>Privacy Policy</h1>
-    <p class="meta">Last updated: December 26, 2026 &middot; Applies to Bell Wallet Extension (v3.4.0, MV3), Web App, and Mobile App.</p>
+    <p class="meta">Last updated: December 26, 2026 &middot; Applies to Bell Wallet Extension (v4.0.0, MV3) and Bell Wallet Web PWA.</p>
 
     <section>
       <h2>1. Zero Custody &amp; Zero Private Key Collection</h2>
       <ul>
-        <li><strong>100% self-custodial:</strong> Stellar Ed25519 keys, NIST FIPS 204 <code>ML-DSA-44</code> post-quantum keys, passcodes, Duress PINs, and GF(256) Shamir shares are generated and stored exclusively on your local device.</li>
-        <li><strong>Hardened local encryption:</strong> Local vault snapshots and <code>.bellkey.json</code> exports are encrypted client-side using Memory-Hard 4 MB ROMix + 600,000 PBKDF2-SHA256 iterations + AES-256-GCM.</li>
+        <li><strong>100% self-custodial:</strong> Your 12-word BIP-39 / SEP-0005 recovery phrase, Stellar Ed25519 Checking keys (<code>G…</code>), NIST FIPS 204 <code>ML-DSA-44</code> Quantum Vault keys (<code>C…</code>), and local passcodes are generated and stored exclusively on your local device.</li>
+        <li><strong>Hardened local encryption &amp; session isolation:</strong> Local vault snapshots and unified <code>.bellkey.json</code> v3 exports are encrypted client-side using Memory-Hard 4 MB ROMix + 600,000 PBKDF2-SHA256 iterations + AES-256-GCM. Plaintext mnemonics and <code>ML-DSA-44</code> private keys are never stored in <code>chrome.storage.session</code> and are wiped from memory on lock. Optional Cold-PQ Mode removes the <code>ML-DSA-44</code> secret from the browser entirely.</li>
         <li><strong>Private keys never leave your device:</strong> Keys, seed phrases, and passcodes are never transmitted to Bell Protocol servers, analytics vendors, or third parties.</li>
       </ul>
     </section>
@@ -133,7 +133,7 @@
     <section>
       <h2>2. Zero Trackers, Zero Remote Code &amp; Zero External CDNs</h2>
       <ul>
-        <li>All JavaScript bundles, cryptographic libraries (<code>@noble/post-quantum</code>, <code>@stellar/stellar-sdk</code>), fonts, and offline QR encoders are packaged directly inside the extension.</li>
+        <li>All JavaScript modules, cryptographic libraries (<code>@noble/post-quantum</code>, <code>@stellar/stellar-sdk</code>), shared Soroban client helpers, fonts, and offline QR encoders are packaged directly inside the extension.</li>
         <li>Bell Wallet loads <strong>no remotely hosted code</strong> and collects <strong>no analytics, advertising IDs, browsing history, or tracking cookies</strong>.</li>
         <li>We never sell, rent, or transfer user data to any third party.</li>
       </ul>
@@ -141,29 +141,28 @@
 
     <section>
       <h2>3. Strictly Functional Network Requests</h2>
-      <p>Network calls occur only when you initiate a wallet action:</p>
+      <p>Bell Wallet queries Stellar public networks directly and contacts external endpoints only when required for an explicit wallet action:</p>
       <ol>
-        <li><strong>Stellar Soroban RPC &amp; Horizon</strong> (<code>soroban-testnet.stellar.org</code>, <code>horizon-testnet.stellar.org</code>): Read public contract balances/state, query Stellar DEX prices, and submit transactions signed locally by you.</li>
-        <li><strong>Stellar Testnet Friendbot</strong> (<code>friendbot.stellar.org</code>): Fund newly created Testnet wallets during onboarding.</li>
-        <li><strong>Bell Relayer, Watchdog &amp; Ephemeral Passkey Bridge</strong> (<code>bell.astroteam.site/api/*</code>): Used only when you request Oracle/DEX quotes, Horizon activity history, SEP-2 Federation lookups, x402 API probes, Watchdog alerts, or scan a QR code to verify a public WebAuthn Passkey challenge on your phone (RAM-only 3-minute TTL; private keys and biometrics never leave your phone).</li>
+        <li><strong>Stellar Mainnet Horizon &amp; Soroban RPC</strong> (<code>horizon.stellar.org</code>, <code>mainnet.sorobanrpc.com</code>): Direct queries for Checking (<code>G…</code>) balances, account activity, live 1-TX Horizon DEX quotes (<code>XLM ⇄ USDC</code>), and broadcasting transactions signed locally by you.</li>
+        <li><strong>Stellar Testnet Soroban RPC &amp; Horizon</strong> (<code>soroban-testnet.stellar.org</code>, <code>horizon-testnet.stellar.org</code>): Direct queries for Testnet Checking balances, Protocol 30 Quantum Vault (<code>C…</code>) contract state and events, deterministic vault discovery, DEX quotes, and user-signed transaction submission.</li>
+        <li><strong>Stellar Testnet Friendbot</strong> (<code>friendbot.stellar.org</code>): Optional one-click Testnet XLM funding during Testnet onboarding or testing.</li>
+        <li><strong>Optional Bell Relayer &amp; Ephemeral Passkey Bridge</strong> (<code>bell.astroteam.site/api/*</code>): Core Checking &amp; Vault reads and swaps do not depend on Bell servers. This endpoint is contacted only when you explicitly opt into 0-gas Passkey signing/check-in, SEP-2 Federation resolution, or Pro Web features. Passkey Bridge sessions are RAM-only with a 3-minute TTL and require local WebCrypto Proof-of-Possession; private passkey credentials and biometrics never leave your device.</li>
       </ol>
     </section>
 
     <section>
       <h2>4. Chrome Extension Permissions (Least Privilege)</h2>
       <ul>
-        <li><code>storage</code>: Saves your locally encrypted vault metadata, language preference, auto-lock timer, custom SEP-41 tokens, named address book, and the list of websites you explicitly approved via <code>window.bellWallet.requestAccess()</code>.</li>
-        <li><code>alarms</code>: Automatically locks the unlocked extension session after your configured inactivity timeout (default: 15 minutes).</li>
-        <li><code>content_scripts</code> (<code>https://*/*</code>, <code>http://localhost/*</code>, <code>http://127.0.0.1/*</code>): Injects the lightweight <code>window.bellWallet</code> dApp provider (and non-clobbering Freighter shim) so Stellar web applications can request user-approved connections and signatures. The script never reads webpage forms, credentials, or browsing history.</li>
+        <li><code>storage</code>: Saves your locally encrypted vault metadata, selected network (Mainnet/Testnet), language preference (EN/VI), auto-lock timer, named address book, and the list of website origins you explicitly approved via <code>window.bellWallet.requestAccess()</code>.</li>
+        <li><code>alarms</code>: Automatically locks the unlocked extension session and wipes in-memory state after your configured inactivity timeout (default: 15 minutes).</li>
+        <li><code>host_permissions</code> (<code>horizon.stellar.org</code>, <code>mainnet.sorobanrpc.com</code>, <code>soroban-testnet.stellar.org</code>, <code>horizon-testnet.stellar.org</code>, <code>friendbot.stellar.org</code>, <code>bell.astroteam.site</code>): Enables direct client-side Stellar Mainnet &amp; Testnet RPC/Horizon communication and optional 0-gas Passkey Bridge relays.</li>
+        <li><code>content_scripts</code> (<code>https://*/*</code>, <code>http://localhost/*</code>, <code>http://127.0.0.1/*</code>): Injects the lightweight <code>window.bellWallet</code> dApp provider (and non-clobbering Freighter shim) so Stellar web applications can request user-approved connections and signatures. Every internal IPC request verifies Chrome's trusted <code>sender.id</code> and <code>sender.url</code>; the script never reads webpage forms, credentials, or browsing history.</li>
       </ul>
     </section>
 
     <section>
-      <h2>5. Mobile Optional Permissions</h2>
-      <ul>
-        <li><code>CAMERA</code> (Android / iOS, optional): Scans Stellar SEP-7 QR codes strictly on-device. No images or video are stored or transmitted.</li>
-        <li><code>NFC</code> (Android / iOS, optional): Writes and reads offline GF(256) Shamir 2-of-3 recovery shares on physical NFC cards.</li>
-      </ul>
+      <h2>5. Mobile Status</h2>
+      <p>The native Capacitor mobile wrapper is currently frozen while shared native plugins are developed. Mobile users are encouraged to use the Offline Web PWA at <code>bell.astroteam.site/wallet/app/</code> or link their phone's hardware passkey via the 0-Gas Passkey Signer.</p>
     </section>
 
     <section>
@@ -178,7 +177,7 @@
   </main>
 
   <footer class="wrap">
-    <span>Bell Wallet v3.4.0 &middot; Bell Protocol</span>
+    <span>Bell Wallet v4.0.0 &middot; Bell Protocol</span>
     <a class="back-link" href="./">bell.astroteam.site/wallet/</a>
   </footer>
 </body>

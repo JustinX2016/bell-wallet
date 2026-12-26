@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Bell Wallet v3.4</title>
+  <title>Bell Wallet v4.0</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <!-- FRAMELESS VARIAL-STYLE TOPBAR -->
+  <!-- FRAMELESS TOPBAR: Account Switcher + Mainnet/Testnet Pill + Copy(G) + QR + Lock -->
   <header class="topbar">
     <button type="button" id="btn-acc-pill" class="acc-btn" title="Switch or Add Account">
       <span class="acc-avatar"><img src="assets/icon-48.png" alt="Bell"></span>
@@ -15,7 +15,11 @@
       <svg class="ico ico-sm acc-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
     </button>
     <div class="top-right">
-      <button type="button" id="btn-copy-quick" class="icon-btn" title="Copy Wallet Address" aria-label="Copy Wallet Address">
+      <button type="button" id="btn-net-toggle" class="net-pill is-testnet" title="Switch Stellar Network" aria-label="Switch Stellar Network">
+        <span id="net-dot" class="net-dot" aria-hidden="true"></span>
+        <span id="net-label">Testnet</span>
+      </button>
+      <button type="button" id="btn-copy-quick" class="icon-btn" title="Copy Checking Address (G…)" aria-label="Copy Checking Address">
         <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 013 13.5v-9A1.5 1.5 0 014.5 3h9A1.5 1.5 0 0115 4.5V5"/></svg>
       </button>
       <button type="button" id="btn-qr-quick" class="icon-btn" title="Receive QR" aria-label="Receive QR">
@@ -33,7 +37,7 @@
       <img src="assets/icon-128.png" alt="Bell Wallet" class="lock-logo">
     </div>
     <h3 class="lock-title" data-i18n="lock_title">Unlock Bell Wallet</h3>
-    <p class="muted lock-sub" data-i18n="lock_sub">Enter your passcode, 6-digit PIN, or Duress PIN.</p>
+    <p class="muted lock-sub" data-i18n="lock_sub">Enter your local passcode or 6-digit PIN.</p>
     <div class="field full">
       <input id="unlock-pin" type="password" placeholder="Enter passcode or PIN…" data-i18n-ph="lock_ph" autocomplete="off">
     </div>
@@ -44,25 +48,14 @@
 
   <!-- MAIN SCROLLABLE VIEWPORT -->
   <main id="view-main" class="viewport">
-    <!-- Decoy Banner (ONLY when Duress PIN is used) -->
-    <div id="decoy-bar" class="card decoy-card hidden">
-      <div class="row-between">
-        <div>
-          <strong class="item-title">Personal Wallet</strong>
-          <p class="muted">Available: 12.50 XLM</p>
-        </div>
-        <button type="button" id="btn-decoy-exit" class="btn ghost sm" data-i18n="lock">Lock</button>
-      </div>
-    </div>
-
-    <!-- 1. HOME VIEW (Frameless Varial x Adena Architecture) -->
+    <!-- 1. HOME VIEW: Unified Net Worth Hero + 4 Quick Tiles + Checking & Quantum Vault Buckets -->
     <section id="v-home" class="view active">
       <div id="welcome-card" class="welcome-box">
         <div class="welcome-glow">
           <img src="assets/icon-128.png" alt="" class="welcome-logo">
         </div>
         <h3 data-i18n="welcome_card_h">Welcome to Bell Wallet</h3>
-        <p class="muted" data-i18n="welcome_card_p">Create your Stellar smart wallet step by step or restore an encrypted .bellkey.json backup.</p>
+        <p class="muted" data-i18n="welcome_card_p">Instant Checking (G…) on Mainnet &amp; Testnet, plus an optional post-quantum ML-DSA-44 Vault (C…).</p>
         <div class="stack-sm full">
           <button type="button" id="btn-start-onboarding" class="btn primary pill-btn full" data-i18n="welcome_card_btn">Start Guided Setup</button>
           <button type="button" id="btn-import-quick" class="btn secondary pill-btn full" data-i18n="welcome_card_imp">Restore .bellkey.json</button>
@@ -71,38 +64,30 @@
       </div>
 
       <div id="home-active" class="hidden">
-        <!-- Frameless Centered Hero Balance -->
+        <!-- Unified Net Worth Hero -->
         <div class="hero-bal stagger-1">
           <div class="hero-badges">
             <button type="button" id="btn-mode-jump" class="status-chip" title="Quantum Shield & Limits">
               <span class="status-dot" id="mode-dot" aria-hidden="true"></span>
-              <span id="mode-pill" class="pill">STANDARD</span>
+              <span id="mode-pill" class="pill">CHECKING</span>
             </button>
-            <button type="button" id="btn-pk-jump" class="status-chip pk-chip hidden" title="Mobile Passkey Linked">
+            <button type="button" id="btn-pk-jump" class="status-chip pk-chip hidden" title="Optional 0-Gas Passkey">
               <svg class="ico ico-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg>
-              <span class="pill ok-pill">PASSKEY</span>
+              <span class="pill ok-pill">0-GAS PASSKEY</span>
             </button>
             <span id="phase-pill" class="phase-tag hidden">Active</span>
           </div>
 
-          <div id="bal-xlm" class="bal-num tabular" aria-live="polite">
+          <span class="hero-lbl" data-i18n="net_worth_lbl">Total Balance</span>
+          <div id="bal-total-usd" class="bal-num tabular" aria-live="polite">
             <span class="skel skel-bal"></span>
           </div>
-          <div id="bal-usd" class="bal-usd tabular">
+          <div id="bal-total-sub" class="bal-usd tabular">
             <span class="skel skel-usd"></span>
-          </div>
-
-          <!-- Compact Inline Spending Cap Pill -->
-          <div id="limit-wrap" class="limit-wrap">
-            <div class="limit-row">
-              <span class="limit-lbl" data-i18n="limit_label">Today's Spending Cap</span>
-              <span id="limit-txt" class="limit-val tabular">Unrestricted</span>
-            </div>
-            <div class="meter"><span id="limit-bar"></span></div>
           </div>
         </div>
 
-        <!-- 4 Soft Elevated Squircle Action Tiles (Adena x Varial) -->
+        <!-- 4 Crisp Squircle Action Tiles: Send | Receive | Swap | Vault -->
         <div class="quick-grid stagger-2">
           <button type="button" class="q-act is-primary" id="qa-send" disabled>
             <span class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m0 0l-5.5 5.5M12 5l5.5 5.5"/></svg></span>
@@ -116,27 +101,138 @@
             <span class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16V4m0 0L3.5 7.5M7 4l3.5 3.5M17 8v12m0 0l3.5-3.5M17 20l-3.5-3.5"/></svg></span>
             <span class="q-lbl" data-i18n="act_swap">Swap</span>
           </button>
-          <button type="button" class="q-act" id="qa-exit" disabled>
-            <span class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg></span>
-            <span class="q-lbl" data-i18n="act_exit">Fast Exit</span>
+          <button type="button" class="q-act" id="qa-vault" disabled>
+            <span class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg></span>
+            <span class="q-lbl" data-i18n="act_vault">Vault</span>
           </button>
         </div>
 
-        <!-- Frameless Assets Section (Varial Indented Hairline Rows) -->
-        <div class="assets-section stagger-3">
-          <div class="section-bar">
-            <h3 class="section-tab active" data-i18n="tokens_h">Assets &amp; Yield</h3>
-            <div class="section-tools">
-              <button type="button" id="btn-faucet" class="mini-pill" data-i18n="btn_faucet">+10 XLM</button>
-              <button type="button" id="btn-add-token" class="mini-pill" data-i18n="btn_add_token">+ Token</button>
+        <!-- Dual-Bucket Cards: Checking (G…) + Quantum Vault (C…) -->
+        <div class="bucket-stack stagger-3">
+          <!-- BUCKET 1: CHECKING (G…) -->
+          <div id="bucket-checking" class="bucket-card">
+            <div class="bucket-head">
+              <div class="bucket-title-group">
+                <span class="bucket-ico is-hot" aria-hidden="true">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M3 10h18"/></svg>
+                </span>
+                <div>
+                  <strong class="bucket-name" data-i18n="bucket_checking">Checking</strong>
+                  <small id="chk-addr-short" class="mono bucket-addr">G…</small>
+                </div>
+              </div>
+              <span class="bucket-badge is-hot" data-i18n="badge_hot">HOT · CEX &amp; dApps</span>
+            </div>
+
+            <div class="bucket-assets">
+              <div class="bucket-asset-row">
+                <div class="tok-left">
+                  <span class="tok-dot xlm"></span>
+                  <span class="tok-name">XLM</span>
+                </div>
+                <div class="tok-right">
+                  <strong id="chk-xlm" class="tabular">0.00</strong>
+                  <small id="chk-xlm-usd" class="tabular">$0.00</small>
+                </div>
+              </div>
+              <div class="bucket-asset-row">
+                <div class="tok-left">
+                  <span class="tok-dot usdc"></span>
+                  <span class="tok-name">USDC</span>
+                </div>
+                <div class="tok-right">
+                  <strong id="chk-usdc" class="tabular">0.00</strong>
+                  <small id="chk-usdc-usd" class="tabular">$0.00</small>
+                </div>
+              </div>
+            </div>
+
+            <!-- Subtle Testnet Faucet pill when Checking balance == 0 on Testnet -->
+            <div id="chk-faucet-wrap" class="bucket-foot hidden">
+              <button type="button" id="btn-testnet-faucet" class="mini-pill is-accent-pill" data-i18n="btn_testnet_faucet">Testnet Faucet (+10,000 XLM)</button>
+            </div>
+
+            <!-- 1-Tap Protect in Quantum Vault CTA banner when Checking XLM > 20 on Testnet -->
+            <button type="button" id="btn-protect-vault" class="protect-cta hidden">
+              <span class="protect-cta-copy">
+                <strong data-i18n="cta_protect_t">Protect in Quantum Vault →</strong>
+                <small id="protect-cta-sub" data-i18n="cta_protect_s">Move excess XLM behind ML-DSA-44 daily caps</small>
+              </span>
+            </button>
+          </div>
+
+          <!-- BUCKET 2: QUANTUM VAULT (C…) -->
+          <div id="bucket-vault" class="bucket-card is-vault">
+            <div class="bucket-head">
+              <div class="bucket-title-group">
+                <span class="bucket-ico is-pq" aria-hidden="true">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg>
+                </span>
+                <div>
+                  <strong class="bucket-name" data-i18n="bucket_vault">Quantum Vault</strong>
+                  <small id="vlt-addr-short" class="mono bucket-addr">Not activated</small>
+                </div>
+              </div>
+              <span id="vlt-badge" class="bucket-badge is-pq">PQ SHIELD · ML-DSA-44</span>
+            </div>
+
+            <!-- Mainnet Honest Preview Notice -->
+            <div id="vault-mainnet-note" class="vault-notice hidden">
+              <p class="muted" data-i18n="vault_mainnet_p">Post-quantum ML-DSA-44 Vaults use Stellar Protocol 30 (CAP-87), currently live on Testnet. Your Mainnet Checking (G…) is fully active today.</p>
+              <button type="button" id="btn-switch-testnet-preview" class="mini-pill mt-xs" data-i18n="btn_preview_testnet">Switch to Testnet Preview →</button>
+            </div>
+
+            <!-- Testnet Not Deployed Yet: 1-TX Atomic Activate CTA -->
+            <div id="vault-inactive-cta" class="vault-notice hidden">
+              <p class="muted" data-i18n="vault_activate_p">Deploy your deterministic Quantum Vault (C…) in 1 transaction with ML-DSA-44 protection and per-asset daily caps.</p>
+              <button type="button" id="btn-activate-vault" class="btn primary pill-btn sm full mt-sm" data-i18n="btn_activate_vault">Activate Quantum Vault (1-TX)</button>
+            </div>
+
+            <!-- Testnet Active Vault Balances + Cap Meter -->
+            <div id="vault-active-body" class="hidden">
+              <div class="bucket-assets">
+                <div class="bucket-asset-row">
+                  <div class="tok-left">
+                    <span class="tok-dot xlm"></span>
+                    <span class="tok-name">XLM</span>
+                  </div>
+                  <div class="tok-right">
+                    <strong id="vlt-xlm" class="tabular">0.00</strong>
+                    <small id="vlt-xlm-usd" class="tabular">$0.00</small>
+                  </div>
+                </div>
+                <div class="bucket-asset-row">
+                  <div class="tok-left">
+                    <span class="tok-dot usdc"></span>
+                    <span class="tok-name">USDC</span>
+                  </div>
+                  <div class="tok-right">
+                    <strong id="vlt-usdc" class="tabular">0.00</strong>
+                    <small id="vlt-usdc-usd" class="tabular">$0.00</small>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Daily Spending Cap Meter -->
+              <div id="limit-wrap" class="limit-wrap">
+                <div class="limit-row">
+                  <span class="limit-lbl" data-i18n="limit_label">Today's Spending Cap</span>
+                  <span id="limit-txt" class="limit-val tabular">Unrestricted</span>
+                </div>
+                <div class="meter"><span id="limit-bar"></span></div>
+              </div>
+
+              <div class="bucket-actions">
+                <button type="button" id="btn-vault-deposit" class="mini-pill" data-i18n="btn_vault_deposit">+ Deposit</button>
+                <button type="button" id="btn-vault-manage" class="mini-pill" data-i18n="btn_vault_manage">Shield &amp; Caps →</button>
+              </div>
             </div>
           </div>
-          <div id="token-list" class="token-list"></div>
         </div>
       </div>
     </section>
 
-    <!-- 1A. SEND SUB-VIEW -->
+    <!-- 1A. SEND SUB-VIEW: Bucket Selector + Asset Selector (XLM/USDC) + 1 Smart Send Button -->
     <section id="v-send" class="view">
       <div class="sub-head">
         <button type="button" class="back-btn" data-nav="home" aria-label="Back">
@@ -145,35 +241,66 @@
         <h2 data-i18n="send_h">Send Assets</h2>
         <span class="sub-spacer"></span>
       </div>
+
       <div class="card stagger-1">
+        <div class="field">
+          <label data-i18n="send_from_lbl">From Account</label>
+          <div class="seg-grid2" role="group" aria-label="Source Account">
+            <button type="button" id="send-from-checking" class="seg-card active" data-send-from="checking">
+              <strong data-i18n="bucket_checking">Checking</strong>
+              <small>G… Direct</small>
+            </button>
+            <button type="button" id="send-from-vault" class="seg-card" data-send-from="vault">
+              <strong data-i18n="bucket_vault">Quantum Vault</strong>
+              <small>C… Shielded</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label data-i18n="send_asset_lbl">Asset</label>
+          <div class="seg-grid2" role="group" aria-label="Asset">
+            <button type="button" id="send-asset-xlm" class="asset-pill active" data-send-asset="XLM">
+              <span class="tok-dot xlm"></span>
+              <span>XLM</span>
+            </button>
+            <button type="button" id="send-asset-usdc" class="asset-pill" data-send-asset="USDC">
+              <span class="tok-dot usdc"></span>
+              <span>USDC</span>
+            </button>
+          </div>
+        </div>
+
         <div class="field">
           <label for="send-to" data-i18n="send_to_lbl">Recipient (G…, C…, or user*domain.com)</label>
           <input id="send-to" type="text" placeholder="G…, C…, or alice*stellar.org" data-i18n-ph="send_to_ph" spellcheck="false">
         </div>
         <div id="send-contact-chips" class="chip-row"></div>
+
         <div class="field">
           <div class="field-head">
-            <label for="send-amt" data-i18n="send_amt_lbl">Amount (XLM)</label>
-            <span id="send-avail" class="field-hint tabular"></span>
+            <label for="send-amt" id="send-amt-label" data-i18n="send_amt_lbl">Amount</label>
+            <span id="send-avail" class="field-hint tabular">0.00 XLM</span>
           </div>
           <div class="input-with-addon">
-            <input id="send-amt" type="number" step="0.5" min="0.5" value="2">
+            <input id="send-amt" type="number" step="0.1" min="0.01" value="2">
             <button type="button" id="btn-send-max" class="max-pill" data-i18n="send_max">Max</button>
           </div>
         </div>
+
         <div class="pf-box">
-          <strong id="pf-title" class="is-info" data-i18n="pf_ready">Pre-Flight Guard: Ready</strong>
-          <div id="pf-detail" class="muted" data-i18n="pf_hint">Enter a recipient to check trust status and daily limit.</div>
+          <div class="row-between pf-head-row">
+            <strong id="pf-title" class="is-info" data-i18n="pf_ready">Pre-Flight Guard: Ready</strong>
+            <span id="send-route-badge" class="route-badge">Checking Direct</span>
+          </div>
+          <div id="pf-detail" class="muted" data-i18n="pf_hint">Enter a recipient to preview route and spending cap.</div>
         </div>
-        <div class="stack-sm">
-          <button type="button" id="btn-send-owner" class="btn primary pill-btn full" disabled data-i18n="btn_send_owner">Send (Within Daily Cap)</button>
-          <button type="button" id="btn-send-passkey" class="btn passkey-btn pill-btn full hidden" disabled data-i18n="btn_send_passkey">Send with Mobile Passkey (0 Gas)</button>
-          <button type="button" id="btn-send-pq" class="btn ok pill-btn full" disabled data-i18n="btn_send_pq">PQ Vault Spend (ML-DSA-44)</button>
-        </div>
+
+        <button type="button" id="btn-send-smart" class="btn primary pill-btn full" disabled data-i18n="btn_send_smart">Send</button>
       </div>
     </section>
 
-    <!-- 1B. RECEIVE QR SUB-VIEW -->
+    <!-- 1B. RECEIVE QR SUB-VIEW: Primary Checking (G…) + Collapsible Advanced Vault (C…) -->
     <section id="v-recv" class="view">
       <div class="sub-head">
         <button type="button" class="back-btn" data-nav="home" aria-label="Back">
@@ -182,53 +309,53 @@
         <h2 data-i18n="recv_h">Receive Assets</h2>
         <span class="sub-spacer"></span>
       </div>
+
       <div class="card center-card stagger-1">
+        <span class="bucket-badge is-hot mb-xs" data-i18n="recv_chk_badge">CHECKING ADDRESS (G…)</span>
         <div id="qr-box" class="qr-center"></div>
-        <p id="recv-cid" class="mono muted cid-line">—</p>
-        <p class="muted card-desc" data-i18n="recv_sub">Scan with Bell Wallet Mobile or any Stellar SEP-7 wallet. Generated offline.</p>
-        <div class="stack-sm full">
-          <button type="button" id="btn-copy-cid" class="btn primary pill-btn full" data-i18n="btn_copy_cid">Copy Wallet Contract ID</button>
-          <button type="button" id="btn-copy-pub" class="btn secondary pill-btn full" data-i18n="btn_copy_pub">Copy Owner Address (G…)</button>
-        </div>
+        <p id="recv-pub" class="mono muted cid-line">—</p>
+        <p class="muted card-desc" data-i18n="recv_sub">Compatible with Binance, OKX, Coinbase, Lobstr &amp; dApps. QR generated offline.</p>
+        <button type="button" id="btn-copy-pub" class="btn primary pill-btn full" data-i18n="btn_copy_pub">Copy Checking Address (G…)</button>
       </div>
+
+      <details id="recv-vault-details" class="card recv-details stagger-2">
+        <summary data-i18n="recv_vault_summary">Advanced: Direct Soroban Vault (C…)</summary>
+        <div class="recv-vault-body">
+          <div class="rec-warn">
+            <strong data-i18n="recv_cex_warn_h">Do not withdraw from exchanges</strong>
+            <p class="muted" data-i18n="recv_cex_warn_p">Centralized exchanges (Binance, OKX, Coinbase) only support G… addresses. Send only from Soroban wallets or your own Checking account.</p>
+          </div>
+          <div id="qr-vault-box" class="qr-center mt-sm"></div>
+          <p id="recv-cid" class="mono muted cid-line">Not activated yet</p>
+          <button type="button" id="btn-copy-cid" class="btn secondary pill-btn sm full" disabled data-i18n="btn_copy_cid">Copy Vault Contract ID (C…)</button>
+        </div>
+      </details>
     </section>
 
-    <!-- 1C. FAST 100% EXIT SUB-VIEW -->
-    <section id="v-exit" class="view">
-      <div class="sub-head">
-        <button type="button" class="back-btn" data-nav="home" aria-label="Back">
-          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-        </button>
-        <h2 data-i18n="exit_h">Fast 100% Exit</h2>
-        <span class="sub-spacer"></span>
-      </div>
-      <div class="card stagger-1">
-        <p class="muted card-desc" data-i18n="exit_sub">Sweeps 100% of all assets in 1 ledger (~5s) using Owner + ML-DSA-44 2FA. Blocked automatically under Duress Lock.</p>
-        <div class="field">
-          <label for="exit-to" data-i18n="exit_to_lbl">Safe Destination Address (G…)</label>
-          <input id="exit-to" type="text" placeholder="G…" spellcheck="false">
-        </div>
-        <button type="button" id="btn-exec-exit" class="btn primary pill-btn full" disabled data-i18n="btn_exec_exit">Sweep 100% Now (2FA)</button>
-      </div>
-    </section>
-
-    <!-- 2. LUXURY STACKED SWAP VIEW (Varial x Uniswap Precision) -->
+    <!-- 2. FAST 1-TX DIRECT HORIZON DEX SWAP VIEW (XLM <-> USDC ONLY) -->
     <section id="v-swap" class="view">
       <div class="view-head stagger-1">
         <div class="row-gap">
           <h2 class="view-title" data-i18n="swap_h">Swap</h2>
-          <span id="swap-dex-pill" class="dex-pill">Horizon DEX</span>
+          <span id="swap-dex-pill" class="dex-pill">1-TX Horizon DEX</span>
         </div>
         <button type="button" id="btn-swap-quote" class="icon-btn" title="Refresh Quote" aria-label="Refresh Quote">
           <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 11-2.64-6.36M21 4v5h-5"/></svg>
         </button>
       </div>
 
+      <!-- Helpful banner when funds sit in Vault instead of Checking -->
+      <div id="swap-vault-banner" class="rec-warn swap-vault-banner hidden stagger-1">
+        <strong data-i18n="swap_vlt_note_h">Swaps settle in 1 TX on Checking (G…)</strong>
+        <p id="swap-vault-note-p" class="muted" data-i18n="swap_vlt_note_p">You have funds in your Quantum Vault. Withdraw to Checking first for an instant 1-TX swap.</p>
+        <button type="button" id="btn-swap-move-from-vault" class="btn secondary pill-btn xs mt-xs" data-i18n="btn_swap_move_vault">Withdraw from Vault to Checking →</button>
+      </div>
+
       <div class="swap-stack stagger-2">
         <!-- YOU PAY PANEL -->
         <div class="swap-box">
           <div class="swap-box-top">
-            <span class="swap-lbl" data-i18n="swap_pay_lbl">You pay</span>
+            <span class="swap-lbl" data-i18n="swap_pay_lbl">You pay (Checking G…)</span>
             <div class="pct-chips">
               <button type="button" class="pct-chip" data-swap-pct="25">25%</button>
               <button type="button" class="pct-chip" data-swap-pct="50">50%</button>
@@ -236,13 +363,12 @@
             </div>
           </div>
           <div class="swap-box-main">
-            <input id="swap-amt" class="swap-amount-input tabular" type="number" step="0.5" min="0.5" value="10" aria-label="Swap amount">
+            <input id="swap-amt" class="swap-amount-input tabular" type="number" step="0.5" min="0.1" value="10" aria-label="Swap amount">
             <div class="swap-token-pill">
               <span id="swap-from-dot" class="swap-tok-dot xlm"></span>
               <select id="swap-from" class="swap-select" aria-label="Pay asset">
                 <option value="XLM">XLM</option>
                 <option value="USDC">USDC</option>
-                <option value="EURC">EURC</option>
               </select>
             </div>
           </div>
@@ -252,7 +378,7 @@
           </div>
         </div>
 
-        <!-- ANIMATED FLIP BUTTON -->
+        <!-- FLIP BUTTON -->
         <div class="swap-flip-wrap">
           <button type="button" id="btn-swap-flip" class="swap-flip-btn" title="Flip swap direction" aria-label="Flip swap direction">
             <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16V4m0 0L3.5 7.5M7 4l3.5 3.5M17 8v12m0 0l3.5-3.5M17 20l-3.5-3.5"/></svg>
@@ -263,7 +389,7 @@
         <div class="swap-box">
           <div class="swap-box-top">
             <span class="swap-lbl" data-i18n="swap_recv_lbl">You receive</span>
-            <span id="swap-route-tag" class="route-tag">Live Quote</span>
+            <span id="swap-route-tag" class="route-tag">Direct Horizon</span>
           </div>
           <div class="swap-box-main">
             <div id="swap-out-num" class="swap-out-val tabular">—</div>
@@ -272,7 +398,6 @@
               <select id="swap-to" class="swap-select" aria-label="Receive asset">
                 <option value="USDC" selected>USDC</option>
                 <option value="XLM">XLM</option>
-                <option value="EURC">EURC</option>
               </select>
             </div>
           </div>
@@ -298,32 +423,32 @@
           </div>
         </div>
         <div class="meta-row">
-          <span data-i18n="swap_guard_lbl">Oracle Guard</span>
-          <strong id="swap-quote-detail" class="is-ok">HEALTHY</strong>
+          <span data-i18n="swap_exec_lbl">Execution</span>
+          <strong id="swap-quote-detail" class="is-ok">1-TX Direct · 0.0001 XLM</strong>
         </div>
       </div>
 
       <div id="swap-progress" class="swap-progress hidden">
         <span class="spin-dot" aria-hidden="true"></span>
-        <span id="swap-progress-txt">Routing swap on Stellar DEX…</span>
+        <span id="swap-progress-txt">Submitting 1-TX Swap on Horizon DEX…</span>
       </div>
 
-      <button type="button" id="btn-swap-exec" class="btn primary pill-btn full stagger-3" disabled data-i18n="btn_exec_swap">Swap Now</button>
+      <button type="button" id="btn-swap-exec" class="btn primary pill-btn full stagger-3" disabled data-i18n="btn_exec_swap">Swap Now (1 TX)</button>
     </section>
 
-    <!-- 3. ACTIVITY VIEW (Adena History Cards) -->
+    <!-- 3. ACTIVITY VIEW (Direct Horizon + Soroban RPC Events for Checking + Vault) -->
     <section id="v-activity" class="view">
       <div class="view-head stagger-1">
         <h2 class="view-title" data-i18n="act_h">Activity</h2>
         <button type="button" id="btn-refresh-act" class="mini-pill" data-i18n="btn_refresh_act">Refresh</button>
       </div>
-      <p class="muted view-sub stagger-1" data-i18n="act_sub">On-chain history from Stellar Testnet Horizon and current session.</p>
+      <p id="act-sub" class="muted view-sub stagger-1" data-i18n="act_sub">Direct on-chain history from Horizon &amp; Soroban RPC (Checking + Vault).</p>
       <ul id="activity-list" class="act-list stagger-2">
         <li class="empty-state"><span class="muted" data-i18n="act_empty">No on-chain transactions yet.</span></li>
       </ul>
     </section>
 
-    <!-- 4. DEDICATED SETTINGS MENU -->
+    <!-- 4. SETTINGS MENU (Decluttered v4.0) -->
     <section id="v-settings" class="view">
       <h2 class="view-title stagger-1" data-i18n="set_h">Settings</h2>
 
@@ -341,32 +466,27 @@
         </button>
       </div>
 
-      <span class="menu-group-lbl" data-i18n="sec_security">Security &amp; Recovery</span>
+      <span class="menu-group-lbl" data-i18n="sec_security">Security &amp; Vault</span>
       <div class="menu-group stagger-2">
-        <button type="button" class="menu-row" data-nav="set-passkey">
-          <span class="menu-ico is-ok-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_passkey">Passkey &amp; Mobile Auth</strong><small data-i18n="menu_passkey_sub">iPhone Face ID · Android QR · 0-Gas</small></div>
-          <span id="set-pk-badge" class="row-badge">Setup</span>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
         <button type="button" class="menu-row" data-nav="set-shield">
           <span class="menu-ico is-accent"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_shield">Quantum Shield &amp; Limits</strong><small data-i18n="menu_shield_sub">ML-DSA-44, daily cap, freeze &amp; duress lock</small></div>
+          <div class="menu-copy"><strong data-i18n="menu_shield">Quantum Shield &amp; Limits</strong><small data-i18n="menu_shield_sub">Per-asset caps, Cold-PQ, Rotate &amp; Fast Exit</small></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <button type="button" class="menu-row" data-nav="set-passkey">
+          <span class="menu-ico is-ok-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_passkey">Passkey &amp; Mobile Auth</strong><small data-i18n="menu_passkey_sub">0-Gas daily spend &amp; check-in</small></div>
+          <span id="set-pk-badge" class="row-badge">Optional</span>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
         <button type="button" class="menu-row" data-nav="set-passcode">
           <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_passcode">Passcode &amp; Duress PIN</strong><small data-i18n="menu_passcode_sub">Local unlock + decoy wallet PIN</small></div>
+          <div class="menu-copy"><strong data-i18n="menu_passcode">Browser Passcode</strong><small data-i18n="menu_passcode_sub">Local AES-256-GCM unlock passcode</small></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
         <button type="button" class="menu-row" data-nav="set-recovery">
           <span class="menu-ico is-warn-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 11-7.8 7.8 5.5 5.5 0 017.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_recovery">Recovery Phrase &amp; Keys</strong><small data-i18n="menu_recovery_sub">12-word BIP-39 seed &amp; secret keys</small></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-        <button type="button" class="menu-row" data-nav="set-shamir">
-          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_shamir">Shamir 2-of-3 Cold Shares</strong><small data-i18n="menu_shamir_sub">Split recovery key into 3 offline shares</small></div>
+          <div class="menu-copy"><strong data-i18n="menu_recovery">Recovery Phrase &amp; Keys</strong><small data-i18n="menu_recovery_sub">12-word BIP-39 seed &amp; on-chain key check</small></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
       </div>
@@ -375,17 +495,17 @@
       <div class="menu-group stagger-3">
         <button type="button" class="menu-row" data-nav="set-contacts">
           <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_contacts">Address Book</strong><small data-i18n="menu_contacts_sub">Named contacts &amp; trusted whitelist</small></div>
+          <div class="menu-copy"><strong data-i18n="menu_contacts">Address Book</strong><small data-i18n="menu_contacts_sub">Named contacts &amp; on-chain whitelist</small></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
         <button type="button" class="menu-row" data-nav="set-dapps">
           <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_dapps">Connected dApps &amp; Watchdog</strong><small data-i18n="menu_dapps_sub">Website permissions, x402 &amp; Relayer</small></div>
+          <div class="menu-copy"><strong data-i18n="menu_dapps">Connected Websites</strong><small data-i18n="menu_dapps_sub">Manage dApp permissions &amp; Explorer</small></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
         <button type="button" class="menu-row" id="menu-open-full">
           <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h5"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_full_app">Open Full Web Studio</strong><small data-i18n="menu_full_app_sub">Passkeys, 2-of-3 Guardians &amp; Inheritance</small></div>
+          <div class="menu-copy"><strong data-i18n="menu_full_app">Open Full Web Portal</strong><small data-i18n="menu_full_app_sub">2-of-3 Guardians, Inheritance &amp; Pro Console</small></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
       </div>
@@ -411,7 +531,7 @@
       </div>
     </section>
 
-    <!-- SETTINGS SUB-VIEWS -->
+    <!-- SETTINGS SUB-VIEW: PASSKEY & MOBILE AUTH (Optional 0-Gas Convenience ONLY) -->
     <section id="v-set-passkey" class="view">
       <div class="sub-head">
         <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
@@ -422,25 +542,32 @@
         <div class="row-between pk-head-row">
           <div>
             <strong id="pk-state-title" class="item-title">Not linked yet</strong>
-            <p id="pk-state-sub" class="muted">secp256r1 hardware biometrics</p>
+            <p id="pk-state-sub" class="muted">Optional secp256r1 hardware convenience key</p>
           </div>
           <span id="pk-state-pill" class="row-badge">OFF</span>
         </div>
-        <p class="muted card-desc" data-i18n="pk_sub">Link your iPhone or Android biometrics via QR or Bluetooth to sign 0-gas transactions and refresh inheritance check-ins.</p>
+        <p class="muted card-desc" data-i18n="pk_sub">Optional 0-gas daily spend &amp; inheritance check-in convenience. Strictly bounded on-chain by your per-asset spending caps — verified with local WebCrypto proof-of-possession before linking.</p>
+
+        <div id="pk-bg-pending" class="pf-box hidden">
+          <div class="row-between">
+            <strong id="pk-bg-title" class="is-info">Passkey Session Active</strong>
+            <button type="button" id="btn-pk-bg-cancel" class="btn danger xs" data-i18n="cancel">Cancel</button>
+          </div>
+          <p id="pk-bg-desc" class="muted">Waiting for Bluetooth / Mobile approval in background…</p>
+        </div>
+
         <div class="stack-sm">
-          <button type="button" id="btn-pk-link-qr" class="btn primary pill-btn full" disabled data-i18n="pk_btn_link">Link Mobile Phone Passkey (QR)</button>
+          <button type="button" id="btn-pk-link-qr" class="btn primary pill-btn full" disabled data-i18n="pk_btn_link">Link Mobile Passkey (QR)</button>
           <button type="button" id="btn-pk-link-hybrid" class="btn secondary pill-btn full" disabled data-i18n="pk_btn_hybrid">Link via Bluetooth / This PC</button>
         </div>
       </div>
       <div class="card stagger-2">
-        <h3>Mobile Biometric Actions</h3>
-        <div class="stack-sm">
-          <button type="button" id="btn-pk-checkin" class="btn ok pill-btn full" disabled data-i18n="pk_btn_checkin">Mobile Passkey Check-In (0 Gas)</button>
-          <button type="button" id="btn-pk-verify" class="btn ghost pill-btn full" disabled data-i18n="pk_btn_verify">Verify Phone Biometrics</button>
-        </div>
+        <h3 data-i18n="pk_actions_h">0-Gas Passkey Actions</h3>
+        <button type="button" id="btn-pk-checkin" class="btn ok pill-btn full" disabled data-i18n="pk_btn_checkin">0-Gas Passkey Check-In</button>
       </div>
     </section>
 
+    <!-- SETTINGS SUB-VIEW: ACCOUNTS -->
     <section id="v-set-accounts" class="view">
       <div class="sub-head">
         <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
@@ -456,44 +583,112 @@
       </div>
     </section>
 
+    <!-- SETTINGS SUB-VIEW: COMPLETE QUANTUM SHIELD & LIMITS -->
     <section id="v-set-shield" class="view">
       <div class="sub-head">
         <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
-        <h2 data-i18n="sh_h">Quantum Shield</h2>
+        <h2 data-i18n="sh_h">Quantum Shield &amp; Limits</h2>
         <span class="sub-spacer"></span>
       </div>
-      <div class="card stagger-1">
-        <div class="grid2">
-          <div class="field"><label for="cfg-limit" data-i18n="sh_lim">Daily Limit (XLM)</label><input id="cfg-limit" type="number" min="1" value="5"></div>
-          <div class="field"><label for="cfg-untrusted" data-i18n="sh_unt">Unknown Cap (XLM)</label><input id="cfg-untrusted" type="number" min="0" step="0.5" value="2"></div>
+
+      <!-- Vault Status & Activation Banner -->
+      <div id="sh-status-card" class="card stagger-1">
+        <div class="row-between pk-head-row">
+          <div>
+            <strong id="sh-mode-title" class="item-title">Quantum Vault</strong>
+            <p id="sh-mode-sub" class="muted mono">Not activated</p>
+          </div>
+          <span id="sh-mode-badge" class="row-badge">OFF</span>
         </div>
-        <button type="button" id="btn-enable-shield" class="btn primary pill-btn full" disabled data-i18n="btn_enable_sh">Enable Quantum Shield</button>
+        <div id="sh-mainnet-banner" class="rec-warn hidden">
+          <strong data-i18n="sh_mainnet_h">Protocol 30 Testnet Preview</strong>
+          <p class="muted" data-i18n="sh_mainnet_p">Quantum Vaults require CAP-87 (ML-DSA-44) on Stellar Protocol 30 Testnet. Switch network pill to Testnet to manage your Vault.</p>
+        </div>
+        <div id="sh-deploy-wrap" class="stack-sm hidden">
+          <button type="button" id="btn-sh-activate-vault" class="btn primary pill-btn full" data-i18n="btn_activate_vault">Activate Quantum Vault (1-TX)</button>
+        </div>
       </div>
-      <div class="card stagger-2">
-        <h3 data-i18n="emg_h">Emergency Controls</h3>
+
+      <!-- Per-Asset Daily & Unknown Caps (XLM + USDC) -->
+      <div id="sh-caps-card" class="card stagger-1">
+        <h3 data-i18n="sh_caps_h">Per-Asset Spending Caps</h3>
+        <div class="cap-block">
+          <div class="row-between mb-xs">
+            <strong class="cap-sym">XLM Caps</strong>
+            <span id="sh-xlm-cap-cur" class="mono list-sub">—</span>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="cfg-limit" data-i18n="sh_lim">Daily Limit (XLM)</label><input id="cfg-limit" type="number" min="1" step="1" value="25"></div>
+            <div class="field"><label for="cfg-untrusted" data-i18n="sh_unt">Unknown Cap (XLM)</label><input id="cfg-untrusted" type="number" min="0" step="0.5" value="5"></div>
+          </div>
+          <div class="stack-sm">
+            <button type="button" id="btn-enable-shield" class="btn primary pill-btn sm full hidden" disabled data-i18n="btn_enable_sh">Enable Quantum Shield (ML-DSA-44)</button>
+            <button type="button" id="btn-save-xlm-caps" class="btn secondary pill-btn sm full" disabled data-i18n="btn_save_xlm_caps">Update XLM Caps (ML-DSA-44)</button>
+          </div>
+        </div>
+
+        <div class="cap-block cap-divider">
+          <div class="row-between mb-xs">
+            <strong class="cap-sym">USDC Caps</strong>
+            <span id="sh-usdc-cap-cur" class="mono list-sub">—</span>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="cfg-usdc-limit" data-i18n="sh_usdc_lim">Daily Limit (USDC)</label><input id="cfg-usdc-limit" type="number" min="0" step="1" value="10"></div>
+            <div class="field"><label for="cfg-usdc-untrusted" data-i18n="sh_usdc_unt">Unknown Cap (USDC)</label><input id="cfg-usdc-untrusted" type="number" min="0" step="0.5" value="2"></div>
+          </div>
+          <button type="button" id="btn-save-usdc-caps" class="btn secondary pill-btn sm full" disabled data-i18n="btn_save_usdc_caps">Update USDC Caps (ML-DSA-44)</button>
+        </div>
+      </div>
+
+      <!-- Cold-PQ Mode, Key Rotation & Disable Shield -->
+      <div id="sh-key-card" class="card stagger-2">
+        <div class="row-between mb-xs">
+          <h3 class="no-mb" data-i18n="sh_key_h">Post-Quantum Key Security</h3>
+          <span id="cold-pq-pill" class="row-badge">HOT PQ</span>
+        </div>
+        <p id="cold-pq-desc" class="muted card-desc" data-i18n="cold_pq_desc">Cold-PQ removes the ML-DSA-44 signing key from this browser so local malware can never exceed your daily caps. Re-enable anytime from your 12-word seed.</p>
         <div class="stack-sm">
-          <button type="button" id="btn-panic" class="btn danger pill-btn full" disabled data-i18n="btn_panic">Panic Freeze</button>
-          <button type="button" id="btn-duress" class="btn danger pill-btn full" disabled data-i18n="btn_duress">Duress Lock</button>
-          <button type="button" id="btn-unfreeze" class="btn ok pill-btn full" disabled data-i18n="btn_unfreeze">Unfreeze (ML-DSA-44)</button>
+          <button type="button" id="btn-cold-pq-toggle" class="btn secondary pill-btn sm full" disabled data-i18n="btn_cold_pq_on">Enable Cold-PQ Mode (Remove PQ Key)</button>
+          <button type="button" id="btn-rotate-mldsa" class="btn ghost pill-btn sm full" disabled data-i18n="btn_rotate_mldsa">Rotate ML-DSA-44 Key On-Chain</button>
+          <button type="button" id="btn-disable-shield" class="btn ghost pill-btn sm full" disabled data-i18n="btn_disable_sh">Disable Quantum Shield</button>
+        </div>
+      </div>
+
+      <!-- Emergency Controls + Fast Exit (Moved off Home) -->
+      <div id="sh-emergency-card" class="card stagger-3">
+        <h3 data-i18n="emg_h">Emergency &amp; Fast Exit (100%)</h3>
+        <p class="muted card-desc" data-i18n="exit_sub">Sweeps 100% of Vault XLM &amp; USDC in 1 ledger (~5s) using Owner + ML-DSA-44 signature.</p>
+        <div class="field">
+          <label for="exit-to" data-i18n="exit_to_lbl">Safe Destination Address (G…)</label>
+          <input id="exit-to" type="text" placeholder="G… (defaults to your Checking)" spellcheck="false">
+        </div>
+        <div class="stack-sm">
+          <button type="button" id="btn-exec-exit" class="btn primary pill-btn sm full" disabled data-i18n="btn_exec_exit">Fast Exit 100% (ML-DSA-44)</button>
+          <div class="grid2">
+            <button type="button" id="btn-panic" class="btn danger pill-btn sm" disabled data-i18n="btn_panic">Panic Freeze</button>
+            <button type="button" id="btn-unfreeze" class="btn ok pill-btn sm" disabled data-i18n="btn_unfreeze">Unfreeze (PQ)</button>
+          </div>
         </div>
       </div>
     </section>
 
+    <!-- SETTINGS SUB-VIEW: BROWSER PASSCODE -->
     <section id="v-set-passcode" class="view">
       <div class="sub-head">
         <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
-        <h2 data-i18n="pc_h">Passcode &amp; Duress</h2>
+        <h2 data-i18n="pc_h">Browser Passcode</h2>
         <span class="sub-spacer"></span>
       </div>
       <div class="card stagger-1">
-        <p class="muted card-desc" data-i18n="pc_sub">Set a strong passphrase or 6-digit PIN to lock this browser. Encrypted locally with AES-256-GCM.</p>
-        <div class="field"><input id="pin-main" type="password" placeholder="Main Passcode or 6-Digit PIN" data-i18n-ph="pc_main_ph"></div>
+        <p class="muted card-desc" data-i18n="pc_sub">Set a strong passphrase or 6-digit PIN to lock this browser. Encrypted locally with Memory-Hard 4MB + 600k PBKDF2-SHA256 &amp; AES-256-GCM.</p>
+        <div class="field"><input id="pin-main" type="password" placeholder="New Passcode or 6-Digit PIN" data-i18n-ph="pc_main_ph" autocomplete="new-password"></div>
         <p id="pin-strength" class="strength-msg mono"></p>
-        <div class="field"><input id="pin-duress" type="password" placeholder="Optional Duress PIN (decoy wallet)" data-i18n-ph="pc_dur_ph"></div>
+        <div class="field"><input id="pin-confirm" type="password" placeholder="Confirm Passcode" data-i18n-ph="pc_conf_ph" autocomplete="new-password"></div>
         <button type="button" id="btn-save-pin" class="btn primary pill-btn full" disabled data-i18n="btn_save_pc">Save Passcode</button>
       </div>
     </section>
 
+    <!-- SETTINGS SUB-VIEW: RECOVERY PHRASE & KEYS (On-Demand Decrypt + Seed Verification) -->
     <section id="v-set-recovery" class="view">
       <div class="sub-head">
         <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
@@ -506,15 +701,21 @@
           <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 11-7.8 7.8 5.5 5.5 0 017.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
         </div>
         <h3 data-i18n="rec_lock_h">Protected Recovery Secrets</h3>
-        <p class="muted card-desc" data-i18n="rec_lock_p">Never share your 12-word Recovery Phrase or Secret Key. Authenticate using your active security policy to reveal.</p>
+        <p class="muted card-desc" data-i18n="rec_lock_p">Decrypted on demand directly from your local encrypted vault — never cached in session memory. Auto-hides after 30 seconds.</p>
         <div id="rec-policy-hint" class="pf-box rec-policy-hint">
-          <strong id="rec-pol-title" class="is-info">Security Verification Required</strong>
-          <div id="rec-pol-desc" class="muted">Requires Wallet Passcode (and Mobile Passkey if enabled).</div>
+          <strong id="rec-pol-title" class="is-info">Local Vault Passcode Required</strong>
+          <div id="rec-pol-desc" class="muted">Enter your Browser Passcode to decrypt and verify your 12-word phrase against on-chain keys.</div>
         </div>
         <button type="button" id="btn-rec-reveal" class="btn primary pill-btn full" disabled data-i18n="rec_btn_reveal">Authenticate &amp; Reveal Secrets</button>
       </div>
 
       <div id="rec-revealed" class="hidden">
+        <!-- On-Chain Seed Match / Divergence Banner -->
+        <div id="rec-verify-banner" class="rec-warn hidden mb-sm">
+          <strong id="rec-verify-title">Checking on-chain key alignment…</strong>
+          <p id="rec-verify-desc" class="muted"></p>
+        </div>
+
         <div class="card stagger-1">
           <div class="row-between rec-bar">
             <strong class="item-title" data-i18n="rec_seed_h">12-Word Recovery Phrase</strong>
@@ -535,11 +736,11 @@
 
         <div class="card stagger-2">
           <div class="secret-kv">
-            <div class="row-between"><span class="muted">Stellar Owner Secret (S…)</span><button type="button" id="btn-rec-copy-sk" class="mini-pill" data-i18n="copy">Copy</button></div>
+            <div class="row-between"><span class="muted">Stellar Checking Secret (S…)</span><button type="button" id="btn-rec-copy-sk" class="mini-pill" data-i18n="copy">Copy</button></div>
             <code id="rec-owner-sk" class="secret-code">—</code>
           </div>
           <div class="secret-kv">
-            <div class="row-between"><span class="muted">Smart Wallet Contract (C…)</span><button type="button" id="btn-rec-copy-cid" class="mini-pill" data-i18n="copy">Copy</button></div>
+            <div class="row-between"><span class="muted">Quantum Vault Contract (C…)</span><button type="button" id="btn-rec-copy-cid" class="mini-pill" data-i18n="copy">Copy</button></div>
             <code id="rec-contract-id" class="secret-code">—</code>
           </div>
           <div id="rec-pq-wrap" class="secret-kv hidden">
@@ -550,19 +751,7 @@
       </div>
     </section>
 
-    <section id="v-set-shamir" class="view">
-      <div class="sub-head">
-        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
-        <h2 data-i18n="shm_h">Shamir 2-of-3</h2>
-        <span class="sub-spacer"></span>
-      </div>
-      <div class="card stagger-1">
-        <p class="muted card-desc" data-i18n="shm_sub">Any 2 of 3 shares restore your ML-DSA-44 seed; 1 share reveals nothing.</p>
-        <button type="button" id="btn-shamir" class="btn primary pill-btn full" disabled data-i18n="btn_gen_shm">Generate 3 Offline Shares</button>
-        <pre id="shamir-out" class="out">Enable Quantum Shield first to split recovery shares.</pre>
-      </div>
-    </section>
-
+    <!-- SETTINGS SUB-VIEW: ADDRESS BOOK (Deletes call set_trusted_contact(addr, false) on-chain!) -->
     <section id="v-set-contacts" class="view">
       <div class="sub-head">
         <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
@@ -577,25 +766,24 @@
       <ul id="contact-list" class="list stagger-2"></ul>
     </section>
 
+    <!-- SETTINGS SUB-VIEW: CONNECTED WEBSITES & EXPLORER -->
     <section id="v-set-dapps" class="view">
       <div class="sub-head">
         <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
-        <h2 data-i18n="dp_h">dApps &amp; Watchdog</h2>
+        <h2 data-i18n="dp_h">Connected Websites</h2>
         <span class="sub-spacer"></span>
       </div>
       <div class="card stagger-1">
-        <h3>Connected Websites</h3>
+        <h3 data-i18n="dp_sites_h">Authorized dApps</h3>
         <ul id="dapp-list" class="list"></ul>
       </div>
       <div class="card stagger-2">
-        <h3>Relayer &amp; Watchdog 24/7</h3>
-        <pre id="relayer-out" class="out">Checking /api/health…</pre>
-        <div class="row-gap mt-sm">
-          <button type="button" id="btn-watchdog" class="btn ok pill-btn sm" disabled data-i18n="btn_reg_wd">Register Watchdog</button>
-          <button type="button" id="btn-x402-probe" class="btn secondary pill-btn sm" data-i18n="btn_probe_x402">Probe x402</button>
-          <a id="expert-link" class="btn ghost pill-btn sm" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer">Explorer ↗</a>
+        <h3 data-i18n="dp_exp_h">Block Explorer</h3>
+        <p class="muted card-desc" data-i18n="dp_exp_p">Inspect your Checking account and Quantum Vault directly on Stellar Expert.</p>
+        <div class="stack-sm">
+          <a id="expert-link" class="btn secondary pill-btn sm full" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer" data-i18n="dp_exp_chk">Open Checking on Explorer ↗</a>
+          <a id="expert-vault-link" class="btn ghost pill-btn sm full hidden" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer" data-i18n="dp_exp_vlt">Open Quantum Vault on Explorer ↗</a>
         </div>
-        <pre id="x402-ext-out" class="out hidden"></pre>
       </div>
     </section>
   </main>
@@ -641,7 +829,7 @@
     </form>
   </div>
 
-  <!-- UNIFIED TRANSACTION CONFIRMATION & SECURITY AUTH GATE -->
+  <!-- UNIFIED TRANSACTION CONFIRMATION & STEP-UP AUTH GATE -->
   <div id="tx-auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="txa-title">
     <form id="txa-form" class="modal-card txa-card">
       <div class="txa-head">
@@ -651,7 +839,7 @@
       <h3 id="txa-title">Confirm Transaction</h3>
       <div id="txa-rows" class="txa-rows"></div>
       <div id="txa-policy" class="txa-policy">
-        <strong id="txa-pol-title">Active Security Policy</strong>
+        <strong id="txa-pol-title">Transaction Review</strong>
         <p id="txa-pol-desc" class="muted"></p>
       </div>
       <div id="txa-pass-wrap" class="field">
@@ -666,10 +854,10 @@
     </form>
   </div>
 
-  <!-- MOBILE PASSKEY QR BRIDGE MODAL -->
+  <!-- MOBILE PASSKEY QR BRIDGE MODAL (Backed by background.js EXT_PASSKEY_START/STATUS/CANCEL) -->
   <div id="pk-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pkm-title">
     <div class="modal-card center-card pk-modal-card">
-      <span id="pkm-badge" class="dex-pill">MOBILE PASSKEY</span>
+      <span id="pkm-badge" class="dex-pill">0-GAS PASSKEY · P-256</span>
       <h3 id="pkm-title">Scan with Phone</h3>
       <p id="pkm-desc" class="muted" data-i18n="pk_qr_hint">Scan with your iPhone or Android camera, then confirm Face ID / Fingerprint.</p>
       <div class="pk-qr-ring">

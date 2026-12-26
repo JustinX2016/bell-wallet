@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Welcome to Bell Wallet — Setup</title>
+  <title>Welcome to Bell Wallet v4.0 — Setup</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="onboarding.css">
 </head>
@@ -11,7 +11,7 @@
     <div class="brand">
       <img src="assets/logo.svg" alt="Bell Wallet" width="28" height="28">
       <span>Bell <b>Wallet</b></span>
-      <span class="ver-tag">v3.4</span>
+      <span class="ver-tag">v4.0</span>
     </div>
     <div class="lang-pill" role="group" aria-label="Language">
       <button type="button" class="lang-btn active" data-lang="en">EN</button>
@@ -28,41 +28,50 @@
         <div class="step-bar" id="sb-4"></div>
       </div>
 
-      <!-- STEP 1: WELCOME -->
+      <!-- STEP 1: WELCOME OR RESTORE -->
       <div id="step-1" class="step-pane active">
         <img src="assets/icon-128.png" alt="" class="hero-icon">
         <span class="step-tag" data-i18n="ob_step1_tag">STEP 1 OF 4 · WELCOME</span>
         <h1 data-i18n="ob_step1_h">Welcome to Bell Wallet</h1>
-        <p class="sub" data-i18n="ob_step1_p">Your non-custodial Stellar wallet. Spend smoothly every day, and turn on post-quantum vault protection, daily limits, and Duress PIN whenever you need.</p>
+        <p class="sub" data-i18n="ob_step1_p">Instant Checking (G…) on Stellar Mainnet &amp; Testnet, plus an optional post-quantum ML-DSA-44 Vault (C…) with per-asset spending caps. Zero setup transactions required.</p>
         <div class="stack">
-          <button type="button" id="btn-go-create" class="btn primary full" data-i18n="ob_create_btn">Create a New Wallet</button>
+          <button type="button" id="btn-go-create" class="btn primary full" data-i18n="ob_create_btn">Create New Wallet (Instant)</button>
           <button type="button" id="btn-go-seed" class="btn ghost full" data-i18n="ob_seed_btn">Restore from 12-Word Seed Phrase</button>
           <button type="button" id="btn-go-restore" class="btn ghost full" data-i18n="ob_restore_btn">Restore Backup (.bellkey.json)</button>
           <input type="file" id="ob-file" accept=".json,.bellkey.json" hidden>
         </div>
+
+        <!-- 12-WORD SEED RESTORE (Auto-discovers deterministic + legacy Quantum Vaults!) -->
         <div id="ob-seed-panel" class="restore-panel hidden">
           <div class="field">
             <label for="ob-seed-in" data-i18n="ob_seed_lbl">12 or 24-Word Recovery Phrase (BIP-39 / SEP-0005)</label>
             <textarea id="ob-seed-in" rows="3" placeholder="Enter your 12 or 24 words separated by spaces…" data-i18n-ph="ob_seed_ph" spellcheck="false"></textarea>
           </div>
           <div class="field">
-            <label for="ob-seed-cid" data-i18n="ob_seed_cid_lbl">Existing Smart Wallet Contract ID (Optional — leave blank to deploy new)</label>
-            <input id="ob-seed-cid" type="text" placeholder="C… (optional)" spellcheck="false">
-          </div>
-          <div class="field">
             <label for="ob-seed-pass" data-i18n="ob_seed_pass_lbl">Browser Passcode (min 6 chars)</label>
-            <input id="ob-seed-pass" type="password" autocomplete="new-password" placeholder="Create or enter your passcode…">
+            <input id="ob-seed-pass" type="password" autocomplete="new-password" placeholder="Create or enter your passcode…" data-i18n-ph="pc_main_ph">
           </div>
-          <div class="grid2">
+          <details id="ob-seed-legacy-details" class="ob-details">
+            <summary data-i18n="ob_legacy_cid_sum">Manual Legacy Contract ID (v3.0–v3.4)</summary>
+            <p data-i18n="ob_legacy_cid_hint">Bell Wallet automatically discovers both deterministic v4.0 vaults and recent legacy vaults from your 12 words alone. Only enter a C… contract ID if you have an older custom deployment.</p>
+            <div class="field mt-sm">
+              <label for="ob-seed-cid" data-i18n="ob_seed_cid_lbl">Legacy Contract ID (Optional C…)</label>
+              <input id="ob-seed-cid" type="text" placeholder="C… (optional)" spellcheck="false">
+            </div>
+          </details>
+          <div id="ob-seed-status" class="log-box hidden"></div>
+          <div class="grid2 mt-sm">
             <button type="button" id="btn-ob-seed-cancel" class="btn ghost" data-i18n="cancel">Cancel</button>
             <button type="button" id="btn-ob-seed-go" class="btn primary" data-i18n="ob_seed_go">Restore Wallet</button>
           </div>
         </div>
+
+        <!-- .BELLKEY.JSON RESTORE -->
         <div id="ob-restore-panel" class="restore-panel hidden">
           <p id="ob-restore-fname" class="muted"></p>
           <div class="field">
             <label for="ob-restore-pass" data-i18n="ob_rest_pass_lbl">Backup Password</label>
-            <input id="ob-restore-pass" type="password" autocomplete="off" placeholder="Enter password to decrypt…">
+            <input id="ob-restore-pass" type="password" autocomplete="off" placeholder="Enter password to decrypt…" data-i18n-ph="ob_rest_pass_ph">
           </div>
           <div class="grid2">
             <button type="button" id="btn-ob-restore-cancel" class="btn ghost" data-i18n="cancel">Cancel</button>
@@ -72,114 +81,123 @@
         <div id="ob-s1-err" class="log-box is-danger hidden"></div>
       </div>
 
-      <!-- STEP 2: ACCOUNT NAME & SECURITY MODE -->
+      <!-- STEP 2: INSTANT 12-WORD RECOVERY PHRASE (0 ON-CHAIN TXs) -->
       <div id="step-2" class="step-pane">
-        <span class="step-tag" data-i18n="ob_step2_tag">STEP 2 OF 4 · ACCOUNT &amp; PROTECTION</span>
-        <h1 data-i18n="ob_step2_h">Name your wallet &amp; pick your protection</h1>
+        <span class="step-tag" data-i18n="ob_step2_tag">STEP 2 OF 4 · RECOVERY PHRASE (0-TX)</span>
+        <h1 data-i18n="ob_step2_h">Back up your 12-word phrase</h1>
+        <p class="sub" data-i18n="ob_step2_p">Generated offline on your device in under 1 second. These 12 words recover both your Checking (G…) account and any deterministic Quantum Vault (C…).</p>
+
         <div class="field">
           <label for="ob-name" data-i18n="ob_acc_name">Account Name</label>
           <input id="ob-name" type="text" value="Main Wallet" maxlength="28">
         </div>
-        <div class="choice-grid">
-          <button type="button" class="choice-card selected" data-mode="shield">
-            <div class="choice-head">
-              <strong data-i18n="ob_mode_pq_t">Quantum Shield</strong>
-              <span class="choice-tag" data-i18n="ob_rec_tag">Recommended</span>
-            </div>
-            <span data-i18n="ob_mode_pq_p">Activates post-quantum ML-DSA-44 immediately with a daily spending limit and unknown-address cap.</span>
-          </button>
-          <button type="button" class="choice-card" data-mode="standard">
-            <div class="choice-head">
-              <strong data-i18n="ob_mode_std_t">Standard Mode</strong>
-              <span class="choice-tag muted-tag" data-i18n="ob_fast_tag">Instant</span>
-            </div>
-            <span data-i18n="ob_mode_std_p">Unrestricted everyday Stellar wallet. Upgrade to Quantum Shield anytime in Settings.</span>
-          </button>
-        </div>
-        <div id="ob-pq-opts" class="grid2">
-          <div class="field">
-            <label for="ob-limit" data-i18n="sh_lim">Daily Limit (XLM)</label>
-            <input id="ob-limit" type="number" min="1" step="1" value="5">
-          </div>
-          <div class="field">
-            <label for="ob-untrusted" data-i18n="sh_unt">Unknown-Address Cap (XLM)</label>
-            <input id="ob-untrusted" type="number" min="0" step="0.5" value="2">
-          </div>
-        </div>
-        <div class="foot-nav">
-          <button type="button" class="btn ghost" id="btn-s2-back" data-i18n="back">Back</button>
-          <button type="button" class="btn primary" id="btn-s2-next" data-i18n="ob_next">Continue</button>
-        </div>
-      </div>
 
-      <!-- STEP 3: PASSCODE + FRIENDLY PROGRESS CHECKLIST -->
-      <div id="step-3" class="step-pane">
-        <span class="step-tag" data-i18n="ob_step3_tag">STEP 3 OF 4 · BROWSER PASSCODE</span>
-        <h1 data-i18n="ob_step3_h">Set a passcode</h1>
-        <p class="sub" data-i18n="ob_step3_p">Used to unlock Bell Wallet locally on this browser. Choose a strong passphrase or a quick 6-digit PIN.</p>
-
-        <details class="ob-details">
-          <summary data-i18n="ob_kdf_summary">How is your passcode protected?</summary>
-          <p data-i18n="ob_kdf_body">Your keys never leave this device. They are encrypted locally using Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM.</p>
-        </details>
-
-        <div class="field">
-          <label for="ob-pass" data-i18n="ob_pass_lbl">Main Passcode or 6-Digit PIN</label>
-          <input id="ob-pass" type="password" autocomplete="new-password" placeholder="Min 6 characters" data-i18n-ph="pc_main_ph">
-        </div>
-        <div class="field">
-          <label for="ob-pass2" data-i18n="ob_pass2_lbl">Confirm Passcode</label>
-          <input id="ob-pass2" type="password" autocomplete="new-password" placeholder="Re-enter passcode…" data-i18n-ph="ob_pass2_ph">
-        </div>
-        <div id="ob-strength" class="strength is-muted" data-i18n="ob_str_idle">Enter at least 6 characters</div>
-        <div class="field">
-          <label for="ob-duress" data-i18n="ob_duress_lbl">Duress PIN (Optional — opens a 12.5 XLM decoy wallet)</label>
-          <input id="ob-duress" type="password" autocomplete="new-password" placeholder="Optional secondary PIN" data-i18n-ph="pc_dur_ph">
-        </div>
-
-        <div class="foot-nav">
-          <button type="button" class="btn ghost" id="btn-s3-back" data-i18n="back">Back</button>
-          <button type="button" class="btn primary" id="btn-s3-deploy" data-i18n="ob_deploy_btn">Create Bell Wallet</button>
-        </div>
-
-        <!-- Friendly 4-Step Progress Checklist -->
-        <ul id="ob-progress" class="progress-list hidden">
-          <li id="ps-1"><span class="p-dot"></span><span data-i18n="ps_1">Creating Stellar Testnet account</span></li>
-          <li id="ps-2"><span class="p-dot"></span><span data-i18n="ps_2">Setting up smart wallet contract</span></li>
-          <li id="ps-3"><span class="p-dot"></span><span data-i18n="ps_3">Adding 30 XLM test balance</span></li>
-          <li id="ps-4"><span class="p-dot"></span><span data-i18n="ps_4">Enabling protection &amp; encrypting vault</span></li>
-        </ul>
-
-        <details id="ob-tech-details" class="ob-details hidden">
-          <summary data-i18n="ob_tech_summary">Show technical details</summary>
-          <div id="ob-deploy-log" class="log-box"></div>
-        </details>
-      </div>
-
-      <!-- STEP 4: BACKUP & READY -->
-      <div id="step-4" class="step-pane">
-        <div class="done-badge" aria-hidden="true">
-          <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>
-        </div>
-        <span class="step-tag" data-i18n="ob_step4_tag">STEP 4 OF 4 · BACKUP &amp; READY</span>
-        <h1 data-i18n="ob_step4_h">Your Bell Wallet is ready</h1>
-        <p class="sub" data-i18n="ob_step4_p">Save your 12-word Recovery Phrase offline and download your encrypted .bellkey.json backup so you can restore anytime.</p>
-        <div id="ob-seed-card" class="ob-seed-card hidden">
+        <div class="ob-seed-card">
           <div class="ob-seed-head">
             <strong data-i18n="rec_seed_h">12-Word Recovery Phrase</strong>
             <span class="choice-tag">BIP-39 · SEP-0005</span>
           </div>
-          <div id="ob-seed-grid" class="seed-grid is-blurred"></div>
+          <div id="ob-new-seed-grid" class="seed-grid"></div>
           <div class="grid2 mt-sm">
-            <button type="button" id="btn-ob-seed-toggle" class="btn ghost sm" data-i18n="ob_seed_reveal">Reveal 12 Words</button>
-            <button type="button" id="btn-ob-seed-copy" class="btn ghost sm" data-i18n="rec_copy_seed">Copy 12 Words</button>
+            <button type="button" id="btn-ob-s2-copy" class="btn ghost sm" data-i18n="rec_copy_seed">Copy 12 Words</button>
+            <button type="button" id="btn-ob-s2-regen" class="btn ghost sm" data-i18n="ob_regen_seed">New Phrase</button>
           </div>
         </div>
-        <div id="ob-summary" class="log-box"></div>
-        <div class="tip-box" data-i18n="ob_pin_tip">Tip: Open Chrome's Extensions menu in the toolbar and pin Bell Wallet for 1-click access on any Stellar dApp.</div>
-        <div class="stack mt-md">
-          <button type="button" id="btn-ob-backup" class="btn primary full" data-i18n="ob_dl_backup">Download Encrypted Backup (.bellkey.json)</button>
-          <a href="https://bell.astroteam.site/wallet/app/" target="_blank" rel="noreferrer" class="btn ghost full" data-i18n="ob_finish">Open Web Studio ↗</a>
+
+        <label class="chk-row" for="ob-seed-saved-chk">
+          <input type="checkbox" id="ob-seed-saved-chk">
+          <span data-i18n="ob_saved_chk">I wrote down all 12 words in order and stored them offline.</span>
+        </label>
+
+        <div class="foot-nav">
+          <button type="button" class="btn ghost" id="btn-s2-back" data-i18n="back">Back</button>
+          <button type="button" class="btn primary" id="btn-s2-next" disabled data-i18n="ob_verify_next">Verify Backup →</button>
+        </div>
+      </div>
+
+      <!-- STEP 3: MANDATORY 2-WORD BACKUP VERIFICATION QUIZ -->
+      <div id="step-3" class="step-pane">
+        <span class="step-tag" data-i18n="ob_step3_tag">STEP 3 OF 4 · BACKUP CHECK</span>
+        <h1 data-i18n="ob_step3_h">Verify 2 words from your phrase</h1>
+        <p class="sub" data-i18n="ob_step3_p">Confirm your offline backup before encrypting this wallet. Select or type the exact words matching the positions below.</p>
+
+        <div class="quiz-box">
+          <div class="quiz-item">
+            <label id="quiz-lbl-1" for="quiz-in-1">Word #1</label>
+            <input id="quiz-in-1" type="text" autocomplete="off" spellcheck="false" placeholder="Type or tap word below…" data-i18n-ph="ob_quiz_ph">
+            <div id="quiz-chips-1" class="quiz-chips"></div>
+          </div>
+          <div class="quiz-item">
+            <label id="quiz-lbl-2" for="quiz-in-2">Word #2</label>
+            <input id="quiz-in-2" type="text" autocomplete="off" spellcheck="false" placeholder="Type or tap word below…" data-i18n-ph="ob_quiz_ph">
+            <div id="quiz-chips-2" class="quiz-chips"></div>
+          </div>
+        </div>
+
+        <div id="ob-quiz-err" class="log-box is-danger hidden"></div>
+
+        <div class="foot-nav mt-md">
+          <button type="button" class="btn ghost" id="btn-s3-back" data-i18n="back">Back</button>
+          <button type="button" class="btn primary" id="btn-s3-verify" data-i18n="ob_quiz_btn">Verify &amp; Continue</button>
+        </div>
+      </div>
+
+      <!-- STEP 4: SET LOCAL BROWSER PASSCODE & INSTANT READY -->
+      <div id="step-4" class="step-pane">
+        <!-- 4A: Passcode Form -->
+        <div id="s4-passcode-form">
+          <span class="step-tag" data-i18n="ob_step4_tag">STEP 4 OF 4 · BROWSER PASSCODE</span>
+          <h1 data-i18n="ob_step4_pass_h">Lock this browser</h1>
+          <p class="sub" data-i18n="ob_step4_pass_p">Choose a local passcode or 6-digit PIN to encrypt your wallet on this device. Works immediately on Mainnet &amp; Testnet.</p>
+
+          <details class="ob-details">
+            <summary data-i18n="ob_kdf_summary">How is your passcode protected?</summary>
+            <p data-i18n="ob_kdf_body">Your keys never leave this device. They are encrypted locally using Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM.</p>
+          </details>
+
+          <div class="field">
+            <label for="ob-pass" data-i18n="ob_pass_lbl">Passcode or 6-Digit PIN</label>
+            <input id="ob-pass" type="password" autocomplete="new-password" placeholder="Min 6 characters" data-i18n-ph="pc_main_ph">
+          </div>
+          <div class="field">
+            <label for="ob-pass2" data-i18n="ob_pass2_lbl">Confirm Passcode</label>
+            <input id="ob-pass2" type="password" autocomplete="new-password" placeholder="Re-enter passcode…" data-i18n-ph="ob_pass2_ph">
+          </div>
+          <div id="ob-strength" class="strength is-muted" data-i18n="ob_str_idle">Enter at least 6 characters</div>
+          <div id="ob-s4-err" class="log-box is-danger hidden"></div>
+
+          <div class="foot-nav">
+            <button type="button" class="btn ghost" id="btn-s4-back" data-i18n="back">Back</button>
+            <button type="button" class="btn primary" id="btn-s4-create" data-i18n="ob_deploy_btn">Create Bell Wallet</button>
+          </div>
+        </div>
+
+        <!-- 4B: Wallet Ready (0-TX Instant + Optional 1-Click Testnet Friendbot) -->
+        <div id="s4-ready" class="hidden">
+          <div class="done-badge" aria-hidden="true">
+            <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>
+          </div>
+          <span class="step-tag" data-i18n="ob_ready_tag">READY · MAINNET &amp; TESTNET</span>
+          <h1 data-i18n="ob_ready_h">Your Bell Wallet is ready</h1>
+          <p class="sub" data-i18n="ob_ready_p">Your Checking (G…) address works on Stellar Mainnet and Testnet immediately. Keep your 12-word phrase offline or download an encrypted .bellkey.json backup.</p>
+
+          <div id="ob-summary" class="log-box"></div>
+
+          <div id="ob-friendbot-card" class="fb-card mt-sm">
+            <div class="fb-copy">
+              <strong data-i18n="ob_fb_h">Trying Stellar Testnet?</strong>
+              <p class="muted" data-i18n="ob_fb_p">Optionally request 10,000 free Testnet XLM via Friendbot so you can activate a Quantum Vault (C…) and test 1-TX Swaps.</p>
+            </div>
+            <button type="button" id="btn-ob-friendbot" class="btn ok sm full mt-sm" data-i18n="ob_fb_btn">Fund Testnet Checking (+10,000 Test XLM)</button>
+            <div id="ob-fb-status" class="log-box hidden"></div>
+          </div>
+
+          <div class="tip-box" data-i18n="ob_pin_tip">Tip: Open Chrome's Extensions menu in the toolbar and pin Bell Wallet for 1-click access on any Stellar dApp.</div>
+
+          <div class="stack mt-md">
+            <button type="button" id="btn-ob-backup" class="btn primary full" data-i18n="ob_dl_backup">Download Encrypted Backup (.bellkey.json)</button>
+            <a href="https://bell.astroteam.site/wallet/" target="_blank" rel="noreferrer" class="btn ghost full" data-i18n="ob_finish">Open Bell Web Portal ↗</a>
+          </div>
         </div>
       </div>
     </section>

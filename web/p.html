@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bell Wallet · Mobile Passkey Signer</title>
+  <title>Bell Wallet · 0-Gas Passkey Signer (FIDO2 P-256)</title>
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
-  <link rel="stylesheet" href="./tokens.css?v=3.3.0">
+  <link rel="stylesheet" href="./tokens.css?v=4.0.0">
   <style>
     html, body {
       min-height: 100dvh;
@@ -160,7 +160,7 @@
   <main class="pk-card">
     <div class="pk-badge">
       <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg>
-      <span>bell.astroteam.site &middot; FIDO2 P-256</span>
+      <span>Bell Wallet &middot; 0-Gas Passkey Signer (FIDO2 P-256)</span>
     </div>
 
     <div id="pk-emblem" class="pk-emblem">
@@ -168,7 +168,7 @@
     </div>
 
     <h1 id="pk-title">Loading Passkey Request…</h1>
-    <p id="pk-sub" class="pk-sub">Verify with your device biometrics (Face ID, Touch ID, Fingerprint, or Bluetooth Phone Passkey).</p>
+    <p id="pk-sub" class="pk-sub">Optional 0-gas daily spend &amp; check-in signer using your device hardware passkey (Face ID, Touch ID, Fingerprint, or Bluetooth Hybrid Passkey).</p>
 
     <div id="pk-info" class="pk-info hidden">
       <div class="pk-row"><span>Action</span><strong id="pk-act">—</strong></div>
@@ -177,7 +177,7 @@
     </div>
 
     <div id="pk-actions" class="pk-actions hidden">
-      <button type="button" id="btn-pk-auth" class="pk-btn primary">Authenticate with Passkey</button>
+      <button type="button" id="btn-pk-auth" class="pk-btn primary">Approve with Passkey</button>
       <button type="button" id="btn-pk-platform" class="pk-btn hidden">Use This Device Biometrics</button>
       <button type="button" id="btn-pk-cancel" class="pk-btn ghost">Cancel</button>
     </div>
@@ -185,10 +185,10 @@
     <p id="pk-status" class="pk-status" role="status" aria-live="polite"></p>
 
     <div class="pk-foot">
-      Private passkey credentials stay inside your phone's hardware Secure Enclave / StrongBox. Only the public WebAuthn P-256 proof is sent back to your Chrome Extension.
+      Private passkey credentials stay inside your device's Secure Enclave / StrongBox (RP: bell.astroteam.site). Registration requires cryptographic Proof-of-Possession verified locally by Bell Wallet Extension before on-chain binding.
     </div>
   </main>
 
-  <script type="module" src="./passkey-bridge.js?v=3.3.0"></script>
+  <script type="module" src="./passkey-bridge.js?v=4.0.0"></script>
 </body>
 </html>

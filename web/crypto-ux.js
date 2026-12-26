@@ -1,13 +1,13 @@
-// Bell Wallet v3.2.1 — Offline Hardened Crypto UX & Zero-Data-Loss Vault Storage (Zero CDN)
-// * Hardened KDF v3: Memory-Hard 4 MB ROMix + PBKDF2-SHA256 (600,000 iter) + AES-256-GCM (backward-compatible v1/v2/v3!)
+// Bell Wallet v4.0 — Offline Hardened Crypto UX & Zero-Data-Loss Vault Storage (Zero CDN)
+// * Hardened KDF v3: Memory-Hard 4 MB ROMix + PBKDF2-SHA256 (600,000 iter) + AES-256-GCM (backward-compatible v1/v2/v3/v4!)
 // * Chrome Extension durable SSOT: chrome.storage.local (with automatic legacy IndexedDB migration + 3-slot Copy-on-Write encrypted backups)
-// * Multi-Account Safe Merge + Duress PIN preservation + Durable Address Book + GF(256) Shamir 2-of-3 + Web NFC + Offline QR SVG
+// * Checking (G...) + Quantum Vault (C...) multi-account merge, unified .bellkey.json schema, separate encrypted PQ secret vault & Cold-PQ support
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const DB_NAME = "bell_wallet_secure_v2";
 const STORE_NAME = "vaults";
-export const VAULT_SCHEMA_VERSION = 3;
+export const VAULT_SCHEMA_VERSION = 4;
 export const VAULT_STORAGE_KEY = "bell_vault_active";
 export const VAULT_BACKUPS_KEY = "bell_vault_backups";
 export const BOOK_STORAGE_KEY = "bell_address_book_v3";
@@ -129,6 +129,7 @@ export async function encryptPayload(obj, passphrase) {
     kdf: "MEMHARD-4MB-PBKDF2-SHA256-600000",
     cipher: "AES-256-GCM",
     walletId: obj.walletId || "",
+    ownerPub: obj.ownerPub || "",
     createdAt: new Date().toISOString(),
     salt: toHex(salt),
     iv: toHex(iv),
@@ -138,12 +139,17 @@ export async function encryptPayload(obj, passphrase) {
 
 export async function decryptPayload(bundle, passphrase) {
   const fmt = bundle?.format;
-  if (fmt !== "bell-wallet-key-v3" && fmt !== "bell-wallet-key-v2" && fmt !== "bell-wallet-key-v1") {
+  if (
+    fmt !== "bell-wallet-key-v4"
+    && fmt !== "bell-wallet-key-v3"
+    && fmt !== "bell-wallet-key-v2"
+    && fmt !== "bell-wallet-key-v1"
+  ) {
     throw new Error("Unsupported .bellkey.json format");
   }
   const salt = fromHex(bundle.salt);
   let key;
-  if (fmt === "bell-wallet-key-v3") {
+  if (fmt === "bell-wallet-key-v4" || fmt === "bell-wallet-key-v3") {
     key = await deriveAesKeyV3(passphrase, salt, ["decrypt"]);
   } else {
     const iter = fmt === "bell-wallet-key-v2" ? 200_000 : 100_000;
@@ -160,80 +166,223 @@ export async function decryptPayload(bundle, passphrase) {
   return JSON.parse(dec.decode(plain));
 }
 
+// ---------- Separate Encrypted PQ Secret Vault & Cold-PQ Separation Helpers ----------
+
+export async function encryptPqSecret(pqSkHex, vaultPassphrase) {
+  const cleanHex = String(pqSkHex || "").trim().replace(/^0x/i, "").toLowerCase();
+  const cleanPass = String(vaultPassphrase || "").trim();
+  if (!cleanHex || cleanHex.length % 2 !== 0 || !/^[0-9a-f]+$/.test(cleanHex)) {
+    throw new Error("Invalid ML-DSA-44 secret key hex");
+  }
+  if (cleanPass.length < 6) {
+    throw new Error("Vault Passphrase must be at least 6 characters");
+  }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveAesKeyV3(cleanPass, salt, ["encrypt"]);
+  const cipher = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(JSON.stringify({ pqSkHex: cleanHex }))),
+  );
+  return {
+    format: "bell-pq-secret-v1",
+    kdf: "MEMHARD-4MB-PBKDF2-SHA256-600000",
+    cipher: "AES-256-GCM",
+    createdAt: new Date().toISOString(),
+    salt: toHex(salt),
+    iv: toHex(iv),
+    ciphertext: toHex(cipher),
+  };
+}
+
+export async function decryptPqSecret(bundle, vaultPassphrase) {
+  if (!bundle || bundle.format !== "bell-pq-secret-v1") {
+    throw new Error("Unsupported PQ secret bundle format");
+  }
+  const cleanPass = String(vaultPassphrase || "").trim();
+  if (!cleanPass) throw new Error("Vault Passphrase is required");
+  const key = await deriveAesKeyV3(cleanPass, fromHex(bundle.salt), ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromHex(bundle.iv) }, key, fromHex(bundle.ciphertext));
+  const parsed = JSON.parse(dec.decode(plain));
+  if (!parsed || typeof parsed.pqSkHex !== "string" || !parsed.pqSkHex) {
+    throw new Error("Decrypted PQ secret bundle is empty");
+  }
+  return parsed.pqSkHex;
+}
+
+export function stripColdPqKey(account) {
+  if (!account || typeof account !== "object") throw new Error("Account object required");
+  const clean = sanitizeAccount(account);
+  if (!clean) throw new Error("Invalid account object");
+  return {
+    ...clean,
+    pqSkHex: "",
+    pqSeedHex: "",
+    pqEncryptedVault: null,
+    coldPqMode: true,
+  };
+}
+
 // ---------- Durable Multi-Account Snapshot Normalization & Safe Merge ----------
 
-function sanitizeAccount(raw) {
-  if (!raw || typeof raw !== "object" || !raw.walletId) return null;
+export function getAccountKey(acc) {
+  if (!acc || typeof acc !== "object") return "";
+  return String(acc.walletId || acc.ownerPub || acc.ownerSecret || "").trim();
+}
+
+function tryDeriveOwnerPub(ownerSecret) {
+  if (!ownerSecret || !/^S[A-Z2-7]{55}$/.test(ownerSecret)) return "";
+  try {
+    if (typeof globalThis !== "undefined" && globalThis.StellarSdk?.Keypair?.fromSecret) {
+      return globalThis.StellarSdk.Keypair.fromSecret(ownerSecret).publicKey();
+    }
+  } catch { /* ignore if SDK unavailable or non-StrKey mock secret */ }
+  return "";
+}
+
+export function sanitizeAccount(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const walletId = String(raw.walletId || "").trim();
+  const ownerSecret = String(raw.ownerSecret || "").trim();
+  const ownerPub = String(raw.ownerPub || "").trim() || tryDeriveOwnerPub(ownerSecret);
+  if (!walletId && !ownerPub && !ownerSecret) return null;
+
+  // Unify legacy Web Studio `.bellkey.json` (`mldsaPk` / `mldsaSk`) + Extension (`pqPkHex` / `pqSkHex`)
+  const coldPqMode = Boolean(raw.coldPqMode);
+  const pqPkHex = String(raw.pqPkHex || raw.mldsaPk || "").trim();
+  const pqSkHex = coldPqMode ? "" : String(raw.pqSkHex || raw.mldsaSk || "").trim();
+  const pqSeedHex = coldPqMode ? "" : String(raw.pqSeedHex || "").trim();
+  const pqEncryptedVault = (!coldPqMode && raw.pqEncryptedVault && typeof raw.pqEncryptedVault === "object" && raw.pqEncryptedVault.format === "bell-pq-secret-v1")
+    ? raw.pqEncryptedVault
+    : null;
+  const rawNet = String(raw.network || "testnet").trim().toLowerCase();
+  const network = (rawNet === "mainnet" || rawNet === "public") ? "mainnet" : "testnet";
+  const parsedIdx = Number(raw.vaultIndex ?? 0);
+  const vaultIndex = Number.isFinite(parsedIdx) && parsedIdx >= 0 ? Math.floor(parsedIdx) : 0;
+  const hasExplicitMode = raw.mode !== undefined && raw.mode !== null && raw.mode !== "";
+  const mode = hasExplicitMode ? Number(raw.mode) : ((walletId && (pqPkHex || pqSkHex || pqEncryptedVault)) ? 1 : 0);
+
   return {
     name: String(raw.name || "Main Wallet").slice(0, 40),
-    walletId: String(raw.walletId).trim(),
-    ownerSecret: String(raw.ownerSecret || ""),
-    ownerPub: String(raw.ownerPub || ""),
-    pqPkHex: String(raw.pqPkHex || ""),
-    pqSkHex: String(raw.pqSkHex || ""),
-    pqSeedHex: String(raw.pqSeedHex || ""),
+    walletId,
+    ownerSecret,
+    ownerPub,
+    pqPkHex,
+    pqSkHex,
+    pqSeedHex,
+    pqEncryptedVault,
     mnemonic: String(raw.mnemonic || "").trim(),
-    passkeyCredId: String(raw.passkeyCredId || ""),
-    passkeyLabel: String(raw.passkeyLabel || ""),
-    mode: Number(raw.mode ?? (raw.pqSkHex ? 1 : 0)),
+    passkeyCredId: String(raw.passkeyCredId || "").trim(),
+    passkeyLabel: String(raw.passkeyLabel || "").trim(),
+    coldPqMode,
+    network,
+    vaultIndex,
+    mode: Number.isFinite(mode) ? mode : 0,
     frozen: Boolean(raw.frozen),
-    duress: Boolean(raw.duress),
   };
 }
 
 /**
  * Merges incoming account(s) into an existing accounts list without EVER dropping
- * existing wallets or blanking already-saved post-quantum keys.
+ * existing wallets or blanking already-saved post-quantum keys (unless Cold-PQ or
+ * encrypted PQ vault separation is explicitly activated).
+ * Accounts are keyed by `walletId || ownerPub`, and upgrading a Checking-only account
+ * (`walletId: ""`) to a deployed Quantum Vault (`walletId: "C..."`) with the same
+ * `ownerPub` merges seamlessly in place without creating duplicates.
  */
 export function mergeVaultAccounts(existingList = [], incoming = []) {
-  const byId = new Map();
-  const order = [];
+  const list = [];
+
+  const findIndexFor = (acc) => {
+    if (acc.walletId) {
+      const byWid = list.findIndex((x) => x.walletId && x.walletId === acc.walletId);
+      if (byWid >= 0) return byWid;
+    }
+    if (acc.ownerPub) {
+      // Match an existing Checking-only account (or incoming Checking-only patch) for the same G... ownerPub
+      const byPub = list.findIndex((x) => x.ownerPub && x.ownerPub === acc.ownerPub && (!x.walletId || !acc.walletId));
+      if (byPub >= 0) return byPub;
+    }
+    const key = getAccountKey(acc);
+    return list.findIndex((x) => getAccountKey(x) === key);
+  };
+
   const ingest = (item, preferIncoming = false) => {
     const acc = sanitizeAccount(item);
     if (!acc) return;
-    if (!byId.has(acc.walletId)) {
-      order.push(acc.walletId);
-      byId.set(acc.walletId, acc);
+    const idx = findIndexFor(acc);
+    if (idx < 0) {
+      list.push(acc);
       return;
     }
-    const prev = byId.get(acc.walletId);
-    const merged = {
+    const prev = list[idx];
+    const coldPqMode = preferIncoming
+      ? (item && Object.prototype.hasOwnProperty.call(item, "coldPqMode") ? Boolean(acc.coldPqMode) : Boolean(prev.coldPqMode))
+      : Boolean(prev.coldPqMode);
+
+    let pqSkHex = "";
+    let pqSeedHex = "";
+    let pqEncryptedVault = null;
+    if (!coldPqMode) {
+      pqEncryptedVault = acc.pqEncryptedVault || prev.pqEncryptedVault || null;
+      // If caller explicitly stored a Vault-Passphrase-encrypted PQ bundle and cleared plaintext pqSkHex, keep plaintext stripped
+      if (preferIncoming && acc.pqEncryptedVault && !acc.pqSkHex) {
+        pqSkHex = "";
+        pqSeedHex = acc.pqSeedHex || "";
+      } else {
+        pqSkHex = acc.pqSkHex || prev.pqSkHex;
+        pqSeedHex = acc.pqSeedHex || prev.pqSeedHex;
+      }
+    }
+
+    const hasIncomingMode = preferIncoming && item && Object.prototype.hasOwnProperty.call(item, "mode") && item.mode !== undefined && item.mode !== null;
+    const hasIncomingNet = preferIncoming && item && Object.prototype.hasOwnProperty.call(item, "network") && item.network;
+    const hasIncomingIdx = preferIncoming && item && Object.prototype.hasOwnProperty.call(item, "vaultIndex") && item.vaultIndex !== undefined;
+
+    list[idx] = {
       name: (preferIncoming && acc.name) ? acc.name : (prev.name || acc.name),
-      walletId: prev.walletId,
+      walletId: acc.walletId || prev.walletId,
       ownerSecret: acc.ownerSecret || prev.ownerSecret,
       ownerPub: acc.ownerPub || prev.ownerPub,
       pqPkHex: acc.pqPkHex || prev.pqPkHex,
-      pqSkHex: acc.pqSkHex || prev.pqSkHex,
-      pqSeedHex: acc.pqSeedHex || prev.pqSeedHex,
+      pqSkHex,
+      pqSeedHex,
+      pqEncryptedVault,
       mnemonic: acc.mnemonic || prev.mnemonic,
       passkeyCredId: acc.passkeyCredId || prev.passkeyCredId,
       passkeyLabel: acc.passkeyLabel || prev.passkeyLabel,
-      mode: Math.max(Number(prev.mode || 0), Number(acc.mode || 0), (acc.pqSkHex || prev.pqSkHex) ? 1 : 0),
+      coldPqMode,
+      network: hasIncomingNet ? acc.network : (prev.network || acc.network),
+      vaultIndex: hasIncomingIdx ? acc.vaultIndex : (prev.vaultIndex ?? acc.vaultIndex ?? 0),
+      mode: hasIncomingMode ? acc.mode : Math.max(Number(prev.mode || 0), Number(acc.mode || 0)),
       frozen: preferIncoming ? Boolean(acc.frozen) : Boolean(prev.frozen),
-      duress: preferIncoming ? Boolean(acc.duress) : Boolean(prev.duress),
     };
-    byId.set(acc.walletId, merged);
   };
+
   for (const a of (Array.isArray(existingList) ? existingList : [existingList])) ingest(a, false);
   for (const a of (Array.isArray(incoming) ? incoming : [incoming])) ingest(a, true);
-  return order.map((id) => byId.get(id));
+  return list;
 }
 
-/** Upgrades any v1/v2/v3 decrypted snapshot into a consistent multi-account v3 shape. */
+/** Upgrades any v1/v2/v3/v4 decrypted snapshot into a consistent multi-account v4 shape. */
 export function normalizeVaultSnapshot(raw) {
   if (!raw || typeof raw !== "object") throw new Error("Empty vault snapshot");
   const baseList = Array.isArray(raw.accounts) && raw.accounts.length ? raw.accounts : [];
-  const topAcc = raw.walletId ? [raw] : [];
+  const topAcc = (raw.walletId || raw.ownerPub || raw.ownerSecret) ? [raw] : [];
   const accounts = mergeVaultAccounts(baseList, topAcc);
   if (!accounts.length) throw new Error("Vault snapshot contains no valid accounts");
-  const activeWalletId = accounts.some((a) => a.walletId === raw.activeWalletId)
-    ? raw.activeWalletId
-    : (accounts.some((a) => a.walletId === raw.walletId) ? raw.walletId : accounts[0].walletId);
-  const active = accounts.find((a) => a.walletId === activeWalletId) || accounts[0];
+
+  const wantedKey = String(raw.activeAccountKey || raw.activeWalletId || raw.walletId || raw.ownerPub || "").trim();
+  const active = accounts.find((a) => (
+    (wantedKey && a.walletId && a.walletId === wantedKey)
+    || (wantedKey && a.ownerPub && a.ownerPub === wantedKey)
+    || (wantedKey && getAccountKey(a) === wantedKey)
+  )) || accounts[0];
+
   return {
     schemaVersion: VAULT_SCHEMA_VERSION,
     version: VAULT_SCHEMA_VERSION,
     activeWalletId: active.walletId,
+    activeAccountKey: getAccountKey(active),
     accounts,
     ...active,
   };
@@ -307,6 +456,7 @@ async function pushEncryptedBackup(prevRecord) {
     backedUpAt: new Date().toISOString(),
     schemaVersion: prevRecord.schemaVersion || 2,
     walletId: prevRecord.walletId || "",
+    ownerPub: prevRecord.ownerPub || "",
     record: prevRecord,
   };
   if (hasChromeLocal()) {
@@ -332,40 +482,22 @@ export async function listVaultBackups() {
   return Array.isArray(list) ? list : [];
 }
 
-export async function savePinVault(snapshot, pin, duressPin = "", opts = {}) {
+// Note: Duress Decoy PIN generation was removed in v4.0 (extra positional args are safely ignored for backward compatibility).
+export async function savePinVault(snapshot, pin, _legacyUnused = "", _opts = {}) {
   const cleanPin = String(pin || "").trim();
-  const cleanDuress = String(duressPin || "").trim();
   if (cleanPin.length < 6) throw new Error("Passcode / PIN must be at least 6 characters");
-  if (cleanDuress && (cleanDuress.length < 6 || cleanDuress === cleanPin)) {
-    throw new Error("Duress PIN must be at least 6 characters and different from main passcode");
-  }
 
   const prevRecord = await readVaultRecord();
   const normalized = normalizeVaultSnapshot(snapshot);
   const encrypted = await encryptPayload(normalized, cleanPin);
 
-  let duressSalt = "";
-  let duressHash = "";
-  let duressKdf = "v3";
-  if (cleanDuress) {
-    const ds = crypto.getRandomValues(new Uint8Array(16));
-    duressSalt = toHex(ds);
-    const mixed = await memoryHardMix(enc.encode(cleanDuress), ds);
-    duressHash = toHex(mixed);
-  } else if (opts.preserveDuress && prevRecord?.duressHash && prevRecord?.duressSalt) {
-    duressSalt = prevRecord.duressSalt;
-    duressHash = prevRecord.duressHash;
-    duressKdf = prevRecord.duressKdf || "v3";
-  }
-
   const record = {
     schemaVersion: VAULT_SCHEMA_VERSION,
     walletId: normalized.activeWalletId || "",
+    ownerPub: normalized.ownerPub || "",
+    activeAccountKey: normalized.activeAccountKey || "",
     accountCount: normalized.accounts.length,
     encrypted,
-    duressSalt,
-    duressHash,
-    duressKdf,
     updatedAt: new Date().toISOString(),
   };
 
@@ -398,28 +530,13 @@ export async function hasPinVault() {
 export async function unlockPinVault(enteredPin) {
   const rec = await readVaultRecord();
   if (!rec) throw new Error("No local PIN/Passcode vault saved on this device");
-
-  if (rec.duressHash && rec.duressSalt) {
-    const ds = fromHex(rec.duressSalt);
-    let candidate;
-    if (rec.duressKdf === "v3") {
-      candidate = toHex(await memoryHardMix(enc.encode(enteredPin), ds));
-    } else {
-      const merged = new Uint8Array(ds.length + enteredPin.length);
-      merged.set(ds, 0);
-      merged.set(enc.encode(enteredPin), ds.length);
-      candidate = toHex(await sha256(merged));
-    }
-    if (candidate === rec.duressHash) {
-      return { mode: "duress", walletId: rec.walletId };
-    }
-  }
+  // Legacy `rec.duressHash` / `rec.duressSalt` fields (if present from v3.x) are safely ignored.
   const raw = await decryptPayload(rec.encrypted, enteredPin);
   const snapshot = normalizeVaultSnapshot(raw);
   return { mode: "normal", snapshot, payload: snapshot };
 }
 
-/** Verifies whether `enteredPin` unlocks the stored normal vault (returns true/false; rejects Duress PIN). */
+/** Verifies whether `enteredPin` unlocks the stored vault (returns true/false). */
 export async function verifyPinVaultPasscode(enteredPin) {
   if (!enteredPin) return false;
   try {
@@ -485,7 +602,7 @@ export function resolveLabelForAddress(address) {
   return found ? found.label : "";
 }
 
-// ---------- GF(256) Shamir 2-of-3 Secret Sharing (AES poly 0x11b) ----------
+// ---------- GF(256) Shamir 2-of-3 Secret Sharing (Retained for Legacy Web Studio Compatibility) ----------
 
 function gfMul(a, b) {
   let p = 0;
@@ -536,20 +653,20 @@ export function shamirSplit2of3(secretBytes) {
 export function shamirCombine2of3(shareA, shareB) {
   const parse = (str) => {
     const parts = String(str || "").trim().split("-");
-    if (parts.length !== 3 || parts[0] !== "BW2") throw new Error("Sai định dạng mảnh Shamir (BW2-x-hex)");
+    if (parts.length !== 3 || parts[0] !== "BW2") throw new Error("Invalid Shamir share format (BW2-x-hex)");
     const x = Number(parts[1]);
-    if (![1, 2, 3].includes(x)) throw new Error("Chỉ số mảnh Shamir không hợp lệ");
+    if (![1, 2, 3].includes(x)) throw new Error("Invalid Shamir share index");
     return { x, y: fromHex(parts[2]) };
   };
   const a = parse(shareA);
   const b = parse(shareB);
-  if (a.x === b.x) throw new Error("Cần 2 mảnh KHÁC nhau để khôi phục");
-  if (a.y.length !== b.y.length) throw new Error("Độ dài 2 mảnh không khớp");
+  if (a.x === b.x) throw new Error("Two distinct shares are required");
+  if (a.y.length !== b.y.length) throw new Error("Share lengths do not match");
 
   const denom = a.x ^ b.x;
   const invDen = gfInv(denom);
-  const l0 = gfMul(b.x, invDen); // b.x / (a.x ^ b.x)
-  const l1 = gfMul(a.x, invDen); // a.x / (a.x ^ b.x)
+  const l0 = gfMul(b.x, invDen);
+  const l1 = gfMul(a.x, invDen);
   const out = new Uint8Array(a.y.length);
   for (let i = 0; i < out.length; i += 1) {
     out[i] = gfMul(a.y[i], l0) ^ gfMul(b.y[i], l1);
@@ -564,17 +681,17 @@ export function isNfcSupported() {
 }
 
 export async function nfcWriteText(text) {
-  if (!isNfcSupported()) throw new Error("Trình duyệt/thiết bị này không hỗ trợ Web NFC (hỗ trợ trên Chrome Android).");
+  if (!isNfcSupported()) throw new Error("Web NFC is not supported on this browser/device.");
   const ndef = new window.NDEFReader();
   await ndef.write({ records: [{ recordType: "text", data: text }] });
 }
 
 export async function nfcReadText() {
-  if (!isNfcSupported()) throw new Error("Thiết bị không hỗ trợ Web NFC.");
+  if (!isNfcSupported()) throw new Error("Web NFC is not supported on this device.");
   const ndef = new window.NDEFReader();
   await ndef.scan();
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Hết thời gian chờ chạm thẻ NFC (20s)")), 20_000);
+    const timer = setTimeout(() => reject(new Error("NFC scan timed out (20s)")), 20_000);
     ndef.onreading = (ev) => {
       clearTimeout(timer);
       for (const rec of ev.message.records) {
@@ -583,11 +700,11 @@ export async function nfcReadText() {
           return;
         }
       }
-      reject(new Error("Thẻ NFC không chứa dữ liệu text Bell Wallet"));
+      reject(new Error("NFC tag does not contain Bell Wallet text data"));
     };
     ndef.onreadingerror = () => {
       clearTimeout(timer);
-      reject(new Error("Lỗi đọc thẻ NFC — thử chạm lại sát mặt lưng máy"));
+      reject(new Error("NFC read failed — hold tag closer to device"));
     };
   });
 }
@@ -604,7 +721,6 @@ const QR_SPEC = [
   { size: 41, dataBytes: 136, ecBytes: 18, blocks: 2, align: [6, 34] },
 ];
 
-// GF(256) with QR polynomial 0x11d
 const QR_EXP = new Uint8Array(512);
 const QR_LOG = new Uint8Array(256);
 (() => {
@@ -653,7 +769,6 @@ export function renderQrSvg(text, px = 192) {
   if (!ver) throw new Error("QR payload exceeds Version 6-L capacity (134 bytes)");
   const spec = QR_SPEC[ver];
 
-  // Bit stream: 0100 (Byte mode) + 8-bit len + bytes + terminator + pad
   const bits = [];
   const pushBits = (val, n) => { for (let i = n - 1; i >= 0; i -= 1) bits.push((val >> i) & 1); };
   pushBits(0b0100, 4);
@@ -718,7 +833,6 @@ export function renderQrSvg(text, px = 192) {
   for (let i = 8; i < n - 8; i += 1) { setFn(6, i, i % 2 === 0); setFn(i, 6, i % 2 === 0); }
   setFn(n - 8, 8, 1);
 
-  // Format bits for ECC-L (01) + Mask 0 (000) => precomputed 15-bit BCH + XOR 0x5412 = 0x77c4 (111011111000100)
   const fmt = 0b111011111000100;
   for (let i = 0; i <= 5; i += 1) setFn(8, i, (fmt >> (14 - i)) & 1);
   setFn(8, 7, (fmt >> 8) & 1);
@@ -728,7 +842,6 @@ export function renderQrSvg(text, px = 192) {
   for (let i = 0; i < 8; i += 1) setFn(8, n - 1 - i, (fmt >> i) & 1);
   for (let i = 8; i < 15; i += 1) setFn(n - 15 + i, 8, (fmt >> i) & 1);
 
-  // Place data bits with Mask 0: (r + c) % 2 == 0
   let bitIdx = 0;
   const totalBits = allBytes.length * 8;
   let up = true;

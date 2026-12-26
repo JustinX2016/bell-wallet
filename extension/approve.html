@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Bell Wallet — Approval Request</title>
+  <title>Bell Wallet v4.0 — Approval Request</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="popup.css">
 </head>
@@ -47,20 +47,6 @@
         <input id="approve-pass" type="password" autocomplete="current-password" placeholder="Enter your passcode or 6-digit PIN">
       </div>
       <p id="approve-err" class="err-line hidden"></p>
-    </div>
-
-    <div id="approve-pk-card" class="card center-card hidden">
-      <span class="dex-pill">MOBILE PASSKEY 2FA</span>
-      <h3>Confirm on Your Phone</h3>
-      <p class="muted">Scan with iPhone / Android camera to approve this dApp signature.</p>
-      <div class="pk-qr-ring">
-        <div id="approve-pk-qr" class="qr-center pk-qr-inner"></div>
-      </div>
-      <div class="pk-wait-line">
-        <span class="radar-dot" aria-hidden="true"></span>
-        <span id="approve-pk-status">Waiting for phone biometric approval…</span>
-      </div>
-      <button type="button" id="btn-approve-hybrid" class="btn secondary pill-btn sm full mt-sm">Or open Bluetooth / Windows Hello ↗</button>
     </div>
   </main>
 

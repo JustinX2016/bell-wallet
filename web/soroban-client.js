@@ -1,0 +1,1051 @@
+// Bell Wallet v4.0 — Shared Soroban & Horizon Core Client (Zero CDN, 100% Browser + Node ESM Safe)
+// Direct Stellar Mainnet & Testnet RPC/Horizon queries, deterministic C... vault prediction,
+// legacy vault discovery, 1-TX Horizon DEX quotes, unified activity feed & local WebCrypto P-256 WebAuthn PoP verifier.
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const DUMMY_SOURCE_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+const RELAYER_ORACLE_FALLBACK = "https://bell.astroteam.site/api/oracle/prices";
+
+// ---------- Network Registry ----------
+
+export const NETWORKS = Object.freeze({
+  testnet: Object.freeze({
+    id: "testnet",
+    network: "TESTNET",
+    label: "Testnet",
+    rpc: "https://soroban-testnet.stellar.org",
+    horizon: "https://horizon-testnet.stellar.org",
+    passphrase: "Test SDF Network ; September 2015",
+    usdcIssuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    nativeSac: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    usdcSac: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    explorer: "https://stellar.expert/explorer/testnet",
+    supportsQuantumVault: true,
+  }),
+  mainnet: Object.freeze({
+    id: "mainnet",
+    network: "PUBLIC",
+    label: "Mainnet",
+    rpc: "https://mainnet.sorobanrpc.com",
+    horizon: "https://horizon.stellar.org",
+    passphrase: "Public Global Stellar Network ; September 2015",
+    usdcIssuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    nativeSac: "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA",
+    usdcSac: "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+    explorer: "https://stellar.expert/explorer/public",
+    supportsQuantumVault: false,
+  }),
+});
+
+export function getNet(networkId = "testnet") {
+  if (networkId && typeof networkId === "object" && networkId.rpc && networkId.horizon && networkId.passphrase) {
+    return networkId;
+  }
+  const norm = String(networkId || "testnet").trim().toLowerCase();
+  return (norm === "mainnet" || norm === "public") ? NETWORKS.mainnet : NETWORKS.testnet;
+}
+
+// ---------- Bell Wallet Protocol Constants ----------
+
+export const CONTEXT_STR = "bell-wallet-v2";
+export const CONTEXT_BYTES = enc.encode(CONTEXT_STR);
+export const ASSET_PRIMARY = 1;
+export const ASSET_XLM = 2;
+export const MIN_EXIT_COOLDOWN = 17_280;
+
+export const ACT_SEND_PQ = 1;
+export const ACT_SET_ROOT = 2;
+export const ACT_SET_LIMIT = 3;
+export const ACT_SET_SCHEDULE = 4;
+export const ACT_SET_PASSKEY = 5;
+export const ACT_UNFREEZE = 6;
+export const ACT_INSTANT_EXIT = 7;
+export const ACT_DISABLE_SHIELD = 8;
+export const ACT_ROTATE_MLDSA = 9;
+export const ACT_ADD_ASSET = 10;
+export const ACT_ABORT_INHERIT = 11;
+export const ACT_SET_SUBCARD = 12;
+export const ACT_SET_YIELD = 13;
+export const ACT_YIELD_DEPOSIT = 14;
+export const ACT_ROTATE_OWNER = 15;
+export const ACT_SET_GUARDIANS = 16;
+export const ACT_APPROVE_REC = 17;
+export const ACT_SET_TRUSTED = 18;
+export const ACT_SET_UNTRUSTED_CAP = 19;
+export const ACT_PASSKEY_CHECKIN = 20;
+export const ACT_PASSKEY_SEND = 21;
+export const ACT_PASSKEY_EXIT = 22;
+export const ACT_SET_ASSET_LIMIT = 23;
+
+// ---------- SDK Resolver ----------
+
+function resolveSdk(S) {
+  const sdk = S || (typeof globalThis !== "undefined" ? globalThis.StellarSdk : null);
+  if (!sdk || !sdk.xdr || !sdk.Address) {
+    throw new Error("StellarSdk is not loaded");
+  }
+  return sdk;
+}
+
+// ---------- Byte, Encoding & ScVal Helpers ----------
+
+export function toHex(bytes) {
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function fromHex(hex) {
+  const clean = String(hex || "").trim().replace(/^0x/i, "");
+  if (clean.length % 2 !== 0 || (clean.length > 0 && !/^[0-9a-f]+$/i.test(clean))) {
+    throw new Error("Invalid hex string");
+  }
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i += 1) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+export function base64UrlEncode(bytes) {
+  const u8 = new Uint8Array(bytes);
+  let bin = "";
+  for (let i = 0; i < u8.length; i += 1) bin += String.fromCharCode(u8[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+export function base64UrlDecode(str) {
+  const b64 = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+  const pad = b64.length % 4 === 0 ? "" : "=".repeat(4 - (b64.length % 4));
+  const bin = atob(b64 + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function concatBytes(...arrs) {
+  const parts = arrs.map((a) => (a instanceof Uint8Array ? a : new Uint8Array(a)));
+  const total = parts.reduce((sum, a) => sum + a.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const a of parts) {
+    out.set(a, off);
+    off += a.length;
+  }
+  return out;
+}
+
+export function u32be(v) {
+  const b = new Uint8Array(4);
+  new DataView(b.buffer).setUint32(0, Number(v) >>> 0, false);
+  return b;
+}
+
+export function u64be(v) {
+  const b = new Uint8Array(8);
+  new DataView(b.buffer).setBigUint64(0, BigInt(v), false);
+  return b;
+}
+
+export function i128be(v) {
+  let n = BigInt.asUintN(128, BigInt(v));
+  const out = new Uint8Array(16);
+  for (let i = 15; i >= 0; i -= 1) {
+    out[i] = Number(n & 0xffn);
+    n >>= 8n;
+  }
+  return out;
+}
+
+export async function sha256(input) {
+  const bytes = typeof input === "string" ? enc.encode(input) : new Uint8Array(input);
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+}
+
+export function scAddr(addr, S) {
+  const sdk = resolveSdk(S);
+  return sdk.Address.fromString(String(addr).trim()).toScVal();
+}
+
+export function scBytes(u8, S) {
+  const sdk = resolveSdk(S);
+  return sdk.xdr.ScVal.scvBytes(u8 instanceof Uint8Array ? u8 : new Uint8Array(u8));
+}
+
+export function scU32(v, S) {
+  const sdk = resolveSdk(S);
+  return sdk.xdr.ScVal.scvU32(Number(v) >>> 0);
+}
+
+export function scBool(v, S) {
+  const sdk = resolveSdk(S);
+  return sdk.xdr.ScVal.scvBool(Boolean(v));
+}
+
+export function scI128(v, S) {
+  const sdk = resolveSdk(S);
+  const n = BigInt(v);
+  const hi = n >> 64n;
+  const lo = n & ((1n << 64n) - 1n);
+  return sdk.xdr.ScVal.scvI128(
+    new sdk.xdr.Int128Parts({
+      hi: sdk.xdr.Int64.fromString(hi.toString()),
+      lo: sdk.xdr.Uint64.fromString(lo.toString()),
+    }),
+  );
+}
+
+export async function walletMsg(walletId, action, nonce, payload = new Uint8Array(0), passphrase = NETWORKS.testnet.passphrase) {
+  const netPass = typeof passphrase === "object" && passphrase?.passphrase
+    ? passphrase.passphrase
+    : String(passphrase || NETWORKS.testnet.passphrase);
+  const netHash = await sha256(enc.encode(netPass));
+  const payloadBytes = payload instanceof Uint8Array ? payload : new Uint8Array(payload || []);
+  return concatBytes(netHash, enc.encode(String(walletId).trim()), u32be(action), u64be(nonce), payloadBytes);
+}
+
+// ---------- Deterministic Contract Salt, Offline Prediction & Discovery ----------
+
+export async function deriveDeterministicVaultSalt(ownerPub, vaultIndex = 0) {
+  const pub = String(ownerPub || "").trim();
+  if (!/^G[A-Z2-7]{55}$/.test(pub)) throw new Error("Invalid Stellar G... owner public key");
+  const idx = Number(vaultIndex || 0);
+  if (!Number.isInteger(idx) || idx < 0) throw new Error("vaultIndex must be a non-negative integer");
+  return sha256(enc.encode(`bell-wallet-v4:${pub}:${idx}`));
+}
+
+export function predictContractId(S, ownerPub, salt32, passphrase = NETWORKS.testnet.passphrase) {
+  let sdkArg = S;
+  let pubArg = ownerPub;
+  let saltArg = salt32;
+  let passArg = passphrase;
+  if (typeof S === "string") {
+    passArg = salt32 || NETWORKS.testnet.passphrase;
+    saltArg = ownerPub;
+    pubArg = S;
+    sdkArg = null;
+  }
+  const sdk = resolveSdk(sdkArg);
+  const netPass = typeof passArg === "object" && passArg?.passphrase
+    ? passArg.passphrase
+    : String(passArg || NETWORKS.testnet.passphrase);
+  const saltBytes = typeof saltArg === "string" ? fromHex(saltArg) : new Uint8Array(saltArg);
+  if (saltBytes.length !== 32) throw new Error("salt32 must be exactly 32 bytes");
+
+  const networkId = sdk.hash(enc.encode(netPass));
+  const preimage = sdk.xdr.HashIdPreimage.envelopeTypeContractId(
+    new sdk.xdr.HashIdPreimageContractId({
+      networkId,
+      contractIdPreimage: sdk.xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+        new sdk.xdr.ContractIdPreimageFromAddress({
+          address: sdk.Address.fromString(String(pubArg).trim()).toScAddress(),
+          salt: saltBytes,
+        }),
+      ),
+    }),
+  );
+  return sdk.StrKey.encodeContract(sdk.hash(preimage.toXDR()));
+}
+
+function parseHorizonSaltTo32Bytes(rawSalt) {
+  if (!rawSalt) return null;
+  const s = String(rawSalt).trim();
+  if (/^\d+$/.test(s)) {
+    let n = BigInt(s);
+    const out = new Uint8Array(32);
+    for (let i = 31; i >= 0; i -= 1) {
+      out[i] = Number(n & 0xffn);
+      n >>= 8n;
+    }
+    return out;
+  }
+  if (/^(?:0x)?[0-9a-f]{64}$/i.test(s)) {
+    return fromHex(s);
+  }
+  try {
+    const bin = atob(s);
+    if (bin.length === 32) {
+      const out = new Uint8Array(32);
+      for (let i = 0; i < 32; i += 1) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+  } catch {
+    /* ignore invalid base64 */
+  }
+  return null;
+}
+
+export async function discoverVaultsForOwner(S, ownerPub, rpcUrl, horizonUrl, passphrase) {
+  let sdkArg = S;
+  let pubArg = ownerPub;
+  let net;
+  if (typeof S === "string") {
+    pubArg = S;
+    sdkArg = null;
+    if (ownerPub && typeof ownerPub === "object" && ownerPub.rpc) {
+      net = ownerPub;
+    } else {
+      net = {
+        rpc: ownerPub || NETWORKS.testnet.rpc,
+        horizon: rpcUrl || NETWORKS.testnet.horizon,
+        passphrase: horizonUrl || NETWORKS.testnet.passphrase,
+      };
+    }
+  } else if (rpcUrl && typeof rpcUrl === "object" && rpcUrl.rpc) {
+    net = rpcUrl;
+  } else {
+    net = {
+      rpc: rpcUrl || NETWORKS.testnet.rpc,
+      horizon: horizonUrl || NETWORKS.testnet.horizon,
+      passphrase: passphrase || NETWORKS.testnet.passphrase,
+    };
+  }
+  const sdk = resolveSdk(sdkArg);
+  const pub = String(pubArg || "").trim();
+  if (!/^G[A-Z2-7]{55}$/.test(pub)) return [];
+
+  const found = [];
+  const seen = new Set();
+
+  // 1. Probe deterministic v4.0 vault slots (vaultIndex 0..2) in parallel FIRST
+  const deterministicProbes = await Promise.allSettled(
+    [0, 1, 2].map(async (vaultIndex) => {
+      const salt = await deriveDeterministicVaultSalt(pub, vaultIndex);
+      const walletId = predictContractId(sdk, pub, salt, net.passphrase);
+      const status = await simRead(sdk, walletId, "status", [], net);
+      if (status && typeof status === "object" && "owner" in status) {
+        return { walletId, status, deterministic: true, vaultIndex };
+      }
+      return null;
+    }),
+  );
+  for (const res of deterministicProbes) {
+    if (res.status === "fulfilled" && res.value && !seen.has(res.value.walletId)) {
+      seen.add(res.value.walletId);
+      found.push(res.value);
+    }
+  }
+
+  // 2. Scan recent Horizon operations on ownerPub for legacy v3.0-v3.4 random-salt CreateContract ops
+  try {
+    const opsUrl = `${net.horizon}/accounts/${encodeURIComponent(pub)}/operations?order=desc&limit=50`;
+    const r = await fetch(opsUrl, { signal: AbortSignal.timeout(7000) });
+    if (r.ok) {
+      const data = await r.json();
+      const records = Array.isArray(data?._embedded?.records) ? data._embedded.records : [];
+      const legacyCandidates = [];
+      for (const op of records) {
+        if (op.source_account !== pub || op.transaction_successful === false) continue;
+        if (op.type !== "invoke_host_function" || !/CreateContract/i.test(String(op.function || ""))) continue;
+        const salt32 = parseHorizonSaltTo32Bytes(op.salt);
+        if (!salt32) continue;
+        try {
+          const cid = predictContractId(sdk, op.address || pub, salt32, net.passphrase);
+          if (!seen.has(cid)) {
+            seen.add(cid);
+            legacyCandidates.push(cid);
+          }
+        } catch {
+          /* skip malformed op */
+        }
+      }
+      const legacyProbes = await Promise.allSettled(
+        legacyCandidates.slice(0, 8).map(async (walletId) => {
+          const status = await simRead(sdk, walletId, "status", [], net);
+          if (status && typeof status === "object" && "owner" in status) {
+            return { walletId, status, deterministic: false, vaultIndex: null };
+          }
+          return null;
+        }),
+      );
+      for (const res of legacyProbes) {
+        if (res.status === "fulfilled" && res.value) {
+          found.push(res.value);
+        }
+      }
+    }
+  } catch {
+    /* Unfunded account or transient Horizon error: return deterministic matches cleanly */
+  }
+
+  return found;
+}
+
+// ---------- Direct Soroban RPC & Horizon Transaction Helpers ----------
+
+export async function simRead(S, walletId, method, args = [], net = NETWORKS.testnet) {
+  let sdkArg = S;
+  let widArg = walletId;
+  let methodArg = method;
+  let argsArg = args;
+  let netArg = net;
+  if (typeof S === "string") {
+    netArg = args || NETWORKS.testnet;
+    argsArg = Array.isArray(method) ? method : [];
+    methodArg = walletId;
+    widArg = S;
+    sdkArg = null;
+  }
+  const sdk = resolveSdk(sdkArg);
+  const resolvedNet = getNet(netArg);
+  const ServerCtor = sdk.rpc.Server;
+  const AccountCtor = sdk.Account;
+  const TxBuilderCtor = sdk.TransactionBuilder;
+  const ContractCtor = sdk.Contract;
+
+  const server = new ServerCtor(resolvedNet.rpc);
+  const dummy = new AccountCtor(DUMMY_SOURCE_ACCOUNT, "0");
+  const tx = new TxBuilderCtor(dummy, { fee: "100000", networkPassphrase: resolvedNet.passphrase })
+    .addOperation(new ContractCtor(String(widArg).trim()).call(methodArg, ...(Array.isArray(argsArg) ? argsArg : [])))
+    .setTimeout(30)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (sdk.rpc.Api.isSimulationError(sim) || !sim.result) {
+    throw new Error(sim?.error || `${methodArg}() simulation failed`);
+  }
+  return sdk.scValToNative(sim.result.retval);
+}
+
+export async function submitSorobanTx(S, kp, ops, label = "Soroban TX", net = NETWORKS.testnet) {
+  const sdk = resolveSdk(S);
+  const resolvedNet = getNet(net);
+  const ServerCtor = sdk.rpc.Server;
+  const TxBuilderCtor = sdk.TransactionBuilder;
+
+  const server = new ServerCtor(resolvedNet.rpc);
+  const acc = await server.getAccount(kp.publicKey());
+  const tb = new TxBuilderCtor(acc, { fee: "25000000", networkPassphrase: resolvedNet.passphrase });
+  for (const op of ops) tb.addOperation(op);
+  const built = tb.setTimeout(180).build();
+
+  const sim = await server.simulateTransaction(built);
+  if (sdk.rpc.Api.isSimulationError(sim)) {
+    throw new Error(`${label}: ${sim.error || "Simulation reverted"}`);
+  }
+  const prep = sdk.rpc.assembleTransaction(built, sim).build();
+  prep.sign(kp);
+
+  let sent = await server.sendTransaction(prep);
+  for (let i = 0; i < 4 && sent.status === "TRY_AGAIN_LATER"; i += 1) {
+    await sleep(1200);
+    sent = await server.sendTransaction(prep);
+  }
+  if (sent.status === "ERROR" || sent.status === "DUPLICATE") {
+    throw new Error(`${label}: RPC ${sent.status}`);
+  }
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(1500);
+    const got = await server.getTransaction(sent.hash);
+    if (got.status === "SUCCESS") return { hash: sent.hash, got };
+    if (got.status === "FAILED") throw new Error(`${label} failed on-chain (${sent.hash})`);
+  }
+  throw new Error(`${label} timed out (${sent.hash})`);
+}
+
+export async function submitClassicHorizonTx(S, kp, ops, label = "Stellar TX", net = NETWORKS.testnet) {
+  const sdk = resolveSdk(S);
+  const resolvedNet = getNet(net);
+  const HorizonServerCtor = sdk.Horizon.Server;
+  const TxBuilderCtor = sdk.TransactionBuilder;
+
+  const horizon = new HorizonServerCtor(resolvedNet.horizon);
+  const acc = await horizon.loadAccount(kp.publicKey());
+  const tb = new TxBuilderCtor(acc, { fee: "100000", networkPassphrase: resolvedNet.passphrase });
+  for (const op of ops) tb.addOperation(op);
+  const tx = tb.setTimeout(90).build();
+  tx.sign(kp);
+  try {
+    const res = await horizon.submitTransaction(tx);
+    return { hash: res?.hash || "", res };
+  } catch (err) {
+    const codes = err?.response?.data?.extras?.result_codes;
+    const detail = codes ? `${codes.transaction || ""} ${(codes.operations || []).join(",")}`.trim() : (err?.message || String(err));
+    throw new Error(`${label}: ${detail}`);
+  }
+}
+
+export async function fundTestnetAccount(ownerPub, net = NETWORKS.testnet) {
+  const resolvedNet = getNet(net);
+  if (resolvedNet.id !== "testnet") throw new Error("Friendbot is only available on Stellar Testnet");
+  const pub = String(ownerPub || "").trim();
+  const r = await fetch(`https://friendbot.stellar.org?addr=${encodeURIComponent(pub)}`, {
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!r.ok && r.status !== 400) throw new Error(`Friendbot HTTP ${r.status}`);
+  for (let i = 0; i < 12; i += 1) {
+    const b = await getHorizonBalances(pub, resolvedNet);
+    if (b.exists) return b;
+    await sleep(1000);
+  }
+  return getHorizonBalances(pub, resolvedNet);
+}
+
+// ---------- Direct Horizon Balances, DEX Quotes & Live XLM/USD Price ----------
+
+export async function getHorizonBalances(ownerPub, net = NETWORKS.testnet) {
+  const resolvedNet = getNet(net);
+  const pub = String(ownerPub || "").trim();
+  if (!/^G[A-Z2-7]{55}$/.test(pub)) {
+    return { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, assets: [] };
+  }
+  try {
+    const r = await fetch(`${resolvedNet.horizon}/accounts/${encodeURIComponent(pub)}`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) return { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, assets: [] };
+    const d = await r.json();
+    let xlm = 0;
+    let usdc = 0;
+    let hasUsdcTrust = false;
+    const assets = [];
+    for (const b of (Array.isArray(d.balances) ? d.balances : [])) {
+      const bal = Number(b.balance || 0);
+      if (b.asset_type === "native") {
+        xlm = bal;
+        assets.push({ code: "XLM", issuer: "", balance: bal, assetType: "native" });
+      } else if (b.asset_code) {
+        if (b.asset_code === "USDC" && b.asset_issuer === resolvedNet.usdcIssuer) {
+          usdc = bal;
+          hasUsdcTrust = true;
+        }
+        assets.push({
+          code: b.asset_code,
+          issuer: b.asset_issuer || "",
+          balance: bal,
+          assetType: b.asset_type || "credit_alphanum4",
+        });
+      }
+    }
+    return { exists: true, xlm, usdc, hasUsdcTrust, assets };
+  } catch {
+    return { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, assets: [] };
+  }
+}
+
+let priceCache = { ts: 0, data: null };
+
+export async function fetchLiveXlmUsd() {
+  if (priceCache.data && Date.now() - priceCache.ts < 30_000) return priceCache.data;
+
+  // 1. Direct Stellar Mainnet Horizon XLM/USDC orderbook (zero external API keys, CORS-safe, in host_permissions)
+  try {
+    const obUrl = `${NETWORKS.mainnet.horizon}/order_book?selling_asset_type=native&buying_asset_type=credit_alphanum4&buying_asset_code=USDC&buying_asset_issuer=${NETWORKS.mainnet.usdcIssuer}&limit=3`;
+    const r = await fetch(obUrl, { signal: AbortSignal.timeout(4500) });
+    if (r.ok) {
+      const ob = await r.json();
+      const bid = Number(ob?.bids?.[0]?.price || 0);
+      const ask = Number(ob?.asks?.[0]?.price || 0);
+      if (bid > 0 && ask > 0) {
+        const xlmUsd = Number(((bid + ask) / 2).toFixed(5));
+        const data = { ok: true, xlmUsd, usdcUsd: 1.0, live: true, source: "Stellar Mainnet Horizon" };
+        priceCache = { ts: Date.now(), data };
+        return data;
+      }
+    }
+  } catch { /* fallback below */ }
+
+  // 2. Public CoinGecko API
+  try {
+    const r = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=stellar,usd-coin&vs_currencies=usd", {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (r.ok) {
+      const d = await r.json();
+      const xlmUsd = Number(d?.stellar?.usd || 0);
+      const usdcUsd = Number(d?.["usd-coin"]?.usd || 1.0);
+      if (xlmUsd > 0) {
+        const data = { ok: true, xlmUsd, usdcUsd, live: true, source: "CoinGecko" };
+        priceCache = { ts: Date.now(), data };
+        return data;
+      }
+    }
+  } catch { /* fallback below */ }
+
+  // 3. Public Binance Ticker
+  try {
+    const r = await fetch("https://api.binance.com/api/v3/ticker/price?symbol=XLMUSDT", {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (r.ok) {
+      const d = await r.json();
+      const xlmUsd = Number(d?.price || 0);
+      if (xlmUsd > 0) {
+        const data = { ok: true, xlmUsd, usdcUsd: 1.0, live: true, source: "Binance" };
+        priceCache = { ts: Date.now(), data };
+        return data;
+      }
+    }
+  } catch { /* fallback below */ }
+
+  // 4. Optional Relayer Oracle Fallback
+  try {
+    const r = await fetch(RELAYER_ORACLE_FALLBACK, { signal: AbortSignal.timeout(4000) });
+    if (r.ok) {
+      const d = await r.json();
+      const xlmUsd = Number(d?.xlmUsd || 0);
+      if (xlmUsd > 0) {
+        const data = { ok: true, xlmUsd, usdcUsd: Number(d?.usdcUsd || 1.0), live: true, source: "Bell Oracle Fallback" };
+        priceCache = { ts: Date.now(), data };
+        return data;
+      }
+    }
+  } catch { /* offline fallback below */ }
+
+  return { ok: true, xlmUsd: 0.28, usdcUsd: 1.0, live: false, source: "Offline Reference" };
+}
+
+export async function getHorizonDexQuote(from, to, amount, slippageBps = 100, net = NETWORKS.testnet) {
+  const resolvedNet = getNet(net);
+  const f = String(from || "XLM").trim().toUpperCase();
+  const t = String(to || "USDC").trim().toUpperCase();
+  const amt = Number(amount || 0);
+  const slip = Number.isFinite(Number(slippageBps)) ? Math.min(500, Math.max(10, Math.round(Number(slippageBps)))) : 100;
+
+  if (!((f === "XLM" && t === "USDC") || (f === "USDC" && t === "XLM"))) {
+    return {
+      ok: false,
+      from: f,
+      to: t,
+      amount: amt,
+      estimatedOut: 0,
+      minOut: 0,
+      rate: 0,
+      rawPath: [],
+      testnetPoolAvailable: false,
+      poolAvailable: false,
+      networkFeeXlm: "0.0001",
+      error: "Only XLM <-> USDC swaps are supported",
+    };
+  }
+  if (!Number.isFinite(amt) || amt <= 0) {
+    return {
+      ok: false,
+      from: f,
+      to: t,
+      amount: amt,
+      estimatedOut: 0,
+      minOut: 0,
+      rate: 0,
+      rawPath: [],
+      testnetPoolAvailable: false,
+      poolAvailable: false,
+      networkFeeXlm: "0.0001",
+      error: "Amount must be greater than zero",
+    };
+  }
+
+  let qs = "";
+  if (f === "XLM" && t === "USDC") {
+    qs = `source_asset_type=native&source_amount=${encodeURIComponent(amt.toFixed(7))}&destination_assets=${encodeURIComponent(`USDC:${resolvedNet.usdcIssuer}`)}`;
+  } else {
+    qs = `source_asset_type=credit_alphanum4&source_asset_code=USDC&source_asset_issuer=${encodeURIComponent(resolvedNet.usdcIssuer)}&source_amount=${encodeURIComponent(amt.toFixed(7))}&destination_assets=native`;
+  }
+
+  try {
+    const r = await fetch(`${resolvedNet.horizon}/paths/strict-send?${qs}`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (r.ok) {
+      const hj = await r.json();
+      const records = (hj?._embedded?.records || [])
+        .filter((rec) => Number(rec.destination_amount) > 0)
+        .sort((a, b) => Number(b.destination_amount) - Number(a.destination_amount));
+      const best = records[0];
+      if (best) {
+        const outNum = Number(best.destination_amount);
+        const rate = Number((outNum / amt).toFixed(6));
+        const estimatedOut = Number(outNum.toFixed(6));
+        const minOut = Number((outNum * (1 - slip / 10_000)).toFixed(6));
+        const rawPath = (Array.isArray(best.path) ? best.path : []).map((p) => ({
+          asset_type: p.asset_type,
+          asset_code: p.asset_code || null,
+          asset_issuer: p.asset_issuer || null,
+        }));
+        return {
+          ok: true,
+          from: f,
+          to: t,
+          amount: amt,
+          estimatedOut,
+          minOut,
+          rate,
+          slippageBps: slip,
+          rawPath,
+          testnetPoolAvailable: true,
+          poolAvailable: true,
+          networkFeeXlm: "0.0001",
+          network: resolvedNet.id,
+        };
+      }
+    }
+  } catch { /* fall through to reference quote */ }
+
+  const px = await fetchLiveXlmUsd();
+  const refRate = f === "XLM" ? (px.xlmUsd / (px.usdcUsd || 1.0)) * 0.997 : ((px.usdcUsd || 1.0) / px.xlmUsd) * 0.997;
+  const est = Number((amt * refRate).toFixed(6));
+  const minOut = Number((est * (1 - slip / 10_000)).toFixed(6));
+  return {
+    ok: true,
+    from: f,
+    to: t,
+    amount: amt,
+    estimatedOut: est,
+    minOut,
+    rate: Number(refRate.toFixed(6)),
+    slippageBps: slip,
+    rawPath: [],
+    testnetPoolAvailable: false,
+    poolAvailable: false,
+    networkFeeXlm: "0.0001",
+    network: resolvedNet.id,
+  };
+}
+
+// ---------- Direct Combined Activity Feed (Horizon Operations + Soroban RPC getEvents) ----------
+
+function decodeScValSymbolBase64(xdrB64) {
+  if (!xdrB64 || typeof xdrB64 !== "string") return "";
+  try {
+    if (typeof globalThis !== "undefined" && globalThis.StellarSdk?.xdr?.ScVal) {
+      const val = globalThis.StellarSdk.scValToNative(globalThis.StellarSdk.xdr.ScVal.fromXDR(xdrB64, "base64"));
+      if (typeof val === "string") return val;
+    }
+  } catch { /* fallback to pure XDR symbol decode below */ }
+  try {
+    const bin = atob(xdrB64);
+    if (bin.length < 8) return "";
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    const dv = new DataView(bytes.buffer);
+    const tag = dv.getInt32(0, false);
+    // SCV_SYMBOL = 15, SCV_STRING = 14
+    if (tag === 15 || tag === 14) {
+      const len = dv.getUint32(4, false);
+      if (len > 0 && 8 + len <= bytes.length) {
+        return dec.decode(bytes.subarray(8, 8 + len));
+      }
+    }
+  } catch { /* ignore */ }
+  return "";
+}
+
+function formatVaultEventTitle(topic) {
+  const t = String(topic || "").toLowerCase();
+  const map = {
+    shield: "Quantum Shield Updated",
+    send: "Vault Send",
+    send_pq: "Vault PQ Spend (ML-DSA-44)",
+    deposit: "Deposit to Quantum Vault",
+    passkey: "Passkey Action",
+    checkin: "0-Gas Passkey Check-In",
+    freeze: "Vault Frozen",
+    unfreeze: "Vault Unfrozen",
+    exit: "Vault Emergency Exit",
+    limit: "Spending Cap Updated",
+    trusted: "Trusted Contact Updated",
+    rotate: "Key Rotated",
+  };
+  if (map[t]) return map[t];
+  if (!t) return "Quantum Vault Event";
+  return `Vault · ${t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}`;
+}
+
+function mapHorizonOp(op, ownerPub) {
+  const hash = op.transaction_hash || "";
+  const createdAt = op.created_at || "";
+  const ts = Date.parse(createdAt) || 0;
+  const ok = op.transaction_successful !== false;
+  const type = String(op.type || "operation");
+
+  if (type === "payment") {
+    const asset = op.asset_type === "native" ? "XLM" : (op.asset_code || "ASSET");
+    const isSend = op.from === ownerPub;
+    const amt = Number(op.amount || 0);
+    return {
+      source: "checking",
+      type,
+      title: `${isSend ? "Sent" : "Received"} ${amt.toFixed(2)} ${asset}`,
+      hash,
+      amount: op.amount || "",
+      asset,
+      direction: isSend ? "out" : "in",
+      counterparty: isSend ? (op.to || "") : (op.from || ""),
+      ok,
+      createdAt,
+      ts,
+    };
+  }
+  if (type === "path_payment_strict_send" || type === "path_payment_strict_receive") {
+    const srcAsset = op.source_asset_type === "native" ? "XLM" : (op.source_asset_code || "ASSET");
+    const dstAsset = op.asset_type === "native" ? "XLM" : (op.asset_code || "ASSET");
+    const amtIn = Number(op.source_amount || 0);
+    const amtOut = Number(op.amount || 0);
+    return {
+      source: "checking",
+      type: "swap",
+      title: `DEX Swap ${amtIn.toFixed(2)} ${srcAsset} -> ${amtOut.toFixed(2)} ${dstAsset}`,
+      hash,
+      amount: op.amount || "",
+      asset: dstAsset,
+      direction: "swap",
+      counterparty: op.to || "",
+      ok,
+      createdAt,
+      ts,
+    };
+  }
+  if (type === "create_account") {
+    const isOut = op.funder === ownerPub;
+    const amt = Number(op.starting_balance || 0);
+    return {
+      source: "checking",
+      type,
+      title: isOut ? `Funded Account (${amt.toFixed(2)} XLM)` : `Account Funded (+${amt.toFixed(2)} XLM)`,
+      hash,
+      amount: op.starting_balance || "",
+      asset: "XLM",
+      direction: isOut ? "out" : "in",
+      counterparty: isOut ? (op.account || "") : (op.funder || ""),
+      ok,
+      createdAt,
+      ts,
+    };
+  }
+  if (type === "change_trust") {
+    return {
+      source: "checking",
+      type,
+      title: `Enabled ${op.asset_code || "Asset"} Trustline`,
+      hash,
+      amount: "",
+      asset: op.asset_code || "",
+      direction: "self",
+      counterparty: "",
+      ok,
+      createdAt,
+      ts,
+    };
+  }
+  if (type === "invoke_host_function") {
+    const fn = String(op.function || "");
+    const title = /CreateContract/i.test(fn)
+      ? "Deploy Quantum Vault"
+      : /UploadContractWasm/i.test(fn)
+        ? "Upload Contract Wasm"
+        : "Quantum Vault Call";
+    return {
+      source: "vault",
+      type: "invoke_host_function",
+      fn,
+      title,
+      hash,
+      amount: "",
+      asset: "",
+      direction: "contract",
+      counterparty: "",
+      ok,
+      createdAt,
+      ts,
+    };
+  }
+  return {
+    source: "checking",
+    type,
+    title: type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+    hash,
+    amount: "",
+    asset: "",
+    direction: "",
+    counterparty: "",
+    ok,
+    createdAt,
+    ts,
+  };
+}
+
+export async function getDirectActivity(ownerPub, walletId = "", net = NETWORKS.testnet, limit = 15) {
+  const resolvedNet = getNet(net);
+  const pub = String(ownerPub || "").trim();
+  const wid = String(walletId || "").trim();
+  const maxItems = Math.max(1, Math.min(50, Number(limit || 15)));
+
+  const horizonPromise = (async () => {
+    if (!/^G[A-Z2-7]{55}$/.test(pub)) return [];
+    try {
+      const r = await fetch(`${resolvedNet.horizon}/accounts/${encodeURIComponent(pub)}/operations?order=desc&limit=${Math.max(maxItems, 20)}`, {
+        signal: AbortSignal.timeout(6500),
+      });
+      if (!r.ok) return [];
+      const d = await r.json();
+      const recs = Array.isArray(d?._embedded?.records) ? d._embedded.records : [];
+      return recs.map((op) => mapHorizonOp(op, pub));
+    } catch {
+      return [];
+    }
+  })();
+
+  const sorobanEventsPromise = (async () => {
+    if (!/^C[A-Z2-7]{55}$/.test(wid)) return [];
+    try {
+      const latestResp = await fetch(resolvedNet.rpc, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!latestResp.ok) return [];
+      const latestJson = await latestResp.json();
+      const latestSeq = Number(latestJson?.result?.sequence || 0);
+      if (!latestSeq) return [];
+      const startLedger = Math.max(1, latestSeq - 17_280);
+
+      const evResp = await fetch(resolvedNet.rpc, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "getEvents",
+          params: {
+            startLedger,
+            filters: [{ type: "contract", contractIds: [wid] }],
+            pagination: { limit: Math.max(maxItems, 20) },
+          },
+        }),
+        signal: AbortSignal.timeout(6500),
+      });
+      if (!evResp.ok) return [];
+      const evJson = await evResp.json();
+      const events = Array.isArray(evJson?.result?.events) ? evJson.result.events : [];
+      return events.map((ev) => {
+        const topicName = Array.isArray(ev.topic) && ev.topic[0] ? decodeScValSymbolBase64(ev.topic[0]) : "";
+        const createdAt = ev.ledgerClosedAt || "";
+        return {
+          source: "vault",
+          type: topicName || "vault_event",
+          title: formatVaultEventTitle(topicName),
+          hash: ev.txHash || "",
+          amount: "",
+          asset: "",
+          direction: "contract",
+          counterparty: "",
+          ok: true,
+          createdAt,
+          ts: Date.parse(createdAt) || 0,
+        };
+      });
+    } catch {
+      return [];
+    }
+  })();
+
+  const [horizonItems, vaultEvents] = await Promise.all([horizonPromise, sorobanEventsPromise]);
+  const byHash = new Map();
+  // Horizon ops first (richest payment/swap details)
+  for (const item of horizonItems) {
+    if (!item.hash) continue;
+    if (!byHash.has(item.hash)) byHash.set(item.hash, item);
+  }
+  // Merge Soroban contract events: upgrade generic "Quantum Vault Call" labels AND add sponsored 0-gas TXs missing from ownerPub Horizon feed
+  for (const ev of vaultEvents) {
+    if (!ev.hash) continue;
+    const existing = byHash.get(ev.hash);
+    if (!existing) {
+      byHash.set(ev.hash, ev);
+    } else if (existing.type === "invoke_host_function" && ev.type !== "vault_event") {
+      byHash.set(ev.hash, { ...existing, title: ev.title, type: ev.type });
+    }
+  }
+
+  return [...byHash.values()]
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+    .slice(0, maxItems);
+}
+
+// ---------- Local WebCrypto P-256 WebAuthn PoP & Assertion Verifier ----------
+
+export async function verifyWebAuthnAssertionLocal({
+  pk65Hex,
+  expectedChallengeHex,
+  authDataHex,
+  clientDataJsonHex,
+  sigHex,
+  expectedOrigin = "",
+  expectedRpId = "",
+}) {
+  const pk65 = fromHex(pk65Hex);
+  if (pk65.length !== 65 || pk65[0] !== 0x04) {
+    throw new Error("Invalid P-256 public key (must be 65-byte uncompressed 0x04||X||Y)");
+  }
+  const expectedChallenge = fromHex(expectedChallengeHex);
+  if (expectedChallenge.length < 16) {
+    throw new Error("Invalid expected WebAuthn challenge");
+  }
+  const authData = fromHex(authDataHex);
+  if (authData.length < 37) {
+    throw new Error("Invalid WebAuthn authenticatorData (must be >= 37 bytes)");
+  }
+  // Require both UP (0x01) and UV (0x04) biometric verification flags
+  if ((authData[32] & 0x05) !== 0x05) {
+    throw new Error("WebAuthn assertion missing required UP+UV (user verification) flags");
+  }
+  if (expectedRpId) {
+    const expectedRpHash = await sha256(enc.encode(String(expectedRpId)));
+    const actualRpHash = authData.subarray(0, 32);
+    if (toHex(expectedRpHash) !== toHex(actualRpHash)) {
+      throw new Error("WebAuthn authenticatorData rpIdHash mismatch");
+    }
+  }
+
+  const clientDataBytes = fromHex(clientDataJsonHex);
+  if (!clientDataBytes.length) {
+    throw new Error("Missing WebAuthn clientDataJSON");
+  }
+  let clientData;
+  try {
+    clientData = JSON.parse(dec.decode(clientDataBytes));
+  } catch {
+    throw new Error("Invalid WebAuthn clientDataJSON (not valid JSON)");
+  }
+  if (clientData.type !== "webauthn.get") {
+    throw new Error(`Invalid WebAuthn ceremony type: ${String(clientData.type || "")}`);
+  }
+  const expectedChallengeB64u = base64UrlEncode(expectedChallenge);
+  if (clientData.challenge !== expectedChallengeB64u) {
+    throw new Error("WebAuthn challenge mismatch — possible replay or MITM");
+  }
+  if (expectedOrigin && clientData.origin !== expectedOrigin) {
+    throw new Error(`WebAuthn origin mismatch (expected ${expectedOrigin})`);
+  }
+
+  const sig64 = fromHex(sigHex);
+  if (sig64.length !== 64) {
+    throw new Error("Invalid WebAuthn signature (must be 64-byte compact r||s)");
+  }
+
+  const clientDataHash = await sha256(clientDataBytes);
+  const signedData = concatBytes(authData, clientDataHash);
+  const pubKey = await crypto.subtle.importKey(
+    "raw",
+    pk65,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["verify"],
+  );
+  const valid = await crypto.subtle.verify(
+    { name: "ECDSA", hash: "SHA-256" },
+    pubKey,
+    sig64,
+    signedData,
+  );
+  if (!valid) {
+    throw new Error("WebAuthn P-256 ECDSA signature verification failed");
+  }
+
+  return {
+    ok: true,
+    origin: String(clientData.origin || ""),
+    flags: authData[32],
+  };
+}

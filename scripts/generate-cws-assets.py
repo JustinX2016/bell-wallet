@@ -1,5 +1,5 @@
 # Generates Chrome Web Store compliant graphic assets (24-bit RGB PNG, no alpha on screenshots/promos)
-# using actual Bell Wallet v3.3.0 UI captures.
+# using actual Bell Wallet v4.0.0 UI captures.
 import os
 import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -19,6 +19,18 @@ ACCENT_INK = (147, 197, 253)
 TEXT = (245, 247, 251)
 TEXT_2 = (165, 178, 199)
 OK = (111, 211, 160)
+
+
+def pick_shot(*candidates):
+    for name in candidates:
+        p = os.path.join(SHOT_DIR, name)
+        if os.path.exists(p):
+            return p
+    for name in candidates:
+        p = os.path.join(OUT_DIR, name)
+        if os.path.exists(p):
+            return p
+    raise FileNotFoundError(f"None of {candidates} found in {SHOT_DIR} or {OUT_DIR}")
 
 
 def load_font(size, bold=False, mono=False):
@@ -90,7 +102,7 @@ def draw_brand_header(canvas, draw, x, y, icon_sz=38):
     f_brand = load_font(22, bold=True)
     f_ver = load_font(13, mono=True)
     draw.text((x + icon_sz + 12, y + 6), "Bell Wallet", font=f_brand, fill=TEXT)
-    draw.text((x + icon_sz + 136, y + 12), "v3.4.0  MV3", font=f_ver, fill=ACCENT_INK)
+    draw.text((x + icon_sz + 136, y + 12), "v4.0.0  MV3", font=f_ver, fill=ACCENT_INK)
 
 
 def build_1280x800(out_name, kicker, title_lines, subtitle, bullets, shot_path, crop_box=None, target_w=390):
@@ -160,8 +172,8 @@ def build_promo_small():
 
     for text, font, y, col in [
         ("Bell Wallet", f_h1, 108, TEXT),
-        ("Post-Quantum Stellar Wallet", f_sub, 152, TEXT_2),
-        ("ML-DSA-44  ·  PASSKEYS  ·  DEX SWAP", f_tag, 212, ACCENT_INK),
+        ("The Guarded Stellar Wallet", f_sub, 152, TEXT_2),
+        ("CHECKING G...  ·  ML-DSA-44  ·  1-TX SWAP", f_tag, 212, ACCENT_INK),
     ]:
         tw = draw.textbbox((0, 0), text, font=font)[2]
         draw.text(((W - tw) // 2, y), text, font=font, fill=col)
@@ -182,17 +194,17 @@ def build_promo_marquee():
     f_sub = load_font(21, bold=False)
     f_tag = load_font(14, mono=True)
 
-    draw.text((88, 154), "Your Stellar wallet,", font=f_h1, fill=TEXT)
+    draw.text((88, 154), "The Guarded Stellar Wallet,", font=f_h1, fill=TEXT)
     draw.text((88, 216), "built for the quantum era.", font=f_h1, fill=TEXT)
-    draw.text((88, 298), "Passkey 0-gas daily spending, ML-DSA-44 vault protection,", font=f_sub, fill=TEXT_2)
-    draw.text((88, 330), "daily spending caps, Duress PIN & built-in Stellar DEX Swap.", font=f_sub, fill=TEXT_2)
+    draw.text((88, 298), "Mainnet & Testnet Checking (G...), 1-TX Horizon DEX Swap,", font=f_sub, fill=TEXT_2)
+    draw.text((88, 330), "and opt-in Quantum Vault (C...) with ML-DSA-44 & per-asset caps.", font=f_sub, fill=TEXT_2)
 
     draw.line((88, 392, 680, 392), fill=(255, 255, 255, 26), width=1)
-    draw.text((88, 418), "OPEN SOURCE   ·   NON-CUSTODIAL   ·   STELLAR PROTOCOL 30", font=f_tag, fill=OK)
+    draw.text((88, 418), "OPEN SOURCE   ·   12-WORD BIP-39   ·   STELLAR PROTOCOL 30", font=f_tag, fill=OK)
 
-    # Composite two sleek overlapping v3.3 popup views on the right (exact 384x600 captures)
-    p1 = Image.open(os.path.join(SHOT_DIR, "v33_home.png")).convert("RGBA")
-    p2 = Image.open(os.path.join(SHOT_DIR, "v33_swap.png")).convert("RGBA")
+    # Composite two sleek overlapping v4.0 popup views on the right (384x600 captures)
+    p1 = Image.open(pick_shot("v40_home.png", "v4_home.png", "home.png", "v33_home.png")).convert("RGBA")
+    p2 = Image.open(pick_shot("v40_swap.png", "v4_swap.png", "swap.png", "v33_swap.png")).convert("RGBA")
     p2_s = rounded_frame(p2.resize((276, 431), Image.Resampling.LANCZOS), radius=20, border_rgba=(255, 255, 255, 36))
     p1_s = rounded_frame(p1.resize((300, 469), Image.Resampling.LANCZOS), radius=22, border_rgba=(147, 197, 253, 72))
     paste_with_shadow(canvas, p2_s, 1044, 72)
@@ -218,62 +230,67 @@ def main():
     build_cws_icon()
     build_promo_small()
     build_promo_marquee()
+    home_shot = pick_shot("v40_home.png", "v4_home.png", "home.png", "v33_home.png")
+    shield_shot = pick_shot("v40_shield.png", "v40_settings.png", "v4_shield.png", "v4_settings.png", "shield.png", "settings.png", "v33_passkey_hub.png")
+    ob_shot = pick_shot("v40_onboarding.png", "v4_onboarding.png", "onboarding.png", "v33_onboarding.png")
+    swap_shot = pick_shot("v40_swap.png", "v4_swap.png", "swap.png", "v33_swap.png")
+
     build_1280x800(
         "cws-1-popup-home-1280x800.png",
-        "POST-QUANTUM SMART ACCOUNT",
-        ["Everyday speed,", "vault-grade control."],
-        "Track XLM, USDC, custom SEP-41 tokens, and Auto-Yield in a frameless, distraction-free popup.",
+        "CHECKING (G...) + QUANTUM VAULT (C...)",
+        ["Everyday Checking,", "guarded Vault control."],
+        "Unified XLM & USDC net worth across Mainnet/Testnet Checking (G...) and opt-in Quantum Vault (C...).",
         [
-            "Daily spending cap meter enforced on-chain",
-            "1-tap Send, Receive SEP-7 QR, Swap & 5s Fast Exit",
-            "Mobile Passkey badge & 100% self-custodial security",
+            "Checking (G...) ready for CEX deposits & Freighter dApps",
+            "Opt-in Protocol 30 Quantum Vault with ML-DSA-44 shield",
+            "1-tap Send (XLM/USDC), Receive QR, 1-TX Swap & Vault",
         ],
-        os.path.join(SHOT_DIR, "v33_home.png"),
+        home_shot,
         crop_box=None,
         target_w=416,
     )
     build_1280x800(
         "cws-2-settings-security-1280x800.png",
-        "MOBILE PHONE PASSKEY & SHIELD",
-        ["Approve on your phone.", "Zero gas, zero seed."],
-        "Scan a QR code with iPhone Face ID or Android Fingerprint to bind hardware secp256r1 biometrics.",
+        "PER-ASSET CAPS & COLD-PQ MODE",
+        ["Anti-phishing limits,", "enforced on-chain."],
+        "Set independent XLM & USDC daily caps, unknown-recipient ceilings, Cold-PQ isolation, or optional 0-gas Passkeys.",
         [
-            "Link iPhone Face ID, Android Fingerprint or Bluetooth QR",
-            "0-Gas Mobile Passkey Check-In & daily transfers",
-            "ML-DSA-44 Quantum Shield, Duress PIN & Shamir 2-of-3",
+            "Independent XLM & USDC daily and unknown-recipient caps",
+            "Optional Cold-PQ Mode removes ML-DSA-44 key from Chrome",
+            "Optional 0-Gas Mobile Passkey with local WebCrypto PoP",
         ],
-        os.path.join(SHOT_DIR, "v33_passkey_hub.png"),
+        shield_shot,
         crop_box=None,
         target_w=416,
     )
-    ob = Image.open(os.path.join(SHOT_DIR, "v33_onboarding.png"))
+    ob = Image.open(ob_shot)
     ow, oh = ob.size
-    ob_crop = (int(ow * 0.22), int(oh * 0.16), int(ow * 0.78), int(oh * 0.90))
+    ob_crop = (int(ow * 0.22), int(oh * 0.16), int(ow * 0.78), int(oh * 0.90)) if ow > 900 else None
     build_1280x800(
         "cws-3-onboarding-1280x800.png",
-        "GUIDED 4-STEP SETUP",
-        ["Ready in seconds.", "Encrypted locally."],
-        "Step-by-step setup wizard opens automatically on install with zero seed-phrase friction.",
+        "INSTANT 12-WORD BIP-39 SETUP",
+        ["0-TX onboarding.", "Deterministic restore."],
+        "Create a standards-compliant SEP-0005 wallet in ~1 second with a mandatory 2-word backup check.",
         [
-            "Start in Standard Mode or enable Quantum Shield",
+            "One 12-word phrase recovers both Checking (G...) & Vault (C...)",
             "Memory-Hard 4MB + 600k PBKDF2-SHA256 + AES-256-GCM",
-            "Portable encrypted .bellkey.json backup across devices",
+            "Session-isolated keys & unified .bellkey.json v3 backup",
         ],
-        os.path.join(SHOT_DIR, "v33_onboarding.png"),
+        ob_shot,
         crop_box=ob_crop,
         target_w=470,
     )
     build_1280x800(
         "cws-4-dapp-preflight-1280x800.png",
-        "LIVE HORIZON DEX SWAP",
-        ["Bidirectional swaps,", "protected by Oracle."],
-        "Swap XLM and USDC directly on Stellar Horizon DEX with live strict-send routing and automatic settlement.",
+        "1-TX DIRECT HORIZON DEX SWAP",
+        ["Atomic XLM <-> USDC,", "zero relayer SPOF."],
+        "Swap directly against Stellar Horizon strict-send liquidity from Checking (G...) in a single transaction.",
         [
-            "Real Horizon strict-send path payments (XLM <-> USDC)",
-            "Configurable 0.5% / 1% / 2% slippage & Oracle Peg Guard",
-            "Instant Smart Wallet settlement & Pre-Flight Guard",
+            "Direct Horizon strict-send path payments (XLM <-> USDC)",
+            "Auto-creates USDC trustline in the same atomic TX",
+            "Configurable 0.5% / 1% / 2% slippage & Freighter dApp Guard",
         ],
-        os.path.join(SHOT_DIR, "v33_swap.png"),
+        swap_shot,
         crop_box=None,
         target_w=416,
     )

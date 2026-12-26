@@ -1,12 +1,12 @@
-import { WALLET_CONFIG } from "./config.js?v=3.1.0";
-import { renderQrSvg } from "./crypto-ux.js?v=3.1.0";
+import { WALLET_CONFIG } from "./config.js?v=4.0.0";
+import { renderQrSvg } from "./crypto-ux.js?v=4.0.0";
 
 const el = (id) => document.getElementById(id);
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
 const LANG_KEY = "bell_wallet_lang";
 
 let currentLang = (localStorage.getItem(LANG_KEY) === "vi") ? "vi" : "en";
-let currentPreview = "shield";
+let currentPreview = "vault";
 let currentCheck = 0;
 let currentLabCase = "x402_unpaid";
 let activeCodeTab = "connect";
@@ -14,256 +14,274 @@ let liveOracleUsd = 0.1205;
 
 const I18N = {
   vi: {
-    page_title: "Bell Wallet — Ví Stellar mượt như tiền mặt, vững trước kỷ nguyên lượng tử",
+    page_title: "Bell Wallet v4.0 — Ví Stellar Có Khiên Bảo Vệ",
     nav_feat: "Tính năng",
     nav_sec: "Bảo mật",
     nav_dev: "Nhà phát triển",
     nav_dl: "Tải về",
     nav_cta: "Mở App",
-    hero_kicker: "Xây dựng trên Stellar Protocol 30 · Mã nguồn mở · Tự quản hoàn toàn",
-    hero_h1_a: "Ví Stellar của bạn,",
+    hero_kicker: "Bell Wallet v4.0 · Stellar Mainnet & Protocol 30 Preview · Tự quản hoàn toàn",
+    hero_h1_a: "Ví Stellar có khiên bảo vệ,",
     hero_h1_b: "vững trước kỷ nguyên lượng tử.",
-    hero_sub: "Chi tiêu nhẹ nhàng mỗi ngày bằng Passkey 0 gas — và bật khiên hậu lượng tử, hạn mức ngày cùng chế độ kế thừa chỉ với một chạm.",
-    cta_ext: "Thêm vào Chrome",
+    hero_sub: "Tài khoản Checking (G…) chạy trên Mainnet & Testnet với 12 từ BIP-39 và 1-TX Horizon Swap — kết hợp Quantum Vault (C…) tùy chọn bảo vệ bằng ML-DSA-44 và hạn mức chống lừa đảo theo từng tài sản.",
+    cta_ext: "Thêm vào Chrome (v4.0)",
     cta_web: "Mở Web App",
     tel_1: "Block Testnet mới nhất",
-    tel_2: "Oracle XLM / USDC",
-    tel_3: "Quỹ Tài trợ Gas",
-    tel_4: "Xác thực On-Chain",
-    stage_title: "Một tài khoản thông minh, ba chế độ bảo vệ",
-    mode_1: "Ví Thường",
-    mode_2: "Khiên Lượng Tử",
-    mode_3: "Duress Ví Mồi",
-    feat_tag: "VÍ THÔNG MINH TẤT CẢ TRONG MỘT",
-    feat_h2: "Nhanh như ví thường, chắc như két sắt.",
-    feat_lead: "Thiết kế để bạn không cần ghi nhớ seed phrase, nhưng đủ sâu để bảo vệ tài sản dài hạn nhiều thập kỷ.",
-    b1_h3: "Hạn mức ngày & Danh bạ tin cậy",
-    b1_p: "Chi tiêu 0 gas bằng Passkey trong ngân sách mỗi ngày. Địa chỉ tin cậy dùng trọn hạn mức; địa chỉ lạ tự động bị khóa ở trần an toàn.",
-    b1_u1: "2.00 XLM → Địa chỉ tin cậy",
-    b1_t1: "0 Gas · Passkey",
-    b1_u2: "5.00 XLM → Địa chỉ lạ",
-    b1_t2: "Chặn · Vượt trần 2 XLM",
-    b1_u3: "Gia hạn kế thừa ngầm",
-    b1_t3: "Tự cộng +90 ngày",
-    b2_h3: "Rút nhanh 100% trong 5 giây",
-    b2_p: "Không bao giờ bị kẹt tiền. Quét sạch toàn bộ tài sản trong 1 block bằng 2FA — tự động thu hồi gốc Yield trước khi chuyển.",
-    b2_u1: "Lộ trình A · 2FA tức thì",
-    b2_t1: "~5 giây · 100%",
-    b2_u2: "Lộ trình B · Cooldown + Watchdog",
-    b2_t2: "Không cần khóa lạnh",
-    b2_u3: "Tự thu hồi Yield Adapter",
-    b2_t3: "Trước khi rút",
-    b3_h3: "Thẻ phụ Gia đình & AI Agent",
-    b3_p: "Cấp thẻ ngân sách riêng cho người thân hoặc AI Agent x402 có danh sách merchant được duyệt và tắt 1 chạm.",
-    b3_u2: "Merchant ngoài danh sách",
-    b4_h3: "Đổi tài sản trên Stellar DEX",
-    b4_p: "Swap XLM, USDC và EURC từ thanh khoản Horizon trực tiếp với bảo vệ trượt giá 1% và Peg Guard.",
-    b5_h3: "Duress PIN & Kế thừa an toàn",
-    b5_p: "Nhập PIN phụ mở ví mồi 12.5 XLM và khóa cứng két thật. Mất máy vẫn khôi phục qua 2-of-3 Guardians hoặc NFC Shamir.",
-    b5_u1: "Khi bật Duress PIN",
-    b5_t1: "Khóa chặt két",
+    tel_2: "Giá thị trường XLM / USD",
+    tel_3: "Quỹ Tài trợ Gas tùy chọn",
+    tel_4: "Kiến trúc Bảo mật",
+    stage_title: "Một cụm 12 từ BIP-39, ba tầng bảo vệ",
+    mode_1: "Checking (G…)",
+    mode_2: "Quantum Vault (C…)",
+    mode_3: "Chế độ Cold-PQ",
+    feat_tag: "KIẾN TRÚC BELL WALLET v4.0",
+    feat_h2: "Nhanh như ví Checking, chắc như két Quantum Vault.",
+    feat_lead: "Khởi tạo trong vài giây với cụm 12 từ BIP-39 chuẩn trên Stellar Mainnet & Testnet, và kích hoạt Quantum Vault (C…) bất cứ khi nào tài sản lớn lên.",
+    b1_h3: "Checking (G…) + Quantum Vault (C…)",
+    b1_p: "Dùng Checking (G…) để nạp từ sàn CEX, kết nối dApp chuẩn Freighter và thanh toán trên Mainnet/Testnet. Chuyển khoản tiết kiệm sang Quantum Vault (C…) để khóa hạn mức XLM & USDC riêng biệt cùng Danh bạ tin cậy on-chain.",
+    b1_u1: "Checking (G…) · Mainnet & Testnet",
+    b1_t1: "12 từ BIP-39",
+    b1_u2: "Gửi 5.00 USDC dưới hạn mức 5 XLM",
+    b1_t2: "Chặn · Tách theo tài sản",
+    b1_u3: "Địa chỉ lạ vượt trần an toàn",
+    b1_t3: "Yêu cầu ML-DSA-44",
+    b2_h3: "Khôi phục tất định & Chế độ Cold-PQ",
+    b2_p: "Cụm 12 từ BIP-39 / SEP-0005 tự động khôi phục cả Checking (G…) lẫn Quantum Vault (C…) nhờ salt tất định. Tùy chọn gỡ khóa ML-DSA-44 khỏi trình duyệt ở Chế độ Cold-PQ.",
+    b2_u1: "Khôi phục 12 từ → G… + C…",
+    b2_t1: "Salt tất định",
+    b2_u2: "Chế độ Cold-PQ tùy chọn",
+    b2_t2: "Tách khóa PQ khỏi trình duyệt",
+    b2_u3: "Sàn thời gian chờ Rút toàn bộ",
+    b2_t3: "≥ 24 giờ (17.280 block)",
+    b3_h3: "1-TX Direct Horizon DEX Swap",
+    b3_p: "Swap XLM ⇄ USDC trực tiếp trên Horizon strict-send path payment từ Checking (G…) trong đúng 1 giao dịch nguyên tử — tự tạo trustline USDC, không phụ thuộc relayer.",
+    b3_t1: "1-TX Horizon trực tiếp",
+    b3_u2: "Kết nối RPC & Horizon trực tiếp",
+    b3_t2: "Không điểm nghẽn Relayer",
+    b4_h3: "Mobile Passkey 0 Gas tùy chọn",
+    b4_p: "Liên kết Face ID, Vân tay Android hoặc Bluetooth Hybrid Passkey để chi tiêu nhỏ 0 gas tiện lợi — bị giới hạn on-chain bởi hạn mức từng tài sản và xác thực WebCrypto Proof-of-Possession cục bộ.",
+    b4_u1: "Chốt bảo vệ đăng ký",
+    b4_u2: "Chi tiêu trong trần & Check-In",
+    b4_t2: "0 XLM Gas",
+    b5_h3: "Pro Web: Guardians 2-of-3 & x402",
+    b5_p: "Mở rộng trên Cổng Web với Guardians 2-of-3 hậu lượng tử đa thiết bị (chặn mọi đường tắt rút nhanh 1 khóa), Kế thừa Merkle riêng tư và Thẻ phụ AI Agent x402 có ngân sách.",
+    b5_u1: "Thực thi đồng thuận 2-of-3",
+    b5_t2: "Danh sách Merchant duyệt",
     chk_tag: "KIẾN TRÚC PROTOCOL 30",
-    chk_h2: "5 lớp kiểm duyệt, trong một giao dịch.",
-    chk_lead: "Mọi thao tác được bảo vệ đều đi qua đủ 5 chốt mật mã ngay trong hợp đồng Soroban. Chỉ cần 1 chốt không đạt, không có tiền nào rời ví.",
+    chk_h2: "5 lớp kiểm duyệt on-chain, không đường tắt.",
+    chk_lead: "Mọi thao tác trên Quantum Vault (C…) đều đi qua 5 chốt mật mã trong hợp đồng Soroban. Chỉ cần 1 chốt không đạt, giao dịch hoàn nguyên và không có tiền nào rời két.",
     c1_t: "01 · Chữ ký Hậu Lượng Tử (CAP-87)",
-    c1_d: "Ngữ cảnh tách biệt ràng buộc mạng, mã hợp đồng, hành động và nonce chống phát lại xuyên chuỗi.",
-    c2_t: "02 · Xác thực WebAuthn Passkey (CAP-51)",
-    c2_d: "Kiểm tra khung JSON, bắt buộc cờ hiện diện người dùng (UP) và từ chối tuyệt đối yêu cầu xuyên miền.",
-    c3_t: "03 · Khóa khẩn & Chốt Duress",
-    c3_d: "Chặn toàn bộ dòng tiền — kể cả Rút nhanh 100% — cho tới khi mở khóa chính thức bằng ML-DSA-44.",
-    c4_t: "04 · Trần địa chỉ lạ & Cửa sổ hạn mức",
-    c4_d: "Tách biệt sổ tin cậy với địa chỉ mới, dùng chu kỳ hạn mức cố định không thể đặt lại bằng check-in.",
-    c5_t: "05 · Quorum 2-of-3 & Tự thu hồi Yield",
-    c5_d: "Khóa mọi đường tắt 1 chữ ký khi bật Guardians và tự kéo vốn Yield về trước khi quét 100%.",
+    c1_d: "Ngữ cảnh tách biệt ràng buộc mạng, mã hợp đồng, hành động và nonce chống phát lại xuyên chuỗi, kèm trường mldsa_pk_hash phát hiện xoay khóa.",
+    c2_t: "02 · WebAuthn P-256 + Cờ UV (CAP-51)",
+    c2_d: "Bắt buộc cả hai cờ Hiện diện (UP) và Xác thực sinh trắc (UV) trên hợp đồng, kết hợp WebCrypto Proof-of-Possession cục bộ khi đăng ký.",
+    c3_t: "03 · Khóa Đóng Băng Khẩn Cấp (BW-01)",
+    c3_d: "Chặn toàn bộ dòng tiền rời hợp đồng — kể cả rút nhanh toàn bộ — cho tới khi mở khóa chính thức bằng chữ ký ML-DSA-44.",
+    c4_t: "04 · Hạn mức theo tài sản & Trần ví lạ (BW-07)",
+    c4_d: "Tách riêng hạn mức ngày và trần địa chỉ lạ cho từng tài sản XLM/USDC nên hạn mức XLM không bao giờ mở khóa chi tiêu USDC.",
+    c5_t: "05 · Sàn chờ 24h & Quorum 2-of-3 (BW-02)",
+    c5_d: "Bắt buộc thời gian chờ tối thiểu 24 giờ cho lệnh rút hẹn giờ và chặn hoàn toàn đường tắt 1 khóa khi bật Guardians 2-of-3.",
     lab_tag: "PHÒNG THỬ NGHIỆM TRỰC TIẾP",
     lab_h2: "Tự tay kiểm chứng các chốt bảo mật.",
-    lab_lead: "Gửi yêu cầu thật tới Relayer đang chạy hoặc xem bằng chứng REVERT đã xác minh trên Stellar Protocol 30 Testnet.",
+    lab_lead: "Gửi yêu cầu thật tới Relayer hoặc xem bằng chứng REVERT đã xác minh trên Stellar Protocol 30 Testnet.",
     a1_t: "Gọi Paid API x402 chưa thanh toán",
     a1_s: "Gửi GET /api/x402/market-intel thật không kèm biên lai",
     a2_t: "Dùng lại biên lai TX đã xác thực",
     a2_s: "Gửi lại mã giao dịch đã tiêu thụ 1b780163…db82d",
     a3_t: "Chặn URL Webhook nội bộ",
     a3_s: "Gửi POST /api/watchdog/register với địa chỉ 127.0.0.1",
-    a4_t: "Rút nhanh 100% khi đang Duress Lock",
-    a4_s: "Bằng chứng từ chối on-chain trên Soroban Protocol 30",
-    a5_t: "Vượt trần ví lạ & Merchant ngoài danh sách",
-    a5_s: "Bằng chứng hợp đồng chặn cả gửi thường lẫn thẻ phụ AI",
+    a4_t: "Vượt rào Fast Exit khi đang đóng băng hoặc bật Guardians",
+    a4_s: "Bằng chứng từ chối on-chain trên Soroban Protocol 30 (v4.0)",
+    a5_t: "Vượt hạn mức USDC chéo tài sản & Trần địa chỉ lạ",
+    a5_s: "Bằng chứng hợp đồng tách hạn mức từng tài sản & chặn ví lạ",
     lab_rerun: "Chạy lại",
     lab_audit: "Xem Audit Report ↗",
     p1_t: "Mã nguồn mở & SEP-55",
     p1_p: "Mỗi bản Wasm phát hành đều có chữ ký chứng thực nguồn build trên GitHub Actions.",
-    p2_t: "Tự quản tuyệt đối",
-    p2_p: "Khóa mã hóa cục bộ bằng Memory-Hard 4MB + 600k PBKDF2-SHA256 & AES-256-GCM.",
+    p2_t: "Mã hóa cục bộ & Cô lập phiên",
+    p2_p: "Mã hóa bằng Memory-Hard 4MB + 600k PBKDF2-SHA256 & AES-256-GCM; cụm 12 từ và khóa PQ không bao giờ lưu vào session storage.",
     p3_t: "Duyệt giao dịch rõ ràng",
-    p3_p: "Pre-Flight Guard hiển thị rõ độ tin cậy người nhận, hạn mức và tên miền trước khi ký.",
-    p4_t: "Khôi phục kháng lượng tử",
-    p4_p: "Chia mảnh khôi phục Shamir 2-of-3 lên thẻ NFC offline kết hợp bảo vệ Duress PIN.",
+    p3_p: "Pre-Flight Guard hiển thị rõ độ tin cậy người nhận, hạn mức từng tài sản và nguồn gốc dApp đã xác minh trước khi ký.",
+    p4_t: "Khôi phục 12 từ & .bellkey.json",
+    p4_p: "Khôi phục đồng bộ Checking (G…) và Quantum Vault (C…) từ 1 cụm BIP-39 hoặc bản sao lưu mã hóa .bellkey.json v3.",
     dev_tag: "DÀNH CHO NHÀ PHÁT TRIỂN",
     dev_h2: "Tích hợp ví & thanh toán x402 trong vài dòng code.",
-    dev_lead: "Extension cung cấp window.bellWallet kèm shim tương thích Freighter để mọi dApp Stellar ký Ed25519 hoặc chứng thực hậu lượng tử ML-DSA-44 dễ dàng.",
+    dev_lead: "Extension cung cấp window.bellWallet kèm shim tương thích Freighter để mọi dApp Stellar trên Mainnet hoặc Testnet ký Ed25519 hoặc chứng thực hậu lượng tử ML-DSA-44 dễ dàng.",
     copy_code: "Copy Code",
     copied_code: "Đã Copy",
     try_vault: "Bell Vault Pro ↗",
-    dl_tag: "CÀI ĐẶT BELL WALLET",
+    dl_tag: "CÀI ĐẶT BELL WALLET v4.0",
     dl_h2: "Tải xuống để bắt đầu.",
-    dl_lead: "Di chuyển mượt mà giữa Chrome Extension, điện thoại và Web App chỉ bằng một file backup mã hóa .bellkey.json.",
-    dl1_p: "12 từ Seed BIP-39, xác thực giao dịch theo Passkey/ML-DSA-44, DEX Swap trực tiếp Horizon & kết nối dApp (MV3 v3.4).",
+    dl_lead: "Dùng Chrome Extension MV3 chủ lực hoặc Offline Web PWA — đồng bộ qua cụm 12 từ BIP-39 hoặc file sao lưu mã hóa .bellkey.json v3.",
+    dl1_p: "Checking (G…) trên Mainnet & Testnet, Quantum Vault (C…) Preview, 12 từ BIP-39, 1-TX Horizon Swap & kết nối dApp tương thích Freighter (MV3 v4.0.0).",
     dl1_guide_t: "Hướng dẫn cài nhanh (3 bước)",
-    dl1_s1: "Tải file bell-wallet-extension-v3.4.0-cws.zip và giải nén.",
+    dl1_s1: "Tải file bell-wallet-extension-v4.0.0-cws.zip và giải nén.",
     dl1_s2: "Mở chrome://extensions và bật Developer mode.",
     dl1_s3: "Bấm Load unpacked rồi chọn thư mục vừa giải nén.",
-    dl1_b1: "Tải bản v3.4.0 (.zip)",
+    dl1_b1: "Tải bản v4.0.0 (.zip)",
     dl1_b2: "Kết nối thử",
     dl1_b3: "Ký ML-DSA-44",
-    dl2_p: "Bản Android APK & Play Bundle hỗ trợ quét QR SEP-7, rung Haptic, thẻ NFC Shamir và Web App PWA chạy offline.",
+    dl2_h3: "Web PWA & Di động",
+    dl2_p: "Mở Offline Web PWA trực tiếp trên điện thoại/máy tính, hoặc quản trị Guardians 2-of-3 trên Bell Vault Pro. Bản APK Mobile Native tạm đóng băng trong lúc hoàn thiện plugin gốc.",
     dl2_qrt: "Quét mở trên iPhone / Android",
-    dl2_qrp: "Mở Web App Offline và thêm vào màn hình chính.",
-    dl2_b1: "Đã ký · 3.5 MB",
-    dl3_b1: "Mở Web Studio →",
+    dl2_qrp: "Mở Offline Web PWA và thêm vào màn hình chính.",
+    dl3_t: "Web App (PWA)",
+    dl3_b1: "Mở Web PWA →",
+    dl2_pro: "Guardians 2-of-3 & Kế thừa →",
+    dl2_mob_t: "Mobile Native APK",
+    dl2_b1: "Tạm đóng băng / Sắp ra mắt — hãy dùng Chrome Extension hoặc Web PWA",
     faq_h: "Câu hỏi nhanh",
-    faq1_q: "Tôi có bắt buộc phải bật Khiên Hậu Lượng Tử ngay không?",
-    faq1_a: "Không. Bạn có thể dùng chế độ Ví Thường như mọi ví Stellar phổ thông và bật ML-DSA-44 bất cứ lúc nào trên cùng một địa chỉ hợp đồng.",
-    faq2_q: "Nếu cần rút gấp 100% tài sản thì sao?",
-    faq2_a: "Dùng Lộ trình A (2FA tức thì gồm Passkey + ML-DSA-44) để rút 100% trong ~5 giây, hoặc Lộ trình B (chờ Cooldown có Watchdog giám sát) nếu không mang khóa lạnh.",
-    faq3_q: "Khóa ví của tôi được lưu an toàn như thế nào?",
-    faq3_a: "Khóa không bao giờ rời thiết bị. Mọi khóa được mã hóa cục bộ bằng Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM và sao lưu qua file .bellkey.json.",
+    faq1_q: "Checking (G…) và Quantum Vault (C…) khác nhau như thế nào?",
+    faq1_a: "Checking (G…) là tài khoản Stellar SEP-0005 chuẩn dùng được ngay trên cả Mainnet và Testnet cho nạp sàn CEX, dApp tương thích Freighter và 1-TX Horizon Swap. Quantum Vault (C…) là tài khoản thông minh Protocol 30 Testnet Preview tùy chọn bổ sung chữ ký ML-DSA-44 và hạn mức chống lừa đảo theo từng tài sản.",
+    faq2_q: "Cụm 12 từ có khôi phục được cả Checking lẫn Quantum Vault không?",
+    faq2_a: "Có. Ở v4.0, cụm 12 từ BIP-39 suy diễn khóa Checking (G…), hạt giống ML-DSA-44 và salt hợp đồng tất định để tự động tìm lại Quantum Vault (C…) mà không cần lưu tay mã hợp đồng.",
+    faq3_q: "Chế độ Cold-PQ bảo vệ trước mã độc trình duyệt thế nào?",
+    faq3_a: "Mặc định khóa được mã hóa cục bộ bằng Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM và cụm 12 từ/khóa PQ không bao giờ lưu vào chrome.storage.session. Khi bật Chế độ Cold-PQ, Chrome xóa hẳn khóa bí mật ML-DSA-44 nên mọi xâm nhập trình duyệt đều bị nhốt trong hạn mức ngày on-chain.",
     res_h2: "Tài liệu kiểm chứng",
-    r1_p: "Toàn bộ mã nguồn hợp đồng Rust Protocol 30, Extension & Mobile",
-    r2_p: "8/8 chốt bảo mật (BW-01 → BW-08) & 10.000 ca fuzzing",
+    r1_p: "Toàn bộ mã nguồn hợp đồng Rust Protocol 30, MV3 Extension & Web",
+    r2_p: "8 chốt bảo mật (BW-01 → BW-08), bản vá v4.0 & 10.000 ca fuzzing",
     r3_p: "Chữ ký chứng thực Wasm tái lập tự động qua GitHub Actions",
-    r4_p: "Kiểm tra trực tiếp hợp đồng Bell Wallet trên Stellar Expert",
-    foot_tag: "Ví thông minh tự quản trên Stellar Protocol 30",
+    r4_p: "Kiểm tra trực tiếp hợp đồng Bell Wallet v4.0 trên Stellar Expert",
+    foot_tag: "Ví Stellar có khiên bảo vệ — Checking Mainnet & Quantum Vault Protocol 30",
     ft_app: "Web App",
     ft_priv: "Quyền riêng tư",
-    ext_idle: "Cài Extension rồi bấm \"Kết nối thử\" để mở hộp thoại duyệt trực tiếp.",
+    ext_idle: "Cài Extension v4.0 rồi bấm \"Kết nối thử\" để mở hộp thoại duyệt trực tiếp.",
     ext_found: "Đã phát hiện Bell Wallet Extension v{v}. Bấm \"Kết nối thử\" để kiểm tra kết nối dApp.",
     ext_missing: "Chưa phát hiện Extension trên trình duyệt này. Hãy tải file .zip, giải nén và cài qua Load unpacked rồi tải lại trang.",
     ext_opening: "Đang mở hộp thoại duyệt trên Bell Wallet Extension…",
     ext_ok: "ĐÃ KẾT NỐI:\n",
   },
   en: {
-    page_title: "Bell Wallet — Your Stellar wallet, built for the quantum era.",
+    page_title: "Bell Wallet v4.0 — The Guarded Stellar Wallet",
     nav_feat: "Features",
     nav_sec: "Security",
     nav_dev: "Developers",
     nav_dl: "Download",
     nav_cta: "Open App",
-    hero_kicker: "Built on Stellar Protocol 30 · Open Source · Non-Custodial",
-    hero_h1_a: "Your Stellar wallet,",
+    hero_kicker: "Bell Wallet v4.0 · Stellar Mainnet & Protocol 30 Preview · Non-Custodial",
+    hero_h1_a: "The Guarded Stellar Wallet,",
     hero_h1_b: "built for the quantum era.",
-    hero_sub: "Spend effortlessly every day with Passkeys and zero gas — and turn on post-quantum vault protection, daily limits, and inheritance in one tap.",
-    cta_ext: "Add to Chrome",
+    hero_sub: "Everyday Checking (G…) on Mainnet & Testnet with 12-word BIP-39 and 1-TX Horizon Swap — paired with an opt-in Quantum Vault (C…) enforcing ML-DSA-44 and per-asset anti-phishing caps.",
+    cta_ext: "Add to Chrome (v4.0)",
     cta_web: "Open Web App",
     tel_1: "Latest Testnet Ledger",
-    tel_2: "XLM / USDC Oracle",
-    tel_3: "Gas Sponsor Pool",
-    tel_4: "On-Chain Verification",
-    stage_title: "One smart account, three security modes",
-    mode_1: "Standard",
-    mode_2: "Quantum Shield",
-    mode_3: "Duress Decoy",
-    feat_tag: "ALL-IN-ONE SMART WALLET",
-    feat_h2: "Everyday speed, vault-grade control.",
-    feat_lead: "Designed so you never memorize a seed phrase, yet engineered to keep long-term savings safe for decades.",
-    b1_h3: "Daily limits & Trusted Contacts",
-    b1_p: "Send gaslessly with Passkeys inside your daily budget. Known contacts use your full allowance; unfamiliar addresses stay capped automatically.",
-    b1_u1: "2.00 XLM → Trusted Contact",
-    b1_t1: "0 Gas · Passkey",
-    b1_u2: "5.00 XLM → Unknown Address",
-    b1_t2: "Blocked · Over 2 XLM cap",
-    b1_u3: "Passive Inheritance Check-In",
-    b1_t3: "Auto-extended +90d",
-    b2_h3: "100% Fast Exit in 5 seconds",
-    b2_p: "Never feel locked in. Sweep every token in a single ledger with 2FA — automatically unwinding deployed Yield first.",
-    b2_u1: "Path A · Instant 2FA",
-    b2_t1: "~5s · 100% sweep",
-    b2_u2: "Path B · Cooldown + Watchdog",
-    b2_t2: "No cold key needed",
-    b2_u3: "Auto-Yield Unwind",
-    b2_t3: "Before sweep",
-    b3_h3: "AI Agent & Family Sub-Cards",
-    b3_p: "Issue budgeted cards for family or x402 AI agents with merchant whitelists and a 1-tap kill-switch.",
-    b3_u2: "Unapproved merchant",
-    b4_h3: "Built-in Stellar DEX Swap",
-    b4_p: "Swap XLM, USDC, and EURC using live Horizon liquidity with 1% slippage protection and Peg Guard.",
-    b5_h3: "Duress PIN & Inheritance",
-    b5_p: "A secondary PIN opens a believable decoy wallet while silently freezing the vault. Recover via 2-of-3 Guardians or NFC Shamir.",
-    b5_u1: "Under Duress PIN",
-    b5_t1: "Vault locked",
+    tel_2: "XLM / USD Market Price",
+    tel_3: "Optional Gas Sponsor",
+    tel_4: "Security Architecture",
+    stage_title: "One 12-word wallet, three protection tiers",
+    mode_1: "Checking (G…)",
+    mode_2: "Quantum Vault (C…)",
+    mode_3: "Cold-PQ Mode",
+    feat_tag: "BELL WALLET v4.0 ARCHITECTURE",
+    feat_h2: "Everyday Checking speed, guarded Vault control.",
+    feat_lead: "Start in seconds with a standards-compliant 12-word BIP-39 phrase on Stellar Mainnet & Testnet, then opt into Quantum Vault protection whenever your balance grows.",
+    b1_h3: "Checking (G…) + Quantum Vault (C…)",
+    b1_p: "Use Checking (G…) for CEX deposits, Freighter-compatible dApps, and Mainnet/Testnet payments. Move savings into Quantum Vault (C…) for independent per-asset XLM & USDC caps and on-chain Trusted Contacts.",
+    b1_u1: "Checking (G…) · Mainnet & Testnet",
+    b1_t1: "12-Word BIP-39",
+    b1_u2: "5.00 USDC under 5 XLM Cap",
+    b1_t2: "Blocked · Per-Asset Cap",
+    b1_u3: "Unknown Recipient Over Cap",
+    b1_t3: "Requires ML-DSA-44",
+    b2_h3: "Deterministic Recovery & Cold-PQ Mode",
+    b2_p: "Your 12-word BIP-39 / SEP-0005 phrase deterministically rediscovers both Checking (G…) and Quantum Vault (C…) via deterministic salt. Optionally strip the ML-DSA-44 secret from your browser in Cold-PQ Mode.",
+    b2_u1: "12-Word Restore → G… + C…",
+    b2_t1: "Deterministic Salt",
+    b2_u2: "Optional Cold-PQ Mode",
+    b2_t2: "PQ Key Off-Browser",
+    b2_u3: "Timelocked Fast Exit Floor",
+    b2_t3: "≥ 24h (17,280 ledgers)",
+    b3_h3: "1-TX Direct Horizon DEX Swap",
+    b3_p: "Swap XLM ⇄ USDC directly against Stellar Horizon strict-send path payments from Checking (G…) in one atomic transaction — auto-adding the USDC trustline with zero relayer dependency.",
+    b3_t1: "1-TX Horizon Live",
+    b3_u2: "Direct RPC & Horizon",
+    b3_t2: "Zero Relayer SPOF",
+    b4_h3: "Optional 0-Gas Mobile Passkey",
+    b4_p: "Link iPhone Face ID, Android Fingerprint, or Bluetooth Hybrid Passkey as optional 0-gas daily convenience — bounded on-chain by per-asset caps and verified locally via WebCrypto Proof-of-Possession.",
+    b4_u1: "Registration Guard",
+    b4_u2: "Within-Cap Spend & Check-In",
+    b4_t2: "0 XLM Gas",
+    b5_h3: "Pro Web: 2-of-3 Guardians & x402",
+    b5_p: "Upgrade on the Web Portal to multi-device 2-of-3 Post-Quantum Guardians (blocking all single-key fast-exit bypasses), Private Merkle Inheritance, and budgeted x402 AI Agent Sub-Cards.",
+    b5_u1: "2-of-3 Quorum Enforcement",
+    b5_t2: "Merchant Whitelist",
     chk_tag: "PROTOCOL 30 ARCHITECTURE",
-    chk_h2: "Five checks, one transaction.",
-    chk_lead: "Every protected action passes through all five on-chain gates inside the Soroban contract. If any single check fails, nothing moves.",
+    chk_h2: "Five on-chain checks, zero shortcuts.",
+    chk_lead: "Every Quantum Vault (C…) action passes through hardened Soroban gates. If any check fails, the contract reverts and zero funds move.",
     c1_t: "01 · Post-Quantum Signature (CAP-87)",
-    c1_d: "Domain-separated context binding network, contract ID, action, and nonce against cross-chain replay.",
-    c2_t: "02 · WebAuthn Passkey Guard (CAP-51)",
-    c2_d: "Verifies JSON framing, enforces User Present (UP), and strictly rejects cross-origin payloads.",
-    c3_t: "03 · Emergency Freeze & Duress Lock",
-    c3_d: "Blocks all outflows — including 100% Fast Exit — until explicitly unlocked with ML-DSA-44.",
-    c4_t: "04 · Unknown-Address & Budget Cap",
-    c4_d: "Separates trusted contacts from unknown addresses using fixed budget windows that check-ins cannot reset.",
-    c5_t: "05 · 2-of-3 Quorum & Yield Unwind",
-    c5_d: "Disables single-key shortcuts when Guardians are active and auto-recalls Yield principal before sweeping.",
+    c1_d: "Domain-separated context binding network, contract ID, action, and nonce against cross-chain replay, with on-chain mldsa_pk_hash staleness detection.",
+    c2_t: "02 · WebAuthn P-256 + UV Flag (CAP-51)",
+    c2_d: "Enforces both User Present (UP) and User Verified (UV) biometric flags on-chain, paired with local WebCrypto Proof-of-Possession before registration.",
+    c3_t: "03 · Emergency Panic Freeze (BW-01)",
+    c3_d: "Blocks all contract outflows — including instant full-exit — until explicitly unlocked with a verified ML-DSA-44 signature.",
+    c4_t: "04 · Per-Asset Daily & Unknown Caps (BW-07)",
+    c4_d: "Enforces independent per-asset daily allowances and unknown-recipient ceilings so an XLM limit never unlocks USDC spending.",
+    c5_t: "05 · 24h Exit Floor & 2-of-3 Quorum (BW-02)",
+    c5_d: "Enforces a mandatory 24-hour minimum cooldown on timelocked exits and blocks all single-key fast-exit shortcuts when 2-of-3 Guardians are active.",
     lab_tag: "LIVE VERIFICATION LAB",
     lab_h2: "Go ahead, test the gates.",
-    lab_lead: "Run a live request against our production Relayer or inspect verified Protocol 30 Testnet rejection proofs.",
+    lab_lead: "Run a live request against our Relayer or inspect verified Protocol 30 on-chain revert proofs.",
     a1_t: "Unpaid x402 API request",
     a1_s: "Live GET /api/x402/market-intel without receipt",
     a2_t: "Replayed TX receipt",
     a2_s: "Re-submitting consumed hash 1b780163…db82d",
     a3_t: "Internal / private webhook URL",
     a3_s: "Live POST /api/watchdog/register with 127.0.0.1",
-    a4_t: "Instant 100% Exit while Duress Locked",
-    a4_s: "Verified Soroban Protocol 30 on-chain revert",
-    a5_t: "Unknown-recipient & rogue AI merchant",
-    a5_s: "Verified cap & whitelist enforcement on-chain",
+    a4_t: "Fast Exit bypass under Freeze or Guardians",
+    a4_s: "Verified Soroban Protocol 30 on-chain revert (v4.0)",
+    a5_t: "Cross-asset USDC cap & unknown-recipient guard",
+    a5_s: "Verified per-asset cap & whitelist enforcement on-chain",
     lab_rerun: "Run again",
     lab_audit: "Read Audit Report ↗",
     p1_t: "Open Source & SEP-55 Verified",
     p1_p: "Every Wasm release carries signed GitHub Actions build provenance attestation.",
-    p2_t: "Non-Custodial by Construction",
-    p2_p: "Keys stay encrypted locally with Memory-Hard 4MB + 600k PBKDF2-SHA256 & AES-256-GCM.",
+    p2_t: "Session-Isolated Local Crypto",
+    p2_p: "Encrypted locally with Memory-Hard 4MB + 600k PBKDF2-SHA256 & AES-256-GCM; mnemonics & PQ keys never enter session storage.",
     p3_t: "Clear Pre-Flight Signing",
-    p3_p: "Inspect recipient trust, daily cap impact, and requesting origin before signing.",
-    p4_t: "Quantum-Safe Recovery",
-    p4_p: "Split recovery shares into 2-of-3 offline NFC cards with Duress PIN defense.",
+    p3_p: "Inspect recipient trust, per-asset cap impact, and verified sender origin before approving any request.",
+    p4_t: "Deterministic 12-Word & .bellkey.json",
+    p4_p: "Recover both Checking (G…) and Quantum Vault (C…) from one BIP-39 phrase or unified encrypted .bellkey.json v3.",
     dev_tag: "FOR STELLAR DEVELOPERS",
     dev_h2: "Drop-in wallet & x402 integration.",
-    dev_lead: "Bell Wallet injects window.bellWallet alongside a non-clobbering Freighter shim so any Stellar dApp can sign Ed25519 transactions or ML-DSA-44 proofs in a few lines.",
+    dev_lead: "Bell Wallet injects window.bellWallet alongside a non-clobbering Freighter shim so any Stellar dApp on Mainnet or Testnet can sign Ed25519 transactions or ML-DSA-44 proofs in a few lines.",
     copy_code: "Copy Code",
     copied_code: "Copied",
     try_vault: "Bell Vault Pro ↗",
-    dl_tag: "GET BELL WALLET",
+    dl_tag: "GET BELL WALLET v4.0",
     dl_h2: "Download to get started.",
-    dl_lead: "Move seamlessly across browser extension, mobile, and web with one encrypted .bellkey.json backup.",
-    dl1_p: "12-word BIP-39 seed, policy-aware TX auth (Passkey/ML-DSA-44), live Horizon DEX swap & dApp connector (MV3 v3.4).",
+    dl_lead: "Use our flagship Manifest V3 Chrome Extension or Offline Web PWA — portable across devices via 12-word BIP-39 or unified .bellkey.json v3.",
+    dl1_p: "Checking (G…) on Mainnet & Testnet, opt-in Quantum Vault (C…) Preview, 12-word BIP-39, 1-TX Horizon Swap & Freighter-compatible dApp connector (MV3 v4.0.0).",
     dl1_guide_t: "How to load unpacked (3 steps)",
-    dl1_s1: "Download bell-wallet-extension-v3.4.0-cws.zip and unzip it.",
+    dl1_s1: "Download bell-wallet-extension-v4.0.0-cws.zip and unzip it.",
     dl1_s2: "Open chrome://extensions and turn on Developer mode.",
     dl1_s3: "Click Load unpacked and select the extracted folder.",
-    dl1_b1: "Download v3.4.0 (.zip)",
+    dl1_b1: "Download v4.0.0 (.zip)",
     dl1_b2: "Test Connect",
     dl1_b3: "Sign ML-DSA-44",
-    dl2_p: "Native Android APK & Play Bundle with SEP-7 QR camera, Haptics, NFC Shamir, plus instant Offline Web PWA.",
+    dl2_h3: "Web PWA & Mobile",
+    dl2_p: "Launch the Offline Web PWA on any phone or desktop browser, or manage 2-of-3 Guardians in Bell Vault Pro. Native Mobile APK is currently frozen while shared native plugins are built.",
     dl2_qrt: "Scan on iPhone / Android",
-    dl2_qrp: "Open the Offline PWA & Add to Home Screen.",
-    dl2_b1: "Signed · 3.5 MB",
-    dl3_b1: "Launch Studio →",
+    dl2_qrp: "Open the Offline Web PWA & Add to Home Screen.",
+    dl3_t: "Web App (PWA)",
+    dl3_b1: "Launch Web PWA →",
+    dl2_pro: "2-of-3 Guardians & Inheritance →",
+    dl2_mob_t: "Mobile Native APK",
+    dl2_b1: "Frozen / Coming Soon — use Chrome Extension or Web PWA",
     faq_h: "Quick answers",
-    faq1_q: "Do I need to enable Post-Quantum Shield right away?",
-    faq1_a: "No. Start in Standard Mode like any regular Stellar wallet and turn on ML-DSA-44 protection whenever your balance grows, using the exact same contract address.",
-    faq2_q: "What if I need to withdraw 100% of my funds immediately?",
-    faq2_a: "Use Path A (Instant 2FA with Passkey + ML-DSA-44) to sweep 100% in ~5 seconds, or Path B (timelocked Cooldown + Watchdog alert) if your cold key is offline.",
-    faq3_q: "How is my key stored locally?",
-    faq3_a: "Your key never leaves your device. It is encrypted locally using Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM, and portable via .bellkey.json.",
+    faq1_q: "What is the difference between Checking (G…) and Quantum Vault (C…)?",
+    faq1_a: "Checking (G…) is a standard SEP-0005 Stellar account that works today on both Mainnet and Testnet for CEX deposits, Freighter-compatible dApps, and 1-TX Horizon Swaps. Quantum Vault (C…) is an optional Protocol 30 Testnet Preview smart account adding ML-DSA-44 verification and per-asset anti-phishing caps.",
+    faq2_q: "Does my 12-word phrase recover both Checking and Quantum Vault?",
+    faq2_a: "Yes. In v4.0, your 12-word BIP-39 phrase derives your Checking (G…) key, your ML-DSA-44 seed, and a deterministic contract salt so restoring 12 words automatically rediscovers your Quantum Vault (C…) without manual contract IDs.",
+    faq3_q: "How does Cold-PQ Mode protect against browser malware?",
+    faq3_a: "By default, keys stay encrypted locally with Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM and mnemonics/PQ keys never enter chrome.storage.session. Enabling Cold-PQ Mode removes the ML-DSA-44 secret from Chrome entirely, trapping any browser compromise inside your on-chain per-asset daily caps.",
     res_h2: "Verified Resources",
-    r1_p: "Rust Protocol 30 contract, Extension & Mobile source",
-    r2_p: "8/8 hardened gates (BW-01 → BW-08) & 10K fuzz tests",
+    r1_p: "Rust Protocol 30 contract, MV3 Extension & Web source",
+    r2_p: "Hardened gates (BW-01 → BW-08), v4.0 fixes & 10K fuzz tests",
     r3_p: "Signed reproducible Wasm build attestation",
-    r4_p: "Inspect Bell Wallet smart account on Stellar Expert",
-    foot_tag: "Non-custodial smart wallet on Stellar Protocol 30",
+    r4_p: "Inspect Bell Wallet v4.0 smart account on Stellar Expert",
+    foot_tag: "The Guarded Stellar Wallet — Mainnet Checking & Protocol 30 Quantum Vault",
     ft_app: "Web App",
     ft_priv: "Privacy",
-    ext_idle: "Install the Extension, then click \"Test Connect\" to trigger the live approval dialog.",
+    ext_idle: "Install Extension v4.0, then click \"Test Connect\" to trigger the live approval dialog.",
     ext_found: "Bell Wallet Extension v{v} detected. Click \"Test Connect\" to test dApp signing.",
     ext_missing: "Extension not detected in this browser. Download the .zip, unzip and load unpacked via chrome://extensions, then refresh.",
     ext_opening: "Opening Bell Wallet approval dialog…",
@@ -273,90 +291,120 @@ const I18N = {
 
 const PREVIEWS = {
   vi: {
-    standard: {
-      badge: "STANDARD", badgeClass: "wd-badge std", bal: "35.00 XLM",
-      usdFn: (p) => `$${(35 * p).toFixed(2)} USD · Không giới hạn ngày`,
-      limLbl: "Chế độ ví phổ thông", limVal: "Không giới hạn", barW: "14%",
-      rows: [["Khởi tạo nhanh", "Sẵn sàng sau 15 giây", "tag-ok"], ["Phí mạng Passkey", "Tùy chọn 0 XLM Gas", "tag-blue"], ["Nâng cấp bảo vệ", "1 chạm bật Khiên PQ", "tag-blue"]],
-      title: "Bắt đầu gọn nhẹ như ví Stellar thông thường",
-      desc: "Không ép người dùng mới cấu hình phức tạp. Tạo ví, nhận QR SEP-7, Swap trên Stellar DEX ngay lập tức — và bật Khiên Hậu Lượng Tử bất cứ khi nào tài sản lớn lên.",
+    checking: {
+      addr: "GDGJZJ…HA2J",
+      badge: "HOT · MAINNET / TESTNET", badgeClass: "wd-badge std", bal: "185.00 XLM",
+      usdFn: (p) => `$${(185 * p + 42).toFixed(2)} USD · + 42.00 USDC`,
+      limLbl: "Tài khoản Checking (G…)", limVal: "Sẵn sàng ngay (0 TX)", barW: "22%",
+      rows: [
+        ["Khởi tạo BIP-39", "12 từ + Quiz 2 từ", "tag-ok"],
+        ["Horizon DEX Swap", "1-TX XLM ⇄ USDC", "tag-blue"],
+        ["Tương thích dApp", "CEX & Freighter Shim", "tag-ok"],
+      ],
+      title: "Checking (G…) — Dùng ngay trên Stellar Mainnet & Testnet",
+      desc: "Tài khoản Stellar SEP-0005 chuẩn cho giao dịch hằng ngày, nạp từ sàn CEX, kết nối dApp tương thích Freighter và Swap trực tiếp Horizon trong 1 giao dịch. Chuyển tiền tiết kiệm sang Quantum Vault bất cứ lúc nào.",
       cards: [
-        ["KHỞI TẠO NHANH", "Sẵn sàng trong 15 giây", "Giữ XLM, USDC, EURC và quét QR SEP-7 offline."],
-        ["LINH HOẠT", "Không giới hạn chi tiêu", "Phù hợp tài khoản chi tiêu nhỏ hằng ngày."],
-        ["DEX SWAP", "Đổi tài sản trong ví", "Báo giá trực tiếp Horizon DEX kèm chống trượt giá 1%."],
-        ["NÂNG CẤP 1 CHẠM", "Giữ nguyên địa chỉ ví", "Kích hoạt ML-DSA-44 ngay trên cùng một hợp đồng."],
+        ["KHỞI TẠO 0-TX", "Sẵn sàng sau 1 giây", "Sinh 12 từ BIP-39 kèm bước xác nhận 2 từ bắt buộc."],
+        ["MAINNET & TESTNET", "Đổi mạng 1 chạm", "Chạy trực tiếp trên horizon.stellar.org, không phụ thuộc Relayer."],
+        ["1-TX DEX SWAP", "XLM ⇄ USDC nguyên tử", "Tự thêm trustline USDC và đổi trực tiếp trên Horizon."],
+        ["NÂNG CẤP 1 CHẠM", "Bật Quantum Vault (C…)", "Chuyển số dư lớn sang két ML-DSA-44 khi cần."],
       ],
     },
-    shield: {
-      badge: "PQ SHIELD", badgeClass: "wd-badge", bal: "12,450.00 XLM",
-      usdFn: (p) => `$${(12450 * p).toFixed(2)} USD · Yield: 4,000 XLM`,
-      limLbl: "Hạn mức chi tiêu hôm nay", limVal: "200 / 500 XLM", barW: "40%",
-      rows: [["Passkey 0 Gas", "Gia hạn kế thừa ngầm", "tag-ok"], ["Trần địa chỉ lạ", "Tối đa 50 XLM", "tag-blue"], ["Rút nhanh 100%", "2FA ~5s · Tự kéo Yield", "tag-ok"]],
-      title: "Khiên Hậu Lượng Tử đang bảo vệ tài sản của bạn",
-      desc: "Chi tiêu hằng ngày dưới hạn mức vẫn chạy mượt 0 gas bằng Face ID / Touch ID. Mọi thay đổi giới hạn, rút vượt trần hay rút nhanh 100% đều yêu cầu xác thực ML-DSA-44 trên Soroban.",
+    vault: {
+      addr: "CA4X4L…VEJK",
+      badge: "PQ SHIELD · PREVIEW", badgeClass: "wd-badge", bal: "12,450.00 XLM",
+      usdFn: (p) => `$${(12450 * p + 250).toFixed(2)} USD · + 250.00 USDC`,
+      limLbl: "Hạn mức XLM hôm nay", limVal: "200 / 500 XLM", barW: "40%",
+      rows: [
+        ["Hạn mức USDC riêng", "0 / 100 USDC", "tag-blue"],
+        ["Trần địa chỉ lạ", "Tối đa 50 XLM · 25 USDC", "tag-blue"],
+        ["Passkey 0 Gas (tùy chọn)", "WebCrypto PoP + Cờ UV", "tag-ok"],
+      ],
+      title: "Quantum Vault (C…) — ML-DSA-44 & hạn mức theo tài sản",
+      desc: "Bản xem trước Protocol 30 Testnet. Bảo vệ XLM và USDC dài hạn bằng hợp đồng salt tất định (tự khôi phục từ 12 từ), tách riêng hạn mức theo từng tài sản và xác thực hậu lượng tử CAP-87 ML-DSA-44.",
       cards: [
-        ["CAP-87 NATIVE", "Kháng máy tính lượng tử", "Xác thực ML-DSA-44 trực tiếp trên host function Protocol 30."],
-        ["SỔ TIN CẬY", "Chặn nhầm địa chỉ lạ", "Giới hạn riêng địa chỉ mới trong khi giữ gửi quen nhanh gọn."],
-        ["RÚT NHANH 100%", "Quét sạch trong 1 block", "Tự động thu hồi gốc từ Yield Adapter trước khi chuyển."],
-        ["KẾ THỪA NGẦM", "Không lộ danh sách thừa kế", "Mỗi lần chi tiêu bằng Passkey tự gia hạn chu kỳ thừa kế."],
+        ["CAP-87 NATIVE", "Kháng máy tính lượng tử", "Xác thực NIST FIPS 204 ML-DSA-44 trực tiếp trên Soroban."],
+        ["TÁCH THEO TÀI SẢN", "Hạn mức XLM ≠ USDC", "Hạn mức 5 XLM không bao giờ cho phép rút 5 USDC."],
+        ["KHÔI PHỤC TẤT ĐỊNH", "12 từ tìm lại G… & C…", "Tự động kiểm tra mldsa_pk_hash nếu khóa đã xoay."],
+        ["PASSKEY 0 GAS", "Tiện ích tùy chọn", "Đăng ký bắt buộc WebCrypto PoP, giới hạn trong trần ngày."],
       ],
     },
-    duress: {
-      badge: "DECOY ACTIVE", badgeClass: "wd-badge dur", bal: "12.50 XLM",
-      usdFn: (p) => `$${(12.5 * p).toFixed(2)} USD · Tài khoản cá nhân`,
-      limLbl: "Trạng thái ngầm on-chain", limVal: "DURESS LOCKED", barW: "100%",
-      rows: [["Màn hình hiển thị", "Ví mồi 12.50 XLM", "tag-blue"], ["Két thật & Rút nhanh", "Đã khóa cứng (BW-01)", "tag-red"], ["Watchdog 24/7", "Cảnh báo khẩn đã gửi", "tag-red"]],
-      title: "Chế độ Duress PIN — An toàn trong tình huống bị ép buộc",
-      desc: "Nhập mã PIN phụ mở ra ví mồi số dư nhỏ hoàn toàn tự nhiên, đồng thời khóa cứng hợp đồng on-chain (chặn cả rút nhanh 100%) và gửi cảnh báo cho Watchdog.",
+    coldpq: {
+      addr: "CA4X4L…VEJK",
+      badge: "COLD-PQ · ISOLATED", badgeClass: "wd-badge", bal: "12,450.00 XLM",
+      usdFn: (p) => `$${(12450 * p + 250).toFixed(2)} USD · PQ Key Off-Browser`,
+      limLbl: "Mức phơi nhiễm trình duyệt", limVal: "GIỚI HẠN TRONG TRẦN", barW: "100%",
+      rows: [
+        ["Khóa ML-DSA-44 trên Chrome", "Đã gỡ (chỉ giữ khóa công khai)", "tag-ok"],
+        ["Rút vượt trần / Đổi hạn mức", "Cần .bellkey.json ngoại tuyến", "tag-blue"],
+        ["Sàn rút hẹn giờ / Guardians", "≥ 24h & require_solo()", "tag-ok"],
+      ],
+      title: "Chế độ Cold-PQ — Tách biệt nóng/lạnh thực sự cho trình duyệt",
+      desc: "Xóa hoàn toàn khóa bí mật ML-DSA-44 khỏi Chrome sau khi sao lưu. Kể cả khi máy tính bị mã độc trình duyệt, kẻ tấn công vẫn bị khóa cứng trong hạn mức ngày/địa chỉ lạ on-chain.",
       cards: [
-        ["VÍ MỒI TỰ NHIÊN", "Hiển thị 12.5 XLM sạch", "Không xuất hiện cảnh báo lỗi gây nghi ngờ trên màn hình."],
-        ["KHÓA CỨNG BW-01", "Chặn cả Rút nhanh 2FA", "Không thể rút tiền thật cho tới khi mở khóa bằng ML-DSA-44."],
-        ["WATCHDOG 24/7", "Báo động Telegram / Webhook", "Gửi cảnh báo khẩn tới người thân hoặc kênh giám sát."],
-        ["KHÔI PHỤC 2-OF-3", "Xoay chủ ví khi đã an toàn", "Dùng 2-of-3 Guardians hoặc thẻ Shamir NFC để lấy lại quyền."],
+        ["TÁCH KHÓA THẬT", "Gỡ pqSkHex khỏi Chrome", "Trình duyệt chỉ giữ khóa công khai để theo dõi số dư."],
+        ["CÔ LẬP PHIÊN", "Sạch chrome.storage.session", "Cụm 12 từ & khóa PQ không bao giờ lưu dạng thô trong RAM phiên."],
+        ["SÀN CHỜ ≥ 24H", "Chặn đường tắt 20 giây", "Lệnh rút hẹn giờ bắt buộc tối thiểu 17.280 block (~24 giờ)."],
+        ["QUORUM 2-OF-3", "Không vượt mặt Guardians", "Hợp đồng chặn mọi đường tắt rút nhanh 1 khóa khi bật Guardians."],
       ],
     },
   },
   en: {
-    standard: {
-      badge: "STANDARD", badgeClass: "wd-badge std", bal: "35.00 XLM",
-      usdFn: (p) => `$${(35 * p).toFixed(2)} USD · Everyday mode`,
-      limLbl: "Everyday Standard Mode", limVal: "Unrestricted", barW: "14%",
-      rows: [["Onboarding", "Ready in 15 seconds", "tag-ok"], ["Passkey Fees", "Optional 0 XLM Gas", "tag-blue"], ["Vault Upgrade", "1-tap ML-DSA-44 Shield", "tag-blue"]],
-      title: "Start effortlessly like a regular Stellar wallet",
-      desc: "Zero complex setup upfront. Create a wallet, receive via offline SEP-7 QR, swap on Stellar DEX immediately — and toggle Post-Quantum Shield whenever your balance grows.",
+    checking: {
+      addr: "GDGJZJ…HA2J",
+      badge: "HOT · MAINNET / TESTNET", badgeClass: "wd-badge std", bal: "185.00 XLM",
+      usdFn: (p) => `$${(185 * p + 42).toFixed(2)} USD · + 42.00 USDC`,
+      limLbl: "Checking Account (G…)", limVal: "Instant (0 TX)", barW: "22%",
+      rows: [
+        ["BIP-39 Onboarding", "12 words + 2-word quiz", "tag-ok"],
+        ["Horizon DEX Swap", "1-TX XLM ⇄ USDC", "tag-blue"],
+        ["dApp & CEX Ready", "Freighter Compatible", "tag-ok"],
+      ],
+      title: "Checking (G…) — Ready today on Stellar Mainnet & Testnet",
+      desc: "A standard SEP-0005 Stellar account for everyday payments, CEX deposits, Freighter-compatible dApps, and 1-TX direct Horizon Swaps. Sweep excess savings into your Quantum Vault anytime.",
       cards: [
-        ["INSTANT START", "Ready in 15 seconds", "Hold XLM, USDC, EURC and scan offline SEP-7 QR codes."],
-        ["ZERO FRICTION", "No daily caps", "Ideal for everyday spending and exploring Stellar dApps."],
-        ["DEX SWAP", "Built-in Stellar DEX", "Live Horizon quotes with 1% slippage protection."],
-        ["1-TAP UPGRADE", "Same contract address", "Activate ML-DSA-44 Shield in place without migrating funds."],
+        ["0-TX ONBOARDING", "Ready in ~1 second", "Generates a 12-word BIP-39 phrase with mandatory 2-word verification."],
+        ["MAINNET & TESTNET", "1-tap network switch", "Queries horizon.stellar.org directly with zero relayer dependency."],
+        ["1-TX DEX SWAP", "Atomic XLM ⇄ USDC", "Auto-adds USDC trustline and settles in one Horizon transaction."],
+        ["1-TAP VAULT", "Opt-in Quantum Vault (C…)", "Deploy a deterministic-salt smart vault whenever balances grow."],
       ],
     },
-    shield: {
-      badge: "PQ SHIELD", badgeClass: "wd-badge", bal: "12,450.00 XLM",
-      usdFn: (p) => `$${(12450 * p).toFixed(2)} USD · Yield: 4,000 XLM`,
-      limLbl: "Daily spending allowance", limVal: "200 / 500 XLM", barW: "40%",
-      rows: [["Gasless Passkey", "Passive Check-In", "tag-ok"], ["Unknown Address Cap", "Up to 50 XLM", "tag-blue"], ["Fast 100% Exit", "2FA ~5s · Auto Yield", "tag-ok"]],
-      title: "Post-quantum protection active on your vault",
-      desc: "Everyday spending inside your daily budget stays gasless via Face ID / Touch ID. Any cap change, over-budget withdrawal, or instant 100% sweep requires ML-DSA-44 verification on Soroban.",
+    vault: {
+      addr: "CA4X4L…VEJK",
+      badge: "PQ SHIELD · PREVIEW", badgeClass: "wd-badge", bal: "12,450.00 XLM",
+      usdFn: (p) => `$${(12450 * p + 250).toFixed(2)} USD · + 250.00 USDC`,
+      limLbl: "XLM daily spending allowance", limVal: "200 / 500 XLM", barW: "40%",
+      rows: [
+        ["Independent USDC Cap", "0 / 100 USDC", "tag-blue"],
+        ["Unknown Address Cap", "Max 50 XLM · 25 USDC", "tag-blue"],
+        ["Optional 0-Gas Passkey", "WebCrypto PoP + UV Flag", "tag-ok"],
+      ],
+      title: "Quantum Vault (C…) — ML-DSA-44 & per-asset caps",
+      desc: "Protocol 30 Testnet Preview. Protect long-term XLM and USDC inside a deterministic-salt smart account enforcing independent per-asset daily caps, unknown-recipient ceilings, and native CAP-87 ML-DSA-44 verification.",
       cards: [
         ["CAP-87 NATIVE", "Post-quantum resilient", "Native Soroban verification for NIST FIPS 204 ML-DSA-44."],
-        ["TRUSTED CONTACTS", "On-chain address book", "Caps unknown recipients while keeping trusted sends fast."],
-        ["FAST FULL-EXIT", "100% sweep in 1 ledger", "Automatically recalls Yield principal before sweeping."],
-        ["PASSIVE INHERIT", "Private Merkle drip", "Every Passkey spend silently refreshes your inactivity timer."],
+        ["PER-ASSET CAPS", "XLM != USDC limits", "A 5 XLM spending cap never permits a 5 USDC transfer."],
+        ["DETERMINISTIC", "12 words recover G… & C…", "Checks on-chain mldsa_pk_hash to warn if keys were rotated."],
+        ["0-GAS PASSKEY", "Optional convenience", "Verified via local WebCrypto PoP and bounded by daily caps."],
       ],
     },
-    duress: {
-      badge: "DECOY ACTIVE", badgeClass: "wd-badge dur", bal: "12.50 XLM",
-      usdFn: (p) => `$${(12.5 * p).toFixed(2)} USD · Personal account`,
-      limLbl: "Silent on-chain state", limVal: "DURESS LOCKED", barW: "100%",
-      rows: [["Visible Screen", "12.50 XLM Decoy", "tag-blue"], ["Real Vault & Exit", "Hard Blocked (BW-01)", "tag-red"], ["24/7 Watchdog", "Critical alert sent", "tag-red"]],
-      title: "Duress PIN — Real-world safety under coercion",
-      desc: "Entering your secondary PIN reveals a natural low-balance decoy wallet while silently engaging duress_lock on-chain (blocking even Instant 100% Exit) and alerting Watchdog.",
+    coldpq: {
+      addr: "CA4X4L…VEJK",
+      badge: "COLD-PQ · ISOLATED", badgeClass: "wd-badge", bal: "12,450.00 XLM",
+      usdFn: (p) => `$${(12450 * p + 250).toFixed(2)} USD · PQ Key Off-Browser`,
+      limLbl: "Browser exposure ceiling", limVal: "CAPPED ON-CHAIN", barW: "100%",
+      rows: [
+        ["ML-DSA-44 Secret in Chrome", "Removed (public key only)", "tag-ok"],
+        ["Over-Cap / Policy Changes", "Offline .bellkey.json required", "tag-blue"],
+        ["Exit Cooldown & Quorum", "≥ 24h & require_solo()", "tag-ok"],
+      ],
+      title: "Cold-PQ Mode — Genuine hot/cold separation for browsers",
+      desc: "Remove the ML-DSA-44 secret key from Chrome after backing up your 12-word phrase or .bellkey.json. Even if browser malware steals the hot Checking key, funds above your daily caps cannot move.",
       cards: [
-        ["SILENT DECOY", "Believable 12.5 XLM view", "Displays a clean Standard wallet with zero suspicious warnings."],
-        ["BW-01 HARD LOCK", "Blocks Instant 2FA Exit", "Zero funds can leave until explicitly unfrozen with ML-DSA-44."],
-        ["24/7 WATCHDOG", "Telegram / Webhook alert", "Dispatches a silent critical alert to trusted contacts."],
-        ["2-OF-3 RECOVERY", "Recover once safe", "Use 2-of-3 Guardians or NFC Shamir cards to rotate Owner."],
+        ["OFF-BROWSER PQ", "Strips pqSkHex from Chrome", "Browser retains only the public key for balance & status inspection."],
+        ["SESSION ISOLATED", "Clean chrome.storage.session", "Mnemonics and PQ private keys are never written to session storage."],
+        ["24H EXIT FLOOR", "Blocks 20-second drain", "Timelocked fast exit enforces >= 17,280 ledgers (~24h) on-chain."],
+        ["2-OF-3 QUORUM", "Zero solo bypasses", "Contract enforces require_solo() on fast exit when Guardians are active."],
       ],
     },
   },
@@ -364,21 +412,21 @@ const PREVIEWS = {
 
 const CHECK_META = [
   { id: "CHECK 01 / 05", label: "CAP-87 FIPS 204\nML-DSA-44 · PASS" },
-  { id: "CHECK 02 / 05", label: "CAP-51 WebAuthn\nsecp256r1 · PASS" },
+  { id: "CHECK 02 / 05", label: "CAP-51 WebAuthn\nP-256 + UV · PASS" },
   { id: "CHECK 03 / 05", label: "BW-01 Guard\nNot Frozen · PASS" },
-  { id: "CHECK 04 / 05", label: "BW-07 Guard\nCap Check · PASS" },
-  { id: "CHECK 05 / 05", label: "BW-02 Guard\n2-of-3 Quorum · PASS" },
+  { id: "CHECK 04 / 05", label: "BW-07 Guard\nPer-Asset Cap · PASS" },
+  { id: "CHECK 05 / 05", label: "BW-02 Guard\n24h + Quorum · PASS" },
 ];
 
 const CODE_SNIPPETS = {
   vi: {
-    connect: `// Kết nối Bell Wallet Chrome Extension từ mọi dApp Stellar (SEP-43 + ML-DSA-44)
+    connect: `// Kết nối Bell Wallet v4.0 Chrome Extension từ mọi dApp Stellar (Mainnet & Testnet)
 const wallet = window.bellWallet;
-if (!wallet?.isBellWallet) throw new Error("Cài Bell Wallet Extension v3.1 trước");
+if (!wallet?.isBellWallet) throw new Error("Cài Bell Wallet Extension v4.0 trước");
 
-// 1. Yêu cầu kết nối (mở hộp thoại Pre-Flight Guard của Bell Wallet)
+// 1. Yêu cầu kết nối (mở hộp thoại Pre-Flight Guard xác minh origin từ Chrome sender)
 const account = await wallet.requestAccess();
-console.log("Connected:", account.walletId, account.mode); // PQ_SHIELD
+console.log("Connected:", account.publicKey, account.network); // Checking G...
 
 // 2. Ký thử thách hậu lượng tử (NIST FIPS 204 ML-DSA-44)
 const pqProof = await wallet.signMessage("Login to MyStellarApp @ ledger #6444620");
@@ -394,9 +442,11 @@ if (res1.status === 402) {
   }).then((r) => r.json());
   console.log("Unlocked Oracle Intel:", intel.intelligence.oracle);
 }`,
-    cap46: `// Lõi xác thực hậu lượng tử Protocol 30 trong contracts/bell_wallet/src/lib.rs
+    cap46: `// Lõi bảo vệ hậu lượng tử v4.0 trong contracts/bell_wallet/src/lib.rs
+pub const MIN_EXIT_COOLDOWN: u32 = 17_280; // Tối thiểu 24 giờ (~5s/block)
+
 fn verify_mldsa_action(env: &Env, action: u32, payload: &Bytes, sig: &Bytes) {
-    require_not_frozen(env);               // BW-01: Chặn khi Panic / Duress Lock
+    require_not_frozen(env);               // BW-01: Chặn khi đang Panic Freeze
     require_solo(env);                     // BW-02: Bắt buộc Quorum 2-of-3 khi bật
     let msg = build_domain_msg(env, action, nonce, payload);
     let ctx = Bytes::from_slice(env, b"bell-wallet-v2");
@@ -404,13 +454,13 @@ fn verify_mldsa_action(env: &Env, action: u32, payload: &Bytes, sig: &Bytes) {
 }`,
   },
   en: {
-    connect: `// Connect Bell Wallet Chrome Extension from any Stellar dApp (SEP-43 + ML-DSA-44)
+    connect: `// Connect Bell Wallet v4.0 Chrome Extension from any Stellar dApp (Mainnet & Testnet)
 const wallet = window.bellWallet;
-if (!wallet?.isBellWallet) throw new Error("Install Bell Wallet Extension v3.1 first");
+if (!wallet?.isBellWallet) throw new Error("Install Bell Wallet Extension v4.0 first");
 
-// 1. Request access (triggers Bell Wallet Pre-Flight approval window)
+// 1. Request access (opens Pre-Flight approval window with verified Chrome sender origin)
 const account = await wallet.requestAccess();
-console.log("Connected:", account.walletId, account.mode); // PQ_SHIELD
+console.log("Connected:", account.publicKey, account.network); // Checking G...
 
 // 2. Sign a Post-Quantum challenge (NIST FIPS 204 ML-DSA-44)
 const pqProof = await wallet.signMessage("Login to MyStellarApp @ ledger #6444620");
@@ -426,9 +476,11 @@ if (res1.status === 402) {
   }).then((r) => r.json());
   console.log("Unlocked Oracle Intel:", intel.intelligence.oracle);
 }`,
-    cap46: `// Protocol 30 Post-Quantum verification core in contracts/bell_wallet/src/lib.rs
+    cap46: `// Protocol 30 Post-Quantum verification core (v4.0) in contracts/bell_wallet/src/lib.rs
+pub const MIN_EXIT_COOLDOWN: u32 = 17_280; // Mandatory 24h minimum floor (~5s/ledger)
+
 fn verify_mldsa_action(env: &Env, action: u32, payload: &Bytes, sig: &Bytes) {
-    require_not_frozen(env);               // BW-01: Blocks Panic / Duress Lock
+    require_not_frozen(env);               // BW-01: Blocks outflows during Panic Freeze
     require_solo(env);                     // BW-02: Enforces 2-of-3 quorum when active
     let msg = build_domain_msg(env, action, nonce, payload);
     let ctx = Bytes::from_slice(env, b"bell-wallet-v2");
@@ -450,10 +502,11 @@ function setQr(targetId, text) {
 }
 
 function updatePreviewMode(key) {
-  currentPreview = key;
-  const p = PREVIEWS[currentLang][key];
+  currentPreview = PREVIEWS[currentLang][key] ? key : "vault";
+  const p = PREVIEWS[currentLang][currentPreview];
   if (!p) return;
-  document.querySelectorAll(".mode-btn").forEach((b) => b.classList.toggle("active", b.dataset.preview === key));
+  document.querySelectorAll(".mode-btn").forEach((b) => b.classList.toggle("active", b.dataset.preview === currentPreview));
+  if (el("pv-addr")) el("pv-addr").textContent = p.addr;
   el("pv-badge").textContent = p.badge;
   el("pv-badge").className = p.badgeClass;
   el("pv-bal").textContent = p.bal;
@@ -512,8 +565,8 @@ async function runLabCase(kind) {
       const d = await r.json().catch(() => ({}));
       out.textContent = [`$ GET /api/x402/market-intel  (X-Payment-Tx: <none>)`, `<- HTTP ${r.status} Payment Required`, "", JSON.stringify(d.accepts?.[0] || d, null, 2)].join("\n");
       verdict.textContent = isEn
-        ? (r.status === 402 ? "REFUSED (HTTP 402) — Paid API stays gated until Sub-Card settles on-chain." : `Status ${r.status}`)
-        : (r.status === 402 ? "TỪ CHỐI (HTTP 402) — API khóa chặt cho tới khi Sub-Card thanh toán on-chain." : `Status ${r.status}`);
+        ? (r.status === 402 ? "REFUSED (HTTP 402) — Paid API stays gated until verified XDR payment settles on-chain." : `Status ${r.status}`)
+        : (r.status === 402 ? "TỪ CHỐI (HTTP 402) — API khóa chặt cho tới khi giao dịch XDR hợp lệ xác nhận on-chain." : `Status ${r.status}`);
     } catch (e) { out.textContent = String(e); }
     return;
   }
@@ -557,53 +610,57 @@ async function runLabCase(kind) {
     return;
   }
 
-  if (kind === "duress_exit") {
-    title.textContent = "ON-CHAIN PROOF · BW-01 Instant Exit under Duress Lock";
+  if (kind === "freeze_exit") {
+    title.textContent = "ON-CHAIN PROOF · BW-01/BW-02 Freeze, 24h Floor & Guardian Quorum";
     out.textContent = (isEn ? [
-      `// Contract: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet)`,
-      `1. Owner enables Duress Lock -> TX 7e65773ea6b7…7ce1a0af5 [SUCCESS]`,
-      `2. Attempt instant_exit_all(recipient, valid_mldsa44_sig):`,
+      `// Contract: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.0)`,
+      `1. Attempt enable_pq_shield(..., exit_cooldown = 4 ledgers):`,
+      `<- Soroban VM: REVERTED [exit_cooldown_below_24h_min (< 17_280)]`,
       ``,
-      `<- Soroban VM: HostError: Error(Contract, #wallet_frozen)`,
-      `<- Status: REVERTED (0 stroops moved · 100% assets stay locked)`,
-      `<- Watchdog 24/7: CRITICAL_DURESS_ALARM dispatched`,
+      `2. Attempt request_fast_exit() while 2-of-3 Guardians are active:`,
+      `<- Soroban VM: REVERTED [guardian_quorum_required (require_solo)]`,
+      ``,
+      `3. Attempt instant_exit_all() while Emergency Freeze is active:`,
+      `<- Soroban VM: REVERTED [wallet_frozen — 0 stroops moved]`,
     ] : [
-      `// Hợp đồng: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet)`,
-      `1. Chủ ví bật Duress Lock -> TX 7e65773ea6b7…7ce1a0af5 [SUCCESS]`,
-      `2. Thử gọi instant_exit_all(recipient, valid_mldsa44_sig):`,
+      `// Hợp đồng: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.0)`,
+      `1. Thử bật enable_pq_shield(..., exit_cooldown = 4 ledgers):`,
+      `<- Soroban VM: REVERTED [exit_cooldown_below_24h_min (< 17_280)]`,
       ``,
-      `<- Soroban VM: HostError: Error(Contract, #wallet_frozen)`,
-      `<- Trạng thái: REVERTED (0 stroops rời ví · 100% tài sản giữ nguyên)`,
-      `<- Watchdog 24/7: Đã gửi CRITICAL_DURESS_ALARM`,
+      `2. Thử gọi request_fast_exit() khi Guardians 2-of-3 đang bật:`,
+      `<- Soroban VM: REVERTED [guardian_quorum_required (require_solo)]`,
+      ``,
+      `3. Thử gọi instant_exit_all() khi đang Khóa Đóng Băng khẩn cấp:`,
+      `<- Soroban VM: REVERTED [wallet_frozen — 0 stroops rời két]`,
     ]).join("\n");
     verdict.textContent = isEn
-      ? "REFUSED ON-CHAIN — Verified in Rust tests & live Protocol 30 Testnet."
+      ? "REFUSED ON-CHAIN — Verified in Rust security tests & live Protocol 30 Testnet."
       : "TỪ CHỐI ON-CHAIN — Đã kiểm chứng cả Rust Test & Testnet Live.";
     return;
   }
 
   if (kind === "phishing_cap") {
-    title.textContent = "ON-CHAIN PROOF · BW-07 Unknown-Recipient & Merchant Cap";
+    title.textContent = "ON-CHAIN PROOF · BW-07 Per-Asset & Unknown-Recipient Caps";
     out.textContent = (isEn ? [
-      `// Contract: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet)`,
-      `1. Daily limit 8 XLM · Unknown-recipient cap 2 XLM (TX 9151ba6d…59468531)`,
-      `2. Attempt sending 3 XLM to an unlisted address:`,
-      `<- Soroban VM: REVERTED [untrusted_send_above_cap]`,
+      `// Contract: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.0)`,
+      `1. XLM daily limit = 5 XLM (ASSET_XLM=2); USDC cap unset (defaults to 0):`,
+      `2. Attempt spending 5 USDC (ASSET_PRIMARY=1) under 5 XLM cap:`,
+      `<- Soroban VM: REVERTED [asset_daily_limit_exceeded]`,
       ``,
-      `3. Attempt AI Agent Sub-Card paying 0.5 XLM to an unapproved merchant:`,
-      `<- Soroban VM: REVERTED [subcard_unapproved_merchant]`,
+      `3. Attempt sending 3 XLM to an unlisted address above 2 XLM unknown cap:`,
+      `<- Soroban VM: REVERTED [untrusted_send_above_cap]`,
     ] : [
-      `// Hợp đồng: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet)`,
-      `1. Hạn mức ngày 8 XLM · Trần ví lạ 2 XLM (TX 9151ba6d…59468531)`,
-      `2. Thử gửi 3 XLM sang địa chỉ chưa nằm trong sổ tin cậy:`,
-      `<- Soroban VM: REVERTED [untrusted_send_above_cap]`,
+      `// Hợp đồng: ${WALLET_CONFIG.walletId} (Stellar Protocol 30 Testnet v4.0)`,
+      `1. Hạn mức ngày XLM = 5 XLM (ASSET_XLM=2); hạn mức USDC chưa đặt (mặc định 0):`,
+      `2. Thử chi 5 USDC (ASSET_PRIMARY=1) dưới hạn mức 5 XLM:`,
+      `<- Soroban VM: REVERTED [asset_daily_limit_exceeded]`,
       ``,
-      `3. Thử dùng Thẻ phụ AI Agent trả 0.5 XLM cho Merchant ngoài danh sách:`,
-      `<- Soroban VM: REVERTED [subcard_unapproved_merchant]`,
+      `3. Thử gửi 3 XLM tới địa chỉ lạ vượt trần 2 XLM:`,
+      `<- Soroban VM: REVERTED [untrusted_send_above_cap]`,
     ]).join("\n");
     verdict.textContent = isEn
-      ? "REFUSED ON-CHAIN — Protects both personal transfers & AI Agent Sub-Cards."
-      : "TỪ CHỐI ON-CHAIN — Bảo vệ đồng thời ví cá nhân & Thẻ phụ AI Agent.";
+      ? "REFUSED ON-CHAIN — Independent per-asset caps isolate XLM and USDC allowances."
+      : "TỪ CHỐI ON-CHAIN — Hạn mức tách riêng từng tài sản cô lập hoàn toàn XLM và USDC.";
   }
 }
 
@@ -617,7 +674,7 @@ function updateExtensionIdleText() {
   const out = el("ext-demo-out");
   if (!out) return;
   if (window.bellWallet && window.bellWallet.isBellWallet) {
-    out.textContent = t("ext_found").replace("{v}", window.bellWallet.version || "3.1.0");
+    out.textContent = t("ext_found").replace("{v}", window.bellWallet.version || "4.0.0");
     if (el("btn-test-ext-sign")) el("btn-test-ext-sign").disabled = false;
   } else {
     out.textContent = t("ext_idle");
@@ -654,7 +711,7 @@ async function hydrateTelemetry() {
     if (h.ok) {
       if (el("tel-ledger")) el("tel-ledger").textContent = `#${h.latestLedger}`;
       if (el("tel-sponsor")) el("tel-sponsor").textContent = `${Number(h.balanceXlm || 0).toLocaleString()} XLM`;
-      if (el("tel-x402")) el("tel-x402").textContent = `20 TX · x402: ${h.x402PaidCalls || 0}`;
+      if (el("tel-x402")) el("tel-x402").textContent = `v${h.version || "4.0.0"} · Hardened`;
     }
   } catch {}
   try {
@@ -662,7 +719,7 @@ async function hydrateTelemetry() {
     if (o.ok) {
       liveOracleUsd = Number(o.xlmUsd || 0.1205);
       if (el("tel-oracle")) el("tel-oracle").textContent = `$${o.xlmUsd}`;
-      if (el("tel-peg")) el("tel-peg").textContent = o.pegStatus;
+      if (el("tel-peg")) el("tel-peg").textContent = o.pegVerified ? (o.pegStatus || "LIVE") : "LIVE";
       updatePreviewMode(currentPreview);
     }
   } catch {}

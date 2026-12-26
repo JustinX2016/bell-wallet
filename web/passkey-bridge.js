@@ -1,6 +1,7 @@
-// Bell Wallet v3.3.0 — Mobile & CTAP2 Hybrid WebAuthn Passkey Signer Bridge (Zero CDN)
+// Bell Wallet v4.0.0 — 0-Gas Passkey Signer Bridge (FIDO2 P-256, Zero CDN)
 // Runs on verified HTTPS RP ID (bell.astroteam.site) so iPhone Face ID, Android Fingerprint,
-// or Chrome Bluetooth Hybrid QR can sign Stellar Protocol 30 secp256r1 challenges for the Extension.
+// or Chrome Bluetooth Hybrid QR can register (with Proof-of-Possession) and sign capped
+// Stellar Protocol 30 secp256r1 challenges for Bell Wallet Extension.
 
 const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
 const P256_HALF_N = P256_N >> 1n;
@@ -11,6 +12,8 @@ const sid = (params.get("s") || params.get("sid") || "").trim().toLowerCase();
 const isHybridMode = params.get("hybrid") === "1";
 
 let session = null;
+// Retained in memory if Step 1 (create) succeeds and browser requires a fresh tap for Step 2 (PoP get)
+let pendingRegister = null;
 
 function toHex(b) {
   return Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -122,7 +125,7 @@ function showSuccess(msg) {
   p.setAttribute("d", "M5 13l4 4L19 7");
   svg.appendChild(p);
   emb.replaceChildren(svg);
-  el("pk-title").textContent = "Verified Successfully";
+  el("pk-title").textContent = "Proof Sent to Extension";
   el("pk-sub").textContent = msg;
   el("pk-actions").classList.add("hidden");
   setStatus("You can return to Bell Wallet Extension now.", "is-ok");
@@ -138,7 +141,6 @@ async function runWebAuthn(preferCrossPlatform) {
   const btnPlat = el("btn-pk-platform");
   btn.disabled = true;
   if (btnPlat) btnPlat.disabled = true;
-  setStatus("Waiting for biometric confirmation…", "is-info");
 
   try {
     const challenge = fromHex(session.challengeHex);
@@ -146,29 +148,63 @@ async function runWebAuthn(preferCrossPlatform) {
     let payload;
 
     if (session.action === "register") {
-      const authSel = { userVerification: "required" };
-      if (preferCrossPlatform) authSel.authenticatorAttachment = "cross-platform";
-      const pubKeyOpts = {
-        rp: { name: "Bell Wallet", id: rpId },
-        user: {
-          id: new TextEncoder().encode(session.walletId.slice(0, 24)),
-          name: `${session.label || "Bell Wallet"} (${session.walletId.slice(0, 6)})`,
-          displayName: session.label || "Bell Wallet",
-        },
-        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
-        authenticatorSelection: authSel,
+      // Step 1/2: Create hardware-backed P-256 credential (skip if already created and awaiting Step 2 tap)
+      if (!pendingRegister) {
+        setStatus("Step 1/2: Creating hardware P-256 passkey…", "is-info");
+        const authSel = { userVerification: "required" };
+        if (preferCrossPlatform) authSel.authenticatorAttachment = "cross-platform";
+        const pubKeyOpts = {
+          rp: { name: "Bell Wallet", id: rpId },
+          user: {
+            id: new TextEncoder().encode(session.walletId.slice(0, 24)),
+            name: `${session.label || "Bell Wallet"} (${session.walletId.slice(0, 6)})`,
+            displayName: session.label || "Bell Wallet",
+          },
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+          authenticatorSelection: authSel,
+          challenge,
+          timeout: 90_000,
+        };
+        if (preferCrossPlatform) pubKeyOpts.hints = ["hybrid"];
+        const cred = await navigator.credentials.create({ publicKey: pubKeyOpts });
+        const pk65 = extractPk65(cred.response);
+        pendingRegister = {
+          rawId: cred.rawId,
+          pk65Hex: toHex(pk65),
+          credIdHex: toHex(cred.rawId),
+          preferCrossPlatform,
+          deviceLabel: preferCrossPlatform ? "Phone Hybrid Passkey (QR)" : detectDeviceLabel(),
+        };
+      }
+
+      // Step 2/2: Immediate cryptographic Proof-of-Possession assertion over the session challenge
+      // Extension verifies this P-256 signature + UV flag locally via WebCrypto before submitting set_passkey on-chain.
+      setStatus("Step 2/2: Confirm biometric proof of possession…", "is-info");
+      const useHybrid = pendingRegister.preferCrossPlatform;
+      const popOpts = {
         challenge,
+        rpId,
+        allowCredentials: [{
+          id: pendingRegister.rawId,
+          type: "public-key",
+          transports: useHybrid ? ["hybrid", "internal"] : ["internal", "hybrid"],
+        }],
+        userVerification: "required",
         timeout: 90_000,
       };
-      if (preferCrossPlatform) pubKeyOpts.hints = ["hybrid"];
-      const cred = await navigator.credentials.create({ publicKey: pubKeyOpts });
-      const pk65 = extractPk65(cred.response);
+      if (useHybrid) popOpts.hints = ["hybrid"];
+      const popAssertion = await navigator.credentials.get({ publicKey: popOpts });
       payload = {
-        pk65Hex: toHex(pk65),
-        credIdHex: toHex(cred.rawId),
-        deviceLabel: preferCrossPlatform ? "Phone Hybrid Passkey (QR)" : detectDeviceLabel(),
+        pk65Hex: pendingRegister.pk65Hex,
+        credIdHex: pendingRegister.credIdHex,
+        authDataHex: toHex(popAssertion.response.authenticatorData),
+        clientDataJsonHex: toHex(popAssertion.response.clientDataJSON),
+        sigHex: toHex(derToCompactLowS(popAssertion.response.signature)),
+        deviceLabel: pendingRegister.deviceLabel,
       };
+      pendingRegister = null;
     } else {
+      setStatus("Waiting for biometric confirmation…", "is-info");
       const getOpts = {
         challenge,
         rpId,
@@ -202,12 +238,17 @@ async function runWebAuthn(preferCrossPlatform) {
 
     showSuccess(
       session.action === "register"
-        ? "Your mobile Passkey public key has been sent to Bell Wallet Extension for on-chain registration."
-        : "Your hardware biometric signature has been sent back to Bell Wallet Extension.",
+        ? "Your mobile Passkey public key and Proof-of-Possession signature were sent to Bell Wallet Extension for local verification and on-chain registration."
+        : "Your hardware P-256 signature was sent back to Bell Wallet Extension.",
     );
   } catch (err) {
     btn.disabled = false;
     if (btnPlat) btnPlat.disabled = false;
+    if (pendingRegister && session.action === "register") {
+      btn.textContent = "Step 2/2: Confirm Proof of Possession";
+      setStatus("Passkey created. Tap the button above to complete Step 2/2 biometric proof of possession.", "is-info");
+      return;
+    }
     setStatus(err?.name === "NotAllowedError" ? "Passkey prompt dismissed or timed out — tap to try again." : (err?.message || String(err)), "is-danger");
   }
 }
@@ -233,18 +274,16 @@ async function init() {
     }
     session = d;
     const titles = {
-      register: "Link Mobile Passkey",
+      register: "Link 0-Gas Mobile Passkey",
       checkin: "Biometric 0-Gas Check-In",
       send: "Approve 0-Gas Passkey Send",
-      verify: "Verify with Mobile Passkey",
     };
     const actLabels = {
-      register: "Register secp256r1 Passkey",
+      register: "Register secp256r1 Passkey + PoP",
       checkin: "check_in_webauthn (0 XLM)",
       send: "send_passkey_webauthn (0 XLM)",
-      verify: "WebAuthn Biometric Check",
     };
-    el("pk-title").textContent = titles[d.action] || "Bell Wallet Passkey";
+    el("pk-title").textContent = titles[d.action] || "Bell Wallet 0-Gas Passkey";
     el("pk-act").textContent = actLabels[d.action] || d.action;
     el("pk-wid").textContent = `${d.walletId.slice(0, 8)}…${d.walletId.slice(-6)}`;
     el("pk-sum").textContent = d.summary || d.label || "Stellar Protocol 30";
@@ -254,18 +293,19 @@ async function init() {
     const btn = el("btn-pk-auth");
     const btnPlat = el("btn-pk-platform");
     if (isHybridMode) {
-      btn.textContent = "Phone Passkey (Bluetooth QR)";
+      btn.textContent = d.action === "register" ? "Link Phone Passkey (Bluetooth QR)" : "Phone Passkey (Bluetooth QR)";
       btnPlat.classList.remove("hidden");
       btnPlat.textContent = "Use This Device (Windows Hello / Touch ID)";
       btn.addEventListener("click", () => runWebAuthn(true));
       btnPlat.addEventListener("click", () => runWebAuthn(false));
     } else {
-      btn.textContent = d.action === "register" ? "Create Passkey (Face ID / Fingerprint)" : "Approve with Face ID / Fingerprint";
+      btn.textContent = d.action === "register" ? "Create & Verify Passkey (2 Steps)" : "Approve with Face ID / Fingerprint";
       btn.addEventListener("click", () => runWebAuthn(false));
     }
 
     el("btn-pk-cancel").addEventListener("click", async () => {
       try { await fetch(`/api/passkey-bridge/${encodeURIComponent(sid)}/cancel`, { method: "POST" }); } catch {}
+      pendingRegister = null;
       el("pk-actions").classList.add("hidden");
       el("pk-title").textContent = "Request Cancelled";
       el("pk-sub").textContent = "No signature was created.";

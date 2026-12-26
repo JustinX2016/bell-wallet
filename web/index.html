@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bell Wallet — Your Stellar wallet, built for the quantum era.</title>
-  <meta name="description" content="Bell Wallet v3.4 — Non-custodial smart wallet on Stellar Protocol 30 with 12-word BIP-39 seed, Mobile Passkey auth, ML-DSA-44 vault protection, daily caps, Horizon DEX swap, and Chrome Extension MV3.">
+  <title>Bell Wallet v4.0 — The Guarded Stellar Wallet</title>
+  <meta name="description" content="Bell Wallet v4.0 — The Guarded Stellar Wallet. Checking (G…) on Mainnet & Testnet with 12-word BIP-39 & 1-TX Horizon Swap, plus Quantum Vault (C…) on Protocol 30 Testnet Preview with ML-DSA-44 CAP-87 & per-asset anti-phishing caps.">
   <meta name="theme-color" content="#06090f">
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="./tokens.css?v=3.4.0">
-  <link rel="stylesheet" href="./landing.css?v=3.4.0">
+  <link rel="stylesheet" href="./tokens.css?v=4.0.0">
+  <link rel="stylesheet" href="./landing.css?v=4.0.0">
 </head>
 <body>
   <header class="nav-wrap" id="site-nav">
@@ -36,27 +36,27 @@
   </header>
 
   <main id="top">
-    <!-- HERO: Adena Restraint x Totient Precision -->
+    <!-- HERO -->
     <section class="hero">
       <div class="wrap hero-inner">
         <div class="hero-kicker">
           <span class="live-dot" aria-hidden="true"></span>
-          <span data-i18n="hero_kicker">Built on Stellar Protocol 30 · Open Source · Non-Custodial</span>
+          <span data-i18n="hero_kicker">Bell Wallet v4.0 · Stellar Mainnet &amp; Protocol 30 Preview · Non-Custodial</span>
         </div>
 
         <h1>
-          <span data-i18n="hero_h1_a">Your Stellar wallet,</span><br>
+          <span data-i18n="hero_h1_a">The Guarded Stellar Wallet,</span><br>
           <span data-i18n="hero_h1_b">built for the quantum era.</span>
         </h1>
 
         <p class="hero-sub" data-i18n="hero_sub">
-          Spend effortlessly every day with Passkeys and zero gas — and turn on post-quantum vault protection, daily limits, and inheritance in one tap.
+          Everyday Checking (G…) on Mainnet &amp; Testnet with 12-word BIP-39 and 1-TX Horizon Swap — paired with an opt-in Quantum Vault (C…) enforcing ML-DSA-44 and per-asset anti-phishing caps.
         </p>
 
         <div class="hero-ctas">
-          <a class="btn primary lg" href="./downloads/bell-wallet-extension-v3.4.0-cws.zip" download>
+          <a class="btn primary lg" href="./downloads/bell-wallet-extension-v4.0.0-cws.zip" download>
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.4M8.9 13.7L4.7 6.5M15.1 13.7l-4.2 7.2"/></svg>
-            <span data-i18n="cta_ext">Add to Chrome</span>
+            <span data-i18n="cta_ext">Add to Chrome (v4.0)</span>
           </a>
           <a class="btn secondary lg" href="./app/">
             <span data-i18n="cta_web">Open Web App</span>
@@ -64,50 +64,50 @@
           </a>
         </div>
 
-        <!-- Totient Borderless Hairline Telemetry -->
+        <!-- Live Telemetry -->
         <div class="telemetry-row" aria-label="Live Stellar Protocol 30 Telemetry">
           <div class="tel-item">
             <span class="tel-lbl" data-i18n="tel_1">Latest Testnet Ledger</span>
             <div class="tel-val tabular"><span id="tel-ledger">#6444620</span><span class="tel-status is-ok">LIVE</span></div>
           </div>
           <div class="tel-item">
-            <span class="tel-lbl" data-i18n="tel_2">XLM / USDC Oracle</span>
-            <div class="tel-val tabular"><span id="tel-oracle">$0.1205</span><span id="tel-peg" class="tel-status is-ok">HEALTHY</span></div>
+            <span class="tel-lbl" data-i18n="tel_2">XLM / USD Market Price</span>
+            <div class="tel-val tabular"><span id="tel-oracle">$0.1205</span><span id="tel-peg" class="tel-status is-ok">LIVE</span></div>
           </div>
           <div class="tel-item">
-            <span class="tel-lbl" data-i18n="tel_3">Gas Sponsor Pool</span>
+            <span class="tel-lbl" data-i18n="tel_3">Optional Gas Sponsor</span>
             <div class="tel-val tabular"><span id="tel-sponsor">10,000 XLM</span><span class="tel-status is-ok">0 GAS</span></div>
           </div>
           <div class="tel-item">
-            <span class="tel-lbl" data-i18n="tel_4">On-Chain Verification</span>
-            <div class="tel-val tabular"><span id="tel-x402">20 TX · 8/8 Gates</span><span class="tel-status is-ok">SEP-55</span></div>
+            <span class="tel-lbl" data-i18n="tel_4">Security Architecture</span>
+            <div class="tel-val tabular"><span id="tel-x402">v4.0 · Hardened</span><span class="tel-status is-ok">SEP-55</span></div>
           </div>
         </div>
       </div>
 
-      <!-- Totient Flat Hairline Ticker -->
+      <!-- Ticker Band -->
       <div class="ticker-band" aria-hidden="true">
         <div class="ticker-track">
-          <span class="tk-item"><i></i>Passkey · No Seed Phrase</span>
-          <span class="tk-item"><i></i>Post-Quantum ML-DSA-44</span>
-          <span class="tk-item"><i></i>Daily Spending Caps</span>
-          <span class="tk-item"><i></i>Trusted Contacts</span>
-          <span class="tk-item"><i></i>5-Second 100% Fast Exit</span>
-          <span class="tk-item"><i></i>Duress Decoy PIN</span>
-          <span class="tk-item"><i></i>Passive Inheritance</span>
-          <span class="tk-item"><i></i>x402 AI Agent Cards</span>
-          <span class="tk-item"><i></i>Shamir 2-of-3 NFC Cold Card</span>
-          <span class="tk-item"><i></i>Live Auto-Yield Pool</span>
-          <span class="tk-item"><i></i>Passkey · No Seed Phrase</span>
-          <span class="tk-item"><i></i>Post-Quantum ML-DSA-44</span>
-          <span class="tk-item"><i></i>Daily Spending Caps</span>
-          <span class="tk-item"><i></i>Trusted Contacts</span>
-          <span class="tk-item"><i></i>5-Second 100% Fast Exit</span>
-          <span class="tk-item"><i></i>Duress Decoy PIN</span>
-          <span class="tk-item"><i></i>Passive Inheritance</span>
-          <span class="tk-item"><i></i>x402 AI Agent Cards</span>
-          <span class="tk-item"><i></i>Shamir 2-of-3 NFC Cold Card</span>
-          <span class="tk-item"><i></i>Live Auto-Yield Pool</span>
+          <span class="tk-item"><i></i>Checking (G…) · Mainnet &amp; Testnet</span>
+          <span class="tk-item"><i></i>Quantum Vault (C…) · Protocol 30 Preview</span>
+          <span class="tk-item"><i></i>12-Word BIP-39 / SEP-0005</span>
+          <span class="tk-item"><i></i>Post-Quantum ML-DSA-44 (CAP-87)</span>
+          <span class="tk-item"><i></i>Per-Asset Daily &amp; Unknown Caps</span>
+          <span class="tk-item"><i></i>1-TX Direct Horizon DEX Swap</span>
+          <span class="tk-item"><i></i>Optional Cold-PQ Browser Isolation</span>
+          <span class="tk-item"><i></i>0-Gas Mobile Passkey (FIDO2 + PoP)</span>
+          <span class="tk-item"><i></i>24h Min Exit Cooldown + 2-of-3 Quorum</span>
+          <span class="tk-item"><i></i>Freighter-Compatible dApp Provider</span>
+          <span class="tk-item"><i></i>Checking (G…) · Mainnet &amp; Testnet</span>
+          <span class="tk-item"><i></i>Quantum Vault (C…) · Protocol 30 Preview</span>
+          <span class="tk-item"><i></i>12-Word BIP-39 / SEP-0005</span>
+          <span class="tk-item"><i></i>Post-Quantum ML-DSA-44 (CAP-87)</span>
+          <span class="tk-item"><i></i>Per-Asset Daily &amp; Unknown Caps</span>
+          <span class="tk-item"><i></i>1-TX Direct Horizon DEX Swap</span>
+          <span class="tk-item"><i></i>Optional Cold-PQ Browser Isolation</span>
+          <span class="tk-item"><i></i>0-Gas Mobile Passkey (FIDO2 + PoP)</span>
+          <span class="tk-item"><i></i>24h Min Exit Cooldown + 2-of-3 Quorum</span>
+          <span class="tk-item"><i></i>Freighter-Compatible dApp Provider</span>
         </div>
       </div>
     </section>
@@ -119,26 +119,26 @@
           <div class="stage-head">
             <div class="stage-brand">
               <img src="./assets/icon-32.png" alt="" width="22" height="22">
-              <span data-i18n="stage_title">One smart account, three security modes</span>
+              <span data-i18n="stage_title">One 12-word wallet, three protection tiers</span>
             </div>
             <div class="mode-switch" role="tablist" aria-label="Wallet mode preview">
-              <button type="button" class="mode-btn" data-preview="standard" data-i18n="mode_1">Standard</button>
-              <button type="button" class="mode-btn active" data-preview="shield" data-i18n="mode_2">Quantum Shield</button>
-              <button type="button" class="mode-btn duress" data-preview="duress" data-i18n="mode_3">Duress Decoy</button>
+              <button type="button" class="mode-btn" data-preview="checking" data-i18n="mode_1">Checking (G…)</button>
+              <button type="button" class="mode-btn active" data-preview="vault" data-i18n="mode_2">Quantum Vault (C…)</button>
+              <button type="button" class="mode-btn" data-preview="coldpq" data-i18n="mode_3">Cold-PQ Mode</button>
             </div>
           </div>
 
           <div class="stage-grid">
             <div class="device-frame">
               <div class="wd-top">
-                <span class="mono wd-addr">CDXMGX…EXV7</span>
+                <span id="pv-addr" class="mono wd-addr">CA4X4L…VEJK</span>
                 <span id="pv-badge" class="wd-badge">PQ SHIELD</span>
               </div>
               <div id="pv-bal" class="wd-bal tabular">12,450.00 XLM</div>
-              <div id="pv-usd" class="wd-usd tabular">$1,500.85 USD · Yield: 4,000 XLM</div>
+              <div id="pv-usd" class="wd-usd tabular">$1,500.85 USD · + 250.00 USDC</div>
 
               <div class="wd-limit-row">
-                <span id="pv-lim-lbl">Daily spending allowance</span>
+                <span id="pv-lim-lbl">XLM daily spending allowance</span>
                 <strong id="pv-lim-val" class="mono tabular">200 / 500 XLM</strong>
               </div>
               <div class="wd-bar"><span id="pv-bar"></span></div>
@@ -147,8 +147,8 @@
             </div>
 
             <div class="stage-detail">
-              <h3 id="pv-title">Post-quantum protection active on your vault</h3>
-              <p id="pv-desc">Everyday spending within your daily limit stays gasless via Passkeys. High-value changes and instant full withdrawals require ML-DSA-44 verification on Stellar.</p>
+              <h3 id="pv-title">Quantum Vault with ML-DSA-44 &amp; per-asset caps</h3>
+              <p id="pv-desc">Protocol 30 Testnet Preview. Protect long-term XLM and USDC inside a deterministic-salt smart account enforcing independent per-asset daily caps, unknown-recipient ceilings, and native CAP-87 ML-DSA-44 verification.</p>
               <div class="spec-grid" id="pv-cards"></div>
             </div>
           </div>
@@ -156,13 +156,13 @@
       </div>
     </section>
 
-    <!-- FEATURES BENTO (Adena spaciousness + Totient hairline rows) -->
+    <!-- FEATURES BENTO -->
     <section id="features" class="sec">
       <div class="wrap">
         <div class="sec-head center">
-          <span class="eyebrow" data-i18n="feat_tag">ALL-IN-ONE SMART WALLET</span>
-          <h2 data-i18n="feat_h2">Everyday speed, vault-grade control.</h2>
-          <p class="sec-lead" data-i18n="feat_lead">Designed so you never memorize a seed phrase, yet engineered to keep long-term savings safe for decades.</p>
+          <span class="eyebrow" data-i18n="feat_tag">BELL WALLET v4.0 ARCHITECTURE</span>
+          <h2 data-i18n="feat_h2">Everyday Checking speed, guarded Vault control.</h2>
+          <p class="sec-lead" data-i18n="feat_lead">Start in seconds with a standards-compliant 12-word BIP-39 phrase on Stellar Mainnet &amp; Testnet, then opt into Quantum Vault protection whenever your balance grows.</p>
         </div>
 
         <div class="bento">
@@ -173,12 +173,12 @@
               </span>
               <span class="b-num">01</span>
             </div>
-            <h3 data-i18n="b1_h3">Daily limits &amp; Trusted Contacts</h3>
-            <p data-i18n="b1_p">Send gaslessly with Passkeys inside your daily budget. Known contacts use your full allowance; unfamiliar addresses stay capped automatically.</p>
+            <h3 data-i18n="b1_h3">Checking (G…) + Quantum Vault (C…)</h3>
+            <p data-i18n="b1_p">Use Checking (G…) for CEX deposits, Freighter-compatible dApps, and Mainnet/Testnet payments. Move savings into Quantum Vault (C…) for independent per-asset XLM &amp; USDC caps and on-chain Trusted Contacts.</p>
             <div class="b-rows">
-              <div class="b-row"><span data-i18n="b1_u1">2.00 XLM → Trusted Contact</span><span class="st-ok" data-i18n="b1_t1">0 Gas · Passkey</span></div>
-              <div class="b-row"><span data-i18n="b1_u2">5.00 XLM → Unknown Address</span><span class="st-bad" data-i18n="b1_t2">Blocked · Over 2 XLM cap</span></div>
-              <div class="b-row"><span data-i18n="b1_u3">Passive Inheritance Check-In</span><span class="st-info" data-i18n="b1_t3">Auto-extended +90d</span></div>
+              <div class="b-row"><span data-i18n="b1_u1">Checking (G…) · Mainnet &amp; Testnet</span><span class="st-ok" data-i18n="b1_t1">12-Word BIP-39</span></div>
+              <div class="b-row"><span data-i18n="b1_u2">5.00 USDC under 5 XLM Cap</span><span class="st-bad" data-i18n="b1_t2">Blocked · Per-Asset Cap</span></div>
+              <div class="b-row"><span data-i18n="b1_u3">Unknown Recipient Over Cap</span><span class="st-bad" data-i18n="b1_t3">Requires ML-DSA-44</span></div>
             </div>
           </article>
 
@@ -189,27 +189,12 @@
               </span>
               <span class="b-num">02</span>
             </div>
-            <h3 data-i18n="b2_h3">100% Fast Exit in 5 seconds</h3>
-            <p data-i18n="b2_p">Never feel locked in. Sweep every token in a single ledger with 2FA — automatically unwinding deployed Yield first.</p>
+            <h3 data-i18n="b2_h3">Deterministic Recovery &amp; Cold-PQ Mode</h3>
+            <p data-i18n="b2_p">Your 12-word BIP-39 / SEP-0005 phrase deterministically rediscovers both Checking (G…) and Quantum Vault (C…) via deterministic salt. Optionally strip the ML-DSA-44 secret from your browser in Cold-PQ Mode.</p>
             <div class="b-rows">
-              <div class="b-row"><span data-i18n="b2_u1">Path A · Instant 2FA</span><span class="st-ok" data-i18n="b2_t1">~5s · 100% sweep</span></div>
-              <div class="b-row"><span data-i18n="b2_u2">Path B · Cooldown + Watchdog</span><span class="st-info" data-i18n="b2_t2">No cold key needed</span></div>
-              <div class="b-row"><span data-i18n="b2_u3">Auto-Yield Unwind</span><span class="st-ok" data-i18n="b2_t3">Before sweep</span></div>
-            </div>
-          </article>
-
-          <article class="b-card span-4">
-            <div class="b-head">
-              <span class="b-ico" aria-hidden="true">
-                <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>
-              </span>
-              <span class="b-num">03</span>
-            </div>
-            <h3 data-i18n="b3_h3">AI Agent &amp; Family Sub-Cards</h3>
-            <p data-i18n="b3_p">Issue budgeted cards for family or x402 AI agents with merchant whitelists and a 1-tap kill-switch.</p>
-            <div class="b-rows">
-              <div class="b-row"><span>HTTP 402 → Pay</span><span class="st-ok">HTTP 200</span></div>
-              <div class="b-row"><span data-i18n="b3_u2">Unapproved merchant</span><span class="st-bad">REVERT</span></div>
+              <div class="b-row"><span data-i18n="b2_u1">12-Word Restore → G… + C…</span><span class="st-ok" data-i18n="b2_t1">Deterministic Salt</span></div>
+              <div class="b-row"><span data-i18n="b2_u2">Optional Cold-PQ Mode</span><span class="st-info" data-i18n="b2_t2">PQ Key Off-Browser</span></div>
+              <div class="b-row"><span data-i18n="b2_u3">Timelocked Fast Exit Floor</span><span class="st-ok" data-i18n="b2_t3">≥ 24h (17,280 ledgers)</span></div>
             </div>
           </article>
 
@@ -218,13 +203,13 @@
               <span class="b-ico" aria-hidden="true">
                 <svg class="ico" viewBox="0 0 24 24"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
               </span>
-              <span class="b-num">04</span>
+              <span class="b-num">03</span>
             </div>
-            <h3 data-i18n="b4_h3">Built-in Stellar DEX Swap</h3>
-            <p data-i18n="b4_p">Swap XLM, USDC, and EURC using live Horizon liquidity with 1% slippage protection and Peg Guard.</p>
+            <h3 data-i18n="b3_h3">1-TX Direct Horizon DEX Swap</h3>
+            <p data-i18n="b3_p">Swap XLM ⇄ USDC directly against Stellar Horizon strict-send path payments from Checking (G…) in one atomic transaction — auto-adding the USDC trustline with zero relayer dependency.</p>
             <div class="b-rows">
-              <div class="b-row"><span>XLM → USDC</span><span class="st-ok">Horizon Live</span></div>
-              <div class="b-row"><span>Stablecoin Peg</span><span class="st-ok">HEALTHY</span></div>
+              <div class="b-row"><span>XLM ⇄ USDC</span><span class="st-ok" data-i18n="b3_t1">1-TX Horizon Live</span></div>
+              <div class="b-row"><span data-i18n="b3_u2">Direct RPC &amp; Horizon</span><span class="st-info" data-i18n="b3_t2">Zero Relayer SPOF</span></div>
             </div>
           </article>
 
@@ -233,36 +218,51 @@
               <span class="b-ico" aria-hidden="true">
                 <svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
               </span>
+              <span class="b-num">04</span>
+            </div>
+            <h3 data-i18n="b4_h3">Optional 0-Gas Mobile Passkey</h3>
+            <p data-i18n="b4_p">Link iPhone Face ID, Android Fingerprint, or Bluetooth Hybrid Passkey as optional 0-gas daily convenience — bounded on-chain by per-asset caps and verified locally via WebCrypto Proof-of-Possession.</p>
+            <div class="b-rows">
+              <div class="b-row"><span data-i18n="b4_u1">Registration Guard</span><span class="st-ok">WebCrypto PoP + UV</span></div>
+              <div class="b-row"><span data-i18n="b4_u2">Within-Cap Spend &amp; Check-In</span><span class="st-info" data-i18n="b4_t2">0 XLM Gas</span></div>
+            </div>
+          </article>
+
+          <article class="b-card span-4">
+            <div class="b-head">
+              <span class="b-ico" aria-hidden="true">
+                <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>
+              </span>
               <span class="b-num">05</span>
             </div>
-            <h3 data-i18n="b5_h3">Duress PIN &amp; Inheritance</h3>
-            <p data-i18n="b5_p">A secondary PIN opens a believable decoy wallet while silently freezing the vault. Recover via 2-of-3 Guardians or NFC Shamir.</p>
+            <h3 data-i18n="b5_h3">Pro Web: 2-of-3 Guardians &amp; x402</h3>
+            <p data-i18n="b5_p">Upgrade on the Web Portal to multi-device 2-of-3 Post-Quantum Guardians (blocking all single-key fast-exit bypasses), Private Merkle Inheritance, and budgeted x402 AI Agent Sub-Cards.</p>
             <div class="b-rows">
-              <div class="b-row"><span data-i18n="b5_u1">Under Duress PIN</span><span class="st-bad" data-i18n="b5_t1">Vault locked</span></div>
-              <div class="b-row"><span>Shamir 2-of-3</span><span class="st-info">Offline NFC</span></div>
+              <div class="b-row"><span data-i18n="b5_u1">2-of-3 Quorum Enforcement</span><span class="st-ok">require_solo()</span></div>
+              <div class="b-row"><span>HTTP 402 Sub-Card</span><span class="st-info" data-i18n="b5_t2">Merchant Whitelist</span></div>
             </div>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- 5 ON-CHAIN CHECKS (Totient Precision Ring) -->
+    <!-- 5 ON-CHAIN CHECKS -->
     <section id="checks" class="sec">
       <div class="wrap">
         <div class="sec-head">
           <span class="eyebrow" data-i18n="chk_tag">PROTOCOL 30 ARCHITECTURE</span>
-          <h2 data-i18n="chk_h2">Five checks, one transaction.</h2>
-          <p class="sec-lead" data-i18n="chk_lead">Every protected action passes through all five on-chain gates inside the Soroban contract. If any single check fails, nothing moves.</p>
+          <h2 data-i18n="chk_h2">Five on-chain checks, zero shortcuts.</h2>
+          <p class="sec-lead" data-i18n="chk_lead">Every Quantum Vault (C…) action passes through hardened Soroban gates. If any check fails, the contract reverts and zero funds move.</p>
         </div>
 
         <div class="ring-layout">
           <div class="orbital-box">
             <div class="ring-circle">
               <button type="button" class="ring-node active" data-idx="0">01 · ML-DSA-44</button>
-              <button type="button" class="ring-node" data-idx="1">02 · WebAuthn</button>
+              <button type="button" class="ring-node" data-idx="1">02 · WebAuthn UV</button>
               <button type="button" class="ring-node" data-idx="2">03 · Freeze Lock</button>
-              <button type="button" class="ring-node" data-idx="3">04 · Cap Guard</button>
-              <button type="button" class="ring-node" data-idx="4">05 · Quorum</button>
+              <button type="button" class="ring-node" data-idx="3">04 · Asset Caps</button>
+              <button type="button" class="ring-node" data-idx="4">05 · 24h &amp; Quorum</button>
               <div class="ring-core">
                 <strong id="ring-core-id" class="mono">CHECK 01 / 05</strong>
                 <span id="ring-core-label">CAP-87 FIPS 204 · PASS</span>
@@ -274,38 +274,38 @@
             <button type="button" class="check-card active" data-idx="0">
               <div class="cc-top"><strong data-i18n="c1_t">01 · Post-Quantum Signature (CAP-87)</strong><span class="cc-pass">PASS</span></div>
               <code class="cc-code">env.crypto().ml_dsa_44_verify(&amp;pk, &amp;msg, &amp;sig, b"bell-wallet-v2")</code>
-              <p class="cc-desc" data-i18n="c1_d">Domain-separated context binding network, contract ID, action, and nonce against cross-chain replay.</p>
+              <p class="cc-desc" data-i18n="c1_d">Domain-separated context binding network, contract ID, action, and nonce against cross-chain replay, with on-chain mldsa_pk_hash staleness detection.</p>
             </button>
 
             <button type="button" class="check-card" data-idx="1">
-              <div class="cc-top"><strong data-i18n="c2_t">02 · WebAuthn Passkey Guard (CAP-51)</strong><span class="cc-pass">PASS</span></div>
-              <code class="cc-code">secp256r1_verify(pk65, sha256(auth || sha256(clientData)), low_s)</code>
-              <p class="cc-desc" data-i18n="c2_d">Verifies JSON framing, enforces User Present (UP), and strictly rejects cross-origin payloads.</p>
+              <div class="cc-top"><strong data-i18n="c2_t">02 · WebAuthn P-256 + UV Flag (CAP-51)</strong><span class="cc-pass">PASS</span></div>
+              <code class="cc-code">assert!((flags &amp; 0x05) == 0x05); secp256r1_verify(pk65, digest, low_s)</code>
+              <p class="cc-desc" data-i18n="c2_d">Enforces both User Present (UP) and User Verified (UV) biometric flags on-chain, paired with local WebCrypto Proof-of-Possession before registration.</p>
             </button>
 
             <button type="button" class="check-card" data-idx="2">
-              <div class="cc-top"><strong data-i18n="c3_t">03 · Emergency Freeze &amp; Duress Lock</strong><span class="cc-pass">PASS</span></div>
+              <div class="cc-top"><strong data-i18n="c3_t">03 · Emergency Panic Freeze (BW-01)</strong><span class="cc-pass">PASS</span></div>
               <code class="cc-code">require_not_frozen(&amp;env) // guards spend, subcard &amp; instant_exit</code>
-              <p class="cc-desc" data-i18n="c3_d">Blocks all outflows — including 100% Fast Exit — until explicitly unlocked with ML-DSA-44.</p>
+              <p class="cc-desc" data-i18n="c3_d">Blocks all contract outflows — including instant full-exit — until explicitly unlocked with a verified ML-DSA-44 signature.</p>
             </button>
 
             <button type="button" class="check-card" data-idx="3">
-              <div class="cc-top"><strong data-i18n="c4_t">04 · Unknown-Address &amp; Budget Cap</strong><span class="cc-pass">PASS</span></div>
-              <code class="cc-code">if !is_trusted(to) { assert!(amount &lt;= untrusted_limit) }</code>
-              <p class="cc-desc" data-i18n="c4_d">Separates trusted contacts from unknown addresses using fixed budget windows that check-ins cannot reset.</p>
+              <div class="cc-top"><strong data-i18n="c4_t">04 · Per-Asset Daily &amp; Unknown Caps (BW-07)</strong><span class="cc-pass">PASS</span></div>
+              <code class="cc-code">set_asset_limit(asset, daily_limit, untrusted_limit) // XLM != USDC</code>
+              <p class="cc-desc" data-i18n="c4_d">Enforces independent per-asset daily allowances and unknown-recipient ceilings so an XLM limit never unlocks USDC spending.</p>
             </button>
 
             <button type="button" class="check-card" data-idx="4">
-              <div class="cc-top"><strong data-i18n="c5_t">05 · 2-of-3 Quorum &amp; Yield Unwind</strong><span class="cc-pass">PASS</span></div>
-              <code class="cc-code">require_solo(&amp;env) // requires 2-of-3 propose -&gt; approve -&gt; timelock</code>
-              <p class="cc-desc" data-i18n="c5_d">Disables single-key shortcuts when Guardians are active and auto-recalls Yield principal before sweeping.</p>
+              <div class="cc-top"><strong data-i18n="c5_t">05 · 24h Exit Floor &amp; 2-of-3 Quorum (BW-02)</strong><span class="cc-pass">PASS</span></div>
+              <code class="cc-code">require_solo(&amp;env); assert!(exit_cooldown &gt;= 17_280) // >= 24h</code>
+              <p class="cc-desc" data-i18n="c5_d">Enforces a mandatory 24-hour minimum cooldown on timelocked exits and blocks all single-key fast-exit shortcuts when 2-of-3 Guardians are active.</p>
             </button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- LIVE VERIFICATION LAB (Totient Monolithic Dark Slab) -->
+    <!-- LIVE VERIFICATION LAB -->
     <section id="attack-lab" class="sec">
       <div class="wrap">
         <div class="lab-slab">
@@ -313,7 +313,7 @@
             <div class="sec-head">
               <span class="eyebrow" data-i18n="lab_tag">LIVE VERIFICATION LAB</span>
               <h2 data-i18n="lab_h2">Go ahead, test the gates.</h2>
-              <p class="sec-lead" data-i18n="lab_lead">Run a live request against our production Relayer or inspect verified Protocol 30 Testnet rejection proofs.</p>
+              <p class="sec-lead" data-i18n="lab_lead">Run a live request against our Relayer or inspect verified Protocol 30 on-chain revert proofs.</p>
             </div>
             <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer" data-i18n="lab_audit">Read Audit Report ↗</a>
           </div>
@@ -344,18 +344,18 @@
                 <span class="attack-tag">HTTP 400</span>
               </button>
 
-              <button type="button" class="attack-btn" data-attack="duress_exit">
+              <button type="button" class="attack-btn" data-attack="freeze_exit">
                 <div>
-                  <strong data-i18n="a4_t">Instant 100% Exit while Duress Locked</strong>
-                  <span data-i18n="a4_s">Verified Soroban Protocol 30 on-chain revert</span>
+                  <strong data-i18n="a4_t">Fast Exit bypass under Freeze or Guardians</strong>
+                  <span data-i18n="a4_s">Verified Soroban Protocol 30 on-chain revert (v4.0)</span>
                 </div>
                 <span class="attack-tag">REFUSED</span>
               </button>
 
               <button type="button" class="attack-btn" data-attack="phishing_cap">
                 <div>
-                  <strong data-i18n="a5_t">Unknown-recipient &amp; rogue AI merchant</strong>
-                  <span data-i18n="a5_s">Verified cap &amp; whitelist enforcement on-chain</span>
+                  <strong data-i18n="a5_t">Cross-asset USDC cap &amp; unknown-recipient guard</strong>
+                  <span data-i18n="a5_s">Verified per-asset cap &amp; whitelist enforcement on-chain</span>
                 </div>
                 <span class="attack-tag">REFUSED</span>
               </button>
@@ -368,28 +368,28 @@
               </div>
               <pre id="lab-out" class="term-body"></pre>
               <div class="term-foot">
-                <span id="lab-verdict" class="is-ok">10/10 Rust Tests + 10,000 Fuzz Assertions PASS</span>
+                <span id="lab-verdict" class="is-ok">Rust Security Suite + 10,000 Fuzz Assertions PASS</span>
               </div>
             </div>
           </div>
 
-          <!-- Totient Hairline-Divided Trust Rules (Zero Boxes) -->
+          <!-- Trust Pillars -->
           <div class="pillar-grid">
             <div class="pillar">
               <strong data-i18n="p1_t">Open Source &amp; SEP-55 Verified</strong>
               <p data-i18n="p1_p">Every Wasm release carries signed GitHub Actions build provenance attestation.</p>
             </div>
             <div class="pillar">
-              <strong data-i18n="p2_t">Non-Custodial by Construction</strong>
-              <p data-i18n="p2_p">Keys stay encrypted locally with Memory-Hard 4MB + 600k PBKDF2-SHA256 &amp; AES-256-GCM.</p>
+              <strong data-i18n="p2_t">Session-Isolated Local Crypto</strong>
+              <p data-i18n="p2_p">Encrypted locally with Memory-Hard 4MB + 600k PBKDF2-SHA256 &amp; AES-256-GCM; mnemonics &amp; PQ keys never enter session storage.</p>
             </div>
             <div class="pillar">
               <strong data-i18n="p3_t">Clear Pre-Flight Signing</strong>
-              <p data-i18n="p3_p">Inspect recipient trust, daily cap impact, and requesting origin before signing.</p>
+              <p data-i18n="p3_p">Inspect recipient trust, per-asset cap impact, and verified sender origin before approving any request.</p>
             </div>
             <div class="pillar">
-              <strong data-i18n="p4_t">Quantum-Safe Recovery</strong>
-              <p data-i18n="p4_p">Split recovery shares into 2-of-3 offline NFC cards with Duress PIN defense.</p>
+              <strong data-i18n="p4_t">Deterministic 12-Word &amp; .bellkey.json</strong>
+              <p data-i18n="p4_p">Recover both Checking (G…) and Quantum Vault (C…) from one BIP-39 phrase or unified encrypted .bellkey.json v3.</p>
             </div>
           </div>
         </div>
@@ -403,7 +403,7 @@
           <div class="sec-head">
             <span class="eyebrow" data-i18n="dev_tag">FOR STELLAR DEVELOPERS</span>
             <h2 data-i18n="dev_h2">Drop-in wallet &amp; x402 integration.</h2>
-            <p class="sec-lead" data-i18n="dev_lead">Bell Wallet injects window.bellWallet alongside a non-clobbering Freighter shim so any Stellar dApp can sign Ed25519 transactions or ML-DSA-44 proofs in a few lines.</p>
+            <p class="sec-lead" data-i18n="dev_lead">Bell Wallet injects window.bellWallet alongside a non-clobbering Freighter shim so any Stellar dApp on Mainnet or Testnet can sign Ed25519 transactions or ML-DSA-44 proofs in a few lines.</p>
             <div class="dev-actions">
               <button type="button" id="btn-copy-code" class="btn secondary sm" data-i18n="copy_code">Copy Code</button>
               <a class="btn ghost sm" href="/" target="_blank" rel="noreferrer" data-i18n="try_vault">Bell Vault Pro ↗</a>
@@ -414,7 +414,7 @@
             <div class="ide-tabs">
               <button type="button" class="ide-tab active" data-code="connect">connect-dapp.ts</button>
               <button type="button" class="ide-tab" data-code="x402">ai-agent-x402.ts</button>
-              <button type="button" class="ide-tab" data-code="cap46">soroban-cap46.rs</button>
+              <button type="button" class="ide-tab" data-code="cap46">soroban-cap87.rs</button>
             </div>
             <pre id="ide-code" class="ide-code"></pre>
           </div>
@@ -422,13 +422,13 @@
       </div>
     </section>
 
-    <!-- DOWNLOAD MATRIX (Adena Clean 2-Row Matrix) -->
+    <!-- DOWNLOAD MATRIX -->
     <section id="download" class="sec">
       <div class="wrap">
         <div class="sec-head">
-          <span class="eyebrow" data-i18n="dl_tag">GET BELL WALLET</span>
+          <span class="eyebrow" data-i18n="dl_tag">GET BELL WALLET v4.0</span>
           <h2 data-i18n="dl_h2">Download to get started.</h2>
-          <p class="sec-lead" data-i18n="dl_lead">Move seamlessly across browser extension, mobile, and web with one encrypted .bellkey.json backup.</p>
+          <p class="sec-lead" data-i18n="dl_lead">Use our flagship Manifest V3 Chrome Extension or Offline Web PWA — portable across devices via 12-word BIP-39 or unified .bellkey.json v3.</p>
         </div>
 
         <div class="dl-matrix">
@@ -436,11 +436,11 @@
           <div class="dl-row">
             <div class="dl-meta">
               <h3>Browser Extension</h3>
-              <p data-i18n="dl1_p">12-word BIP-39 seed, policy-aware TX auth (Passkey/ML-DSA-44), live Horizon DEX swap &amp; dApp connector (MV3 v3.4).</p>
+              <p data-i18n="dl1_p">Checking (G…) on Mainnet &amp; Testnet, opt-in Quantum Vault (C…) Preview, 12-word BIP-39, 1-TX Horizon Swap &amp; Freighter-compatible dApp connector (MV3 v4.0.0).</p>
               <details class="dl-guide">
                 <summary data-i18n="dl1_guide_t">How to load unpacked (3 steps)</summary>
                 <ol>
-                  <li data-i18n="dl1_s1">Download bell-wallet-extension-v3.4.0-cws.zip and unzip it.</li>
+                  <li data-i18n="dl1_s1">Download bell-wallet-extension-v4.0.0-cws.zip and unzip it.</li>
                   <li data-i18n="dl1_s2">Open chrome://extensions and turn on Developer mode.</li>
                   <li data-i18n="dl1_s3">Click Load unpacked and select the extracted folder.</li>
                 </ol>
@@ -453,78 +453,78 @@
             </div>
 
             <div class="dl-tiles">
-              <a class="dl-tile primary-tile" href="./downloads/bell-wallet-extension-v3.4.0-cws.zip" download>
+              <a class="dl-tile primary-tile" href="./downloads/bell-wallet-extension-v4.0.0-cws.zip" download>
                 <span class="tile-ico" aria-hidden="true">
                   <svg class="ico ico-lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.4M8.9 13.7L4.7 6.5M15.1 13.7l-4.2 7.2"/></svg>
                 </span>
                 <div>
                   <strong>Chrome</strong>
-                  <span class="tile-sub" data-i18n="dl1_b1">Download v3.4.0 (.zip)</span>
+                  <span class="tile-sub" data-i18n="dl1_b1">Download v4.0.0 (.zip)</span>
                 </div>
               </a>
-              <a class="dl-tile" href="./downloads/bell-wallet-extension-v3.4.0-cws.zip" download>
+              <a class="dl-tile" href="./downloads/bell-wallet-extension-v4.0.0-cws.zip" download>
                 <span class="tile-ico" aria-hidden="true">
                   <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M12 3l7 3.5v5c0 4.5-3.2 7.8-7 9.5-3.8-1.7-7-5-7-9.5v-5L12 3z"/></svg>
                 </span>
                 <div>
                   <strong>Brave</strong>
-                  <span class="tile-sub">Manifest V3</span>
+                  <span class="tile-sub">Manifest V3 · v4.0.0</span>
                 </div>
               </a>
-              <a class="dl-tile" href="./downloads/bell-wallet-extension-v3.4.0-cws.zip" download>
+              <a class="dl-tile" href="./downloads/bell-wallet-extension-v4.0.0-cws.zip" download>
                 <span class="tile-ico" aria-hidden="true">
                   <svg class="ico ico-lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
                 </span>
                 <div>
                   <strong>Edge</strong>
-                  <span class="tile-sub">Manifest V3</span>
+                  <span class="tile-sub">Manifest V3 · v4.0.0</span>
                 </div>
               </a>
             </div>
           </div>
 
-          <!-- Row 2: Mobile & Web -->
+          <!-- Row 2: Web Portal & Mobile Status -->
           <div class="dl-row">
             <div class="dl-meta">
-              <h3>Mobile &amp; Web</h3>
-              <p data-i18n="dl2_p">Native Android APK &amp; Play Bundle with SEP-7 QR camera, Haptics, NFC Shamir, plus instant Offline Web PWA.</p>
+              <h3 data-i18n="dl2_h3">Web PWA &amp; Mobile</h3>
+              <p data-i18n="dl2_p">Launch the Offline Web PWA on any phone or desktop browser, or manage 2-of-3 Guardians in Bell Vault Pro. Native Mobile APK is currently frozen while shared native plugins are built.</p>
               <div class="qr-inline">
                 <div id="mobile-qr" class="dl-qr" aria-label="QR code to open Bell Wallet Web App"></div>
                 <div>
                   <strong data-i18n="dl2_qrt">Scan on iPhone / Android</strong>
-                  <span data-i18n="dl2_qrp">Open the Offline PWA &amp; Add to Home Screen.</span>
+                  <span data-i18n="dl2_qrp">Open the Offline Web PWA &amp; Add to Home Screen.</span>
                 </div>
               </div>
             </div>
 
             <div class="dl-tiles">
-              <a class="dl-tile" href="./downloads/bell-wallet-v3.0.0-android-release-signed.apk" download>
-                <span class="tile-ico" aria-hidden="true">
-                  <svg class="ico ico-lg" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M10 17h4"/></svg>
-                </span>
-                <div>
-                  <strong>Android APK</strong>
-                  <span class="tile-sub" data-i18n="dl2_b1">Signed · 3.5 MB</span>
-                </div>
-              </a>
-              <a class="dl-tile" href="./downloads/bell-wallet-v3.0.0-android-play.aab" download>
-                <span class="tile-ico" aria-hidden="true">
-                  <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
-                </span>
-                <div>
-                  <strong>Play Bundle</strong>
-                  <span class="tile-sub">Signed .aab · 3.3 MB</span>
-                </div>
-              </a>
-              <a class="dl-tile" href="./app/">
+              <a class="dl-tile primary-tile" href="./app/">
                 <span class="tile-ico" aria-hidden="true">
                   <svg class="ico ico-lg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 20h8M12 18v2"/></svg>
                 </span>
                 <div>
-                  <strong>Web App</strong>
-                  <span class="tile-sub" data-i18n="dl3_b1">Launch Studio →</span>
+                  <strong data-i18n="dl3_t">Web App (PWA)</strong>
+                  <span class="tile-sub" data-i18n="dl3_b1">Launch Web PWA →</span>
                 </div>
               </a>
+              <a class="dl-tile" href="/">
+                <span class="tile-ico" aria-hidden="true">
+                  <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg>
+                </span>
+                <div>
+                  <strong>Bell Vault Pro</strong>
+                  <span class="tile-sub" data-i18n="dl2_pro">2-of-3 Guardians &amp; Inheritance →</span>
+                </div>
+              </a>
+              <div class="dl-tile" aria-disabled="true">
+                <span class="tile-ico" aria-hidden="true">
+                  <svg class="ico ico-lg" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M10 17h4"/></svg>
+                </span>
+                <div>
+                  <strong data-i18n="dl2_mob_t">Mobile Native APK</strong>
+                  <span class="tile-sub" data-i18n="dl2_b1">Frozen / Coming Soon — use Chrome Extension or Web PWA</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -534,16 +534,16 @@
           <div class="faq-col">
             <h3 data-i18n="faq_h">Quick answers</h3>
             <details class="faq-item">
-              <summary data-i18n="faq1_q">Do I need to enable Post-Quantum Shield right away?</summary>
-              <p data-i18n="faq1_a">No. Start in Standard Mode like any regular Stellar wallet and turn on ML-DSA-44 protection whenever your balance grows, using the exact same contract address.</p>
+              <summary data-i18n="faq1_q">What is the difference between Checking (G…) and Quantum Vault (C…)?</summary>
+              <p data-i18n="faq1_a">Checking (G…) is a standard SEP-0005 Stellar account that works today on both Mainnet and Testnet for CEX deposits, Freighter-compatible dApps, and 1-TX Horizon Swaps. Quantum Vault (C…) is an optional Protocol 30 Testnet Preview smart account adding ML-DSA-44 verification and per-asset anti-phishing caps.</p>
             </details>
             <details class="faq-item">
-              <summary data-i18n="faq2_q">What if I need to withdraw 100% of my funds immediately?</summary>
-              <p data-i18n="faq2_a">Use Path A (Instant 2FA with Passkey + ML-DSA-44) to sweep 100% in ~5 seconds, or Path B (timelocked Cooldown + Watchdog alert) if your cold key is offline.</p>
+              <summary data-i18n="faq2_q">Does my 12-word phrase recover both Checking and Quantum Vault?</summary>
+              <p data-i18n="faq2_a">Yes. In v4.0, your 12-word BIP-39 phrase derives your Checking (G…) key, your ML-DSA-44 seed, and a deterministic contract salt so restoring 12 words automatically rediscovers your Quantum Vault (C…) without manual contract IDs.</p>
             </details>
             <details class="faq-item">
-              <summary data-i18n="faq3_q">How is my key stored locally?</summary>
-              <p data-i18n="faq3_a">Your key never leaves your device. It is encrypted locally using Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM, and portable via .bellkey.json.</p>
+              <summary data-i18n="faq3_q">How does Cold-PQ Mode protect against browser malware?</summary>
+              <p data-i18n="faq3_a">By default, keys stay encrypted locally with Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM and mnemonics/PQ keys never enter chrome.storage.session. Enabling Cold-PQ Mode removes the ML-DSA-44 secret from Chrome entirely, trapping any browser compromise inside your on-chain per-asset daily caps.</p>
             </details>
           </div>
 
@@ -551,20 +551,20 @@
             <h3 data-i18n="res_h2">Verified Resources</h3>
             <div class="res-list">
               <a class="res-row" href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">
-                <div><strong>GitHub Repository</strong><span data-i18n="r1_p">Rust Protocol 30 contract, Extension &amp; Mobile source</span></div>
+                <div><strong>GitHub Repository</strong><span data-i18n="r1_p">Rust Protocol 30 contract, MV3 Extension &amp; Web source</span></div>
                 <span class="mono res-tag">Source ↗</span>
               </a>
               <a class="res-row" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer">
-                <div><strong>Security Audit Report</strong><span data-i18n="r2_p">8/8 hardened gates (BW-01 → BW-08) &amp; 10K fuzz tests</span></div>
+                <div><strong>Security Audit Report</strong><span data-i18n="r2_p">Hardened gates (BW-01 → BW-08), v4.0 fixes &amp; 10K fuzz tests</span></div>
                 <span class="mono res-tag">Audit ↗</span>
               </a>
               <a class="res-row" href="https://github.com/JustinX2016/bell-wallet/actions/runs/51874247075" target="_blank" rel="noreferrer">
                 <div><strong>SEP-55 Provenance</strong><span data-i18n="r3_p">Signed reproducible Wasm build attestation</span></div>
                 <span class="mono res-tag">PASS ↗</span>
               </a>
-              <a class="res-row" id="live-contract-inline" href="https://stellar.expert/explorer/testnet/contract/CDXMGXEIYA5BE6HV7SFZ33IYBQCXQ4WKCELCLJQW4EWWC3D4TYEJEXV7" target="_blank" rel="noreferrer">
-                <div><strong>Live Contract (Testnet)</strong><span data-i18n="r4_p">Inspect Bell Wallet smart account on Stellar Expert</span></div>
-                <span class="mono res-tag">CDXMGX…EXV7 ↗</span>
+              <a class="res-row" id="live-contract-inline" href="https://stellar.expert/explorer/testnet/contract/CA4X4LFYSQ66KAETKS7CGP2VXQUVS26LWIS7OYJ6WSBAGM7GZQQTVEJK" target="_blank" rel="noreferrer">
+                <div><strong>Live Contract (Testnet)</strong><span data-i18n="r4_p">Inspect Bell Wallet v4.0 smart account on Stellar Expert</span></div>
+                <span class="mono res-tag">CA4X4L…VEJK ↗</span>
               </a>
             </div>
           </div>
@@ -577,12 +577,11 @@
     <div class="wrap foot-in">
       <div class="foot-brand">
         <img src="./assets/icon-32.png" alt="" width="20" height="20">
-        <span><strong>Bell Wallet v3.4</strong> · <span data-i18n="foot_tag">Non-custodial smart wallet on Stellar Protocol 30</span></span>
+        <span><strong>Bell Wallet v4.0</strong> · <span data-i18n="foot_tag">The Guarded Stellar Wallet — Mainnet Checking &amp; Protocol 30 Quantum Vault</span></span>
       </div>
       <div class="foot-links">
         <a href="./app/" data-i18n="ft_app">Web App</a>
-        <a href="./downloads/bell-wallet-extension-v3.4.0-cws.zip" download>Extension</a>
-        <a href="./downloads/bell-wallet-v3.0.0-android-release-signed.apk" download>Android</a>
+        <a href="./downloads/bell-wallet-extension-v4.0.0-cws.zip" download>Extension v4.0</a>
         <a href="./privacy.html" data-i18n="ft_priv">Privacy</a>
         <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
         <a href="/">Bell Vault Pro</a>
@@ -590,6 +589,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./landing.js?v=3.4.0"></script>
+  <script type="module" src="./landing.js?v=4.0.0"></script>
 </body>
 </html>

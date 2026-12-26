@@ -132,7 +132,7 @@ fn enable_shield(env: &Env, w: &WalletWorld<'_>) {
         &20,
         &10,
         &20,
-        &5,
+        &MIN_EXIT_COOLDOWN,
     );
 }
 
@@ -143,12 +143,15 @@ fn standard_mode_is_unrestricted_then_upgrades_to_pq_shield() {
     let bob = Address::generate(&env);
 
     assert_eq!(w.client.status().mode, MODE_STANDARD);
+    assert_eq!(w.client.status().mldsa_pk_hash, BytesN::from_array(&env, &[0u8; 32]));
     w.client.send(&bob, &ASSET_PRIMARY, &300_0000000);
     enable_shield(&env, &w);
     assert_eq!(w.client.status().mode, MODE_SHIELD);
 
-    w.client.send(&bob, &ASSET_PRIMARY, &15_0000000);
-    assert!(w.client.try_send(&bob, &ASSET_PRIMARY, &10_0000000).is_err());
+    // XLM falls back to DailyLimit (20 XLM), while Primary (USDC) defaults to 0 until set_asset_limit.
+    assert!(w.client.try_send(&bob, &ASSET_PRIMARY, &1_0000000).is_err());
+    w.client.send(&bob, &ASSET_XLM, &15_0000000);
+    assert!(w.client.try_send(&bob, &ASSET_XLM, &10_0000000).is_err());
 
     let mut payload = std::vec::Vec::new();
     payload.push(ASSET_PRIMARY as u8);
@@ -160,6 +163,7 @@ fn standard_mode_is_unrestricted_then_upgrades_to_pq_shield() {
     let dis_sig = sign_pq(&env, &w.id, &w.sk, ACT_DISABLE_SHIELD, 1, &[]);
     w.client.disable_pq_shield(&dis_sig);
     assert_eq!(w.client.status().mode, MODE_STANDARD);
+    assert_eq!(w.client.status().mldsa_pk_hash, BytesN::from_array(&env, &[0u8; 32]));
 }
 
 #[test]
@@ -371,7 +375,15 @@ fn adversarial_webauthn_cross_origin_and_missing_up_rejected() {
     let (ad2, cdj2, sig2) = make_webauthn_custom(&env, &p256_sk, &ch, 0x00, "");
     assert!(w.client.try_check_in_webauthn(&ad2, &cdj2, &sig2).is_err());
 
-    // Valid WebAuthn succeeds, then replay MUST revert!
+    // Attack 3: User Verified (UV) bit 2 unset (UP=1, UV=0 -> 0x01) MUST be rejected!
+    let (ad_no_uv, cdj_no_uv, sig_no_uv) = make_webauthn_custom(&env, &p256_sk, &ch, 0x01, "");
+    assert!(w.client.try_check_in_webauthn(&ad_no_uv, &cdj_no_uv, &sig_no_uv).is_err());
+
+    // Attack 4: UP=0, UV=1 (0x04) MUST be rejected!
+    let (ad_no_up, cdj_no_up, sig_no_up) = make_webauthn_custom(&env, &p256_sk, &ch, 0x04, "");
+    assert!(w.client.try_check_in_webauthn(&ad_no_up, &cdj_no_up, &sig_no_up).is_err());
+
+    // Valid WebAuthn (UP+UV = 0x05) succeeds, then replay MUST revert!
     let (ad3, cdj3, sig3) = make_webauthn_custom(&env, &p256_sk, &ch, 0x05, "");
     w.client.check_in_webauthn(&ad3, &cdj3, &sig3);
     assert!(w.client.try_check_in_webauthn(&ad3, &cdj3, &sig3).is_err());
@@ -394,7 +406,7 @@ fn adversarial_cross_wallet_and_wrong_context_replay_rejected() {
         &20,
         &10,
         &20,
-        &5,
+        &MIN_EXIT_COOLDOWN,
     );
 
     // Attack 1: Replay valid signature from Wallet 1 on Wallet 2 MUST fail!
@@ -524,4 +536,284 @@ fn passkey_inheritance_and_10000_case_property_fuzzing() {
         assert_eq!(super::budget_epoch(boundary - 1, start, win), ep);
         assert_eq!(super::budget_epoch(boundary, start, win), ep + 1);
     }
+}
+
+#[test]
+fn exit_cooldown_minimum_enforced_and_fast_exit_blocked_under_guardians() {
+    let env = Env::default();
+    let w = setup(&env);
+    let dest = Address::generate(&env);
+
+    // 1) enable_pq_shield rejects exit_cooldown < MIN_EXIT_COOLDOWN (17_280 ledgers / 24h)
+    assert!(w
+        .client
+        .try_enable_pq_shield(
+            &BytesN::from_array(&env, &w.pk),
+            &20_0000000,
+            &DAY_LEDGERS,
+            &(90 * DAY_LEDGERS),
+            &(14 * DAY_LEDGERS),
+            &(90 * DAY_LEDGERS),
+            &4,
+        )
+        .is_err());
+    assert!(w
+        .client
+        .try_enable_pq_shield(
+            &BytesN::from_array(&env, &w.pk),
+            &20_0000000,
+            &DAY_LEDGERS,
+            &(90 * DAY_LEDGERS),
+            &(14 * DAY_LEDGERS),
+            &(90 * DAY_LEDGERS),
+            &(MIN_EXIT_COOLDOWN - 1),
+        )
+        .is_err());
+
+    // Valid MIN_EXIT_COOLDOWN succeeds
+    w.client.enable_pq_shield(
+        &BytesN::from_array(&env, &w.pk),
+        &20_0000000,
+        &DAY_LEDGERS,
+        &(90 * DAY_LEDGERS),
+        &(14 * DAY_LEDGERS),
+        &(90 * DAY_LEDGERS),
+        &MIN_EXIT_COOLDOWN,
+    );
+
+    // 2) set_schedule ALSO rejects exit_cooldown < MIN_EXIT_COOLDOWN
+    let mut bad_sched = std::vec::Vec::new();
+    bad_sched.extend_from_slice(&(90 * DAY_LEDGERS).to_be_bytes());
+    bad_sched.extend_from_slice(&(14 * DAY_LEDGERS).to_be_bytes());
+    bad_sched.extend_from_slice(&(90 * DAY_LEDGERS).to_be_bytes());
+    bad_sched.extend_from_slice(&(MIN_EXIT_COOLDOWN - 1).to_be_bytes());
+    let bad_sched_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SCHEDULE, 0, &bad_sched);
+    assert!(w
+        .client
+        .try_set_schedule(
+            &(90 * DAY_LEDGERS),
+            &(14 * DAY_LEDGERS),
+            &(90 * DAY_LEDGERS),
+            &(MIN_EXIT_COOLDOWN - 1),
+            &bad_sched_sig,
+        )
+        .is_err());
+    assert_eq!(w.client.status().nonce, 0);
+
+    // 3) Solo Path B fast exit requires full >= 17_280 ledgers cooldown
+    let exec_after = w.client.request_fast_exit(&dest);
+    assert_eq!(exec_after, 100 + MIN_EXIT_COOLDOWN);
+    set_seq(&env, 100 + MIN_EXIT_COOLDOWN - 1);
+    assert!(w.client.try_execute_fast_exit().is_err());
+
+    // 4) Upgrading to 2-of-3 guardians blocks BOTH pending execute_fast_exit AND new request_fast_exit!
+    let (pk2, _) = ml_dsa_44::try_keygen().unwrap();
+    let (pk3, _) = ml_dsa_44::try_keygen().unwrap();
+    let mut keys = Vec::new(&env);
+    keys.push_back(BytesN::from_array(&env, &w.pk));
+    keys.push_back(BytesN::from_array(&env, &pk2.into_bytes()));
+    keys.push_back(BytesN::from_array(&env, &pk3.into_bytes()));
+    let gov_p = env.as_contract(&w.id, || bytes_to_vec(&guardians_payload(&env, &keys, 2, 12)));
+    let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 0, &gov_p);
+    w.client.set_guardians(&keys, &2, &12, &gov_sig);
+
+    set_seq(&env, 100 + MIN_EXIT_COOLDOWN);
+    assert!(w.client.try_execute_fast_exit().is_err());
+    assert!(w.client.try_request_fast_exit(&dest).is_err());
+
+    // 5) Separate solo wallet CAN complete Path B after >= 17_280 ledgers
+    let w2 = setup(&env);
+    w2.client.enable_pq_shield(
+        &BytesN::from_array(&env, &w2.pk),
+        &20_0000000,
+        &DAY_LEDGERS,
+        &(90 * DAY_LEDGERS),
+        &(14 * DAY_LEDGERS),
+        &(90 * DAY_LEDGERS),
+        &MIN_EXIT_COOLDOWN,
+    );
+    w2.client.request_fast_exit(&dest);
+    set_seq(&env, 100 + MIN_EXIT_COOLDOWN);
+    w2.client.execute_fast_exit();
+    assert_eq!(token::TokenClient::new(&env, &w2.xlm).balance(&dest), 200_0000000);
+}
+
+#[test]
+fn per_asset_caps_block_usdc_under_xlm_cap_and_support_set_asset_limit() {
+    let env = Env::default();
+    set_seq(&env, 100);
+    env.mock_all_auths();
+    let owner = Address::generate(&env);
+    let primary = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
+    let xlm = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
+    let id = env.register(BellWallet, ());
+    let client = BellWalletClient::new(&env, &id);
+    let (pubk, sk) = ml_dsa_44::try_keygen().unwrap();
+    let pk = pubk.into_bytes();
+
+    // 5 XLM daily limit, 2 XLM untrusted limit; NO USDC limit set (defaults to 0)
+    client.init_shielded(
+        &owner,
+        &primary,
+        &xlm,
+        &BytesN::from_array(&env, &pk),
+        &5_0000000,
+        &2_0000000,
+        &100,
+        &MIN_EXIT_COOLDOWN,
+    );
+    token::StellarAssetClient::new(&env, &primary).mint(&owner, &500_0000000);
+    token::StellarAssetClient::new(&env, &xlm).mint(&owner, &200_0000000);
+    client.deposit(&owner, &ASSET_PRIMARY, &500_0000000);
+    client.deposit(&owner, &ASSET_XLM, &200_0000000);
+
+    let stranger = Address::generate(&env);
+    let friend = Address::generate(&env);
+    let mut tp = strkey(&friend);
+    tp.push(1);
+    let t_sig = sign_pq(&env, &id, &sk, ACT_SET_TRUSTED, 0, &tp);
+    client.set_trusted_contact(&friend, &true, &Some(t_sig));
+
+    // Critical security invariant: 5 XLM cap NEVER allows 5 USDC (or even 1 USDC)!
+    assert!(client.try_send(&friend, &ASSET_PRIMARY, &5_0000000).is_err());
+    assert!(client.try_send(&stranger, &ASSET_PRIMARY, &1_0000000).is_err());
+    assert_eq!(client.get_asset_limit(&ASSET_PRIMARY).daily_limit, 0);
+
+    // XLM respects 2 XLM untrusted cap & 5 XLM daily cap
+    assert!(client.try_send(&stranger, &ASSET_XLM, &3_0000000).is_err());
+    client.send(&stranger, &ASSET_XLM, &2_0000000);
+    client.send(&friend, &ASSET_XLM, &3_0000000);
+    assert!(client.try_send(&friend, &ASSET_XLM, &1_0000000).is_err());
+    assert_eq!(client.status().spent, 5_0000000);
+
+    // Configure per-asset USDC cap via ACT_SET_ASSET_LIMIT (23): 10 USDC daily, 3 USDC untrusted
+    let mut ap = std::vec::Vec::new();
+    ap.extend_from_slice(&ASSET_PRIMARY.to_be_bytes());
+    ap.extend_from_slice(&10_0000000i128.to_be_bytes());
+    ap.extend_from_slice(&3_0000000i128.to_be_bytes());
+    let lim_sig = sign_pq(&env, &id, &sk, ACT_SET_ASSET_LIMIT, 1, &ap);
+    client.set_asset_limit(&ASSET_PRIMARY, &10_0000000, &3_0000000, &lim_sig);
+
+    let usdc_info = client.get_asset_limit(&ASSET_PRIMARY);
+    assert_eq!(usdc_info.daily_limit, 10_0000000);
+    assert_eq!(usdc_info.untrusted_limit, 3_0000000);
+    assert_eq!(usdc_info.spent, 0);
+
+    // USDC enforces its own independent cap + untrusted limit
+    assert!(client.try_send(&stranger, &ASSET_PRIMARY, &4_0000000).is_err());
+    client.send(&stranger, &ASSET_PRIMARY, &3_0000000);
+    client.send(&friend, &ASSET_PRIMARY, &7_0000000);
+    assert!(client.try_send(&friend, &ASSET_PRIMARY, &1_0000000).is_err());
+    assert_eq!(client.get_asset_limit(&ASSET_PRIMARY).spent, 10_0000000);
+
+    // Next budget window resets both assets cleanly
+    set_seq(&env, 200);
+    assert_eq!(client.get_asset_limit(&ASSET_PRIMARY).spent, 0);
+    assert_eq!(client.get_asset_limit(&ASSET_XLM).spent, 0);
+    client.send(&friend, &ASSET_PRIMARY, &5_0000000);
+}
+
+#[test]
+fn init_shielded_atomic_and_mldsa_pk_hash_detects_rotation() {
+    let env = Env::default();
+    set_seq(&env, 500);
+    env.mock_all_auths();
+    let owner = Address::generate(&env);
+    let primary = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
+    let xlm = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
+    let id = env.register(BellWallet, ());
+    let client = BellWalletClient::new(&env, &id);
+    let (pub1, sk1) = ml_dsa_44::try_keygen().unwrap();
+    let pk1 = pub1.into_bytes();
+
+    // Rejects exit_cooldown < MIN_EXIT_COOLDOWN or untrusted > daily
+    assert!(client
+        .try_init_shielded(
+            &owner,
+            &primary,
+            &xlm,
+            &BytesN::from_array(&env, &pk1),
+            &50_0000000,
+            &10_0000000,
+            &DAY_LEDGERS,
+            &(MIN_EXIT_COOLDOWN - 1),
+        )
+        .is_err());
+    assert!(client
+        .try_init_shielded(
+            &owner,
+            &primary,
+            &xlm,
+            &BytesN::from_array(&env, &pk1),
+            &10_0000000,
+            &20_0000000,
+            &DAY_LEDGERS,
+            &MIN_EXIT_COOLDOWN,
+        )
+        .is_err());
+
+    // Valid 1-TX atomic init_shielded
+    client.init_shielded(
+        &owner,
+        &primary,
+        &xlm,
+        &BytesN::from_array(&env, &pk1),
+        &50_0000000,
+        &10_0000000,
+        &DAY_LEDGERS,
+        &MIN_EXIT_COOLDOWN,
+    );
+
+    let st1 = client.status();
+    let expected_hash1: [u8; 32] = Sha256::digest(&pk1).into();
+    assert_eq!(st1.mode, MODE_SHIELD);
+    assert_eq!(st1.daily_limit, 50_0000000);
+    assert_eq!(st1.untrusted_limit, 10_0000000);
+    assert_eq!(st1.budget_ledgers, DAY_LEDGERS);
+    assert_eq!(st1.period, 90 * DAY_LEDGERS);
+    assert_eq!(st1.veto_ledgers, 14 * DAY_LEDGERS);
+    assert_eq!(st1.drip_ledgers, 90 * DAY_LEDGERS);
+    assert_eq!(st1.exit_cooldown, MIN_EXIT_COOLDOWN);
+    assert_eq!(st1.mldsa_pk_hash, BytesN::from_array(&env, &expected_hash1));
+
+    // Rotate ML-DSA key -> status().mldsa_pk_hash updates immediately!
+    let (pub2, _sk2) = ml_dsa_44::try_keygen().unwrap();
+    let pk2 = pub2.into_bytes();
+    let rot_sig = sign_pq(&env, &id, &sk1, ACT_ROTATE_MLDSA, 0, &pk2);
+    client.rotate_mldsa(&BytesN::from_array(&env, &pk2), &rot_sig);
+
+    let expected_hash2: [u8; 32] = Sha256::digest(&pk2).into();
+    assert_eq!(
+        client.status().mldsa_pk_hash,
+        BytesN::from_array(&env, &expected_hash2)
+    );
+    assert_ne!(expected_hash1, expected_hash2);
+}
+
+#[test]
+fn auto_yield_adapter_unwinds_xlm_on_instant_exit() {
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield(&env, &w);
+    let pool = env.register(MockYieldPool, ());
+    let dest = Address::generate(&env);
+
+    let s1 = sign_pq(&env, &w.id, &w.sk, ACT_SET_YIELD, 0, &strkey(&pool));
+    w.client.set_yield_adapter(&pool, &Some(s1));
+
+    let mut yp = std::vec::Vec::new();
+    yp.push(ASSET_XLM as u8);
+    yp.extend_from_slice(&120_0000000i128.to_be_bytes());
+    let s2 = sign_pq(&env, &w.id, &w.sk, ACT_YIELD_DEPOSIT, 1, &yp);
+    w.client.yield_deposit(&ASSET_XLM, &120_0000000, &Some(s2));
+    assert_eq!(w.client.status().yield_deployed, 120_0000000);
+    assert_eq!(w.client.status().balance_xlm, 80_0000000);
+
+    // instant_exit_all recalls stored YieldAsset (ASSET_XLM), NOT hardcoded ASSET_PRIMARY!
+    let s3 = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 2, &strkey(&dest));
+    w.client.instant_exit_all(&dest, &s3);
+
+    assert_eq!(w.client.status().yield_deployed, 0);
+    assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&dest), 500_0000000);
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&dest), 200_0000000);
 }

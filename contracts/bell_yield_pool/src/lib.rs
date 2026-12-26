@@ -1,12 +1,13 @@
 #![no_std]
 //! Bell Testnet Auto-Yield Adapter Pool (Blend / DeFindex compatible withdraw ABI).
-//! Deployed live on Stellar Protocol 30 Testnet for Bell Wallet `set_yield_adapter` / `yield_deposit` / `yield_recall`.
+//! Hardened v4.0: tracks per-(depositor, token) balance ledger so arbitrary callers
+//! can NEVER drain pool TVL belonging to other depositors.
 
 use soroban_sdk::{contract, contractimpl, contracttype, token, Address, Env};
 
 const TTL_THRESHOLD: u32 = 17_280;
 const TTL_EXTEND_TO: u32 = 535_680;
-const DEFAULT_APY_BPS: u32 = 540; // 5.40% indicative Testnet RWA/DeFi yield
+const DEFAULT_APY_BPS: u32 = 0; // Honest 0% on testnet mock pool (no simulated yield)
 
 #[contracttype]
 #[derive(Clone)]
@@ -20,6 +21,7 @@ pub struct PoolInfo {
 #[derive(Clone)]
 enum Key {
     Recalls,
+    Deposited(Address, Address),
 }
 
 #[contract]
@@ -38,12 +40,43 @@ impl BellYieldPool {
         }
     }
 
-    /// Withdraws `amount` of `token` back to calling wallet `to`.
-    /// Requires cryptographic auth of `to` (satisfied automatically when Bell Wallet invokes cross-contract).
+    /// Returns the recorded deposit balance for `(depositor, token)`.
+    pub fn balance_of(env: Env, depositor: Address, token: Address) -> i128 {
+        env.storage()
+            .persistent()
+            .get(&Key::Deposited(depositor, token))
+            .unwrap_or(0)
+    }
+
+    /// Deposits `amount` of `token` from `from`, crediting `Deposited(from, token)`.
+    pub fn deposit(env: Env, from: Address, token: Address, amount: i128) {
+        from.require_auth();
+        if amount <= 0 {
+            panic!("amount");
+        }
+        let me = env.current_contract_address();
+        token::TokenClient::new(&env, &token).transfer(&from, &me, &amount);
+        let key = Key::Deposited(from, token);
+        let ps = env.storage().persistent();
+        let prev: i128 = ps.get(&key).unwrap_or(0);
+        let next = prev.checked_add(amount).unwrap_or_else(|| panic!("overflow"));
+        ps.set(&key, &next);
+        ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+
+    /// Withdraws up to the caller's recorded `Deposited(to, token)` balance back to `to`.
+    /// Requires cryptographic auth of `to` and strictly enforces per-depositor accounting.
     pub fn withdraw(env: Env, to: Address, token: Address, amount: i128) {
         to.require_auth();
         if amount <= 0 {
             panic!("amount");
+        }
+        let key = Key::Deposited(to.clone(), token.clone());
+        let ps = env.storage().persistent();
+        let deposited: i128 = ps.get(&key).unwrap_or(0);
+        if amount > deposited {
+            panic!("insufficient_deposit");
         }
         let client = token::TokenClient::new(&env, &token);
         let me = env.current_contract_address();
@@ -51,7 +84,13 @@ impl BellYieldPool {
         if amount > bal {
             panic!("liquidity");
         }
-        client.transfer(&me, &to, &amount);
+        let rem = deposited - amount;
+        if rem == 0 {
+            ps.remove(&key);
+        } else {
+            ps.set(&key, &rem);
+            ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
         let next: u64 = env
             .storage()
             .instance()
@@ -60,6 +99,7 @@ impl BellYieldPool {
             .saturating_add(1);
         env.storage().instance().set(&Key::Recalls, &next);
         env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        client.transfer(&me, &to, &amount);
     }
 
     pub fn extend(env: Env) {

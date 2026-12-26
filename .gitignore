@@ -8,3 +8,9 @@ dist/
 mobile/www/
 mobile/android/
 mobile/ios/
+__pycache__/
+*.pyc
+graphify-out/cache/
+graphify-out/.graphify_*
+graphify-out/cost.json
+graphify-out/manifest.json

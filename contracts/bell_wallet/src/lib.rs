@@ -37,6 +37,7 @@ pub const CONTEXT: &[u8] = b"bell-wallet-v2";
 pub const LEAF_DOM: &[u8] = b"bell-heir-v1";
 pub const NODE_DOM: &[u8] = b"bell-node-v1";
 pub const DAY_LEDGERS: u32 = 17_280;
+pub const MIN_EXIT_COOLDOWN: u32 = 17_280;
 pub const TTL_THRESHOLD: u32 = 30 * DAY_LEDGERS;
 pub const TTL_EXTEND_TO: u32 = 120 * DAY_LEDGERS;
 pub const BPS_DENOM: i128 = 10_000;
@@ -79,6 +80,7 @@ pub const ACT_SET_UNTRUSTED_CAP: u32 = 19;
 pub const ACT_PASSKEY_CHECKIN: u32 = 20;
 pub const ACT_PASSKEY_SEND: u32 = 21;
 pub const ACT_PASSKEY_EXIT: u32 = 22;
+pub const ACT_SET_ASSET_LIMIT: u32 = 23;
 
 #[contract]
 pub struct BellWallet;
@@ -104,6 +106,10 @@ enum DataKey {
     ExtraAssets,
     DailyLimit,
     UntrustedLimit,
+    AssetDailyLimit(u32),
+    AssetUntrustedLimit(u32),
+    AssetSpent(u32),
+    AssetWindowStart(u32),
     BudgetStart,
     BudgetLedgers,
     Spent,
@@ -129,6 +135,7 @@ enum DataKey {
     SubCard(Address),
     YieldAdapter,
     YieldDeployed,
+    YieldAsset,
 }
 
 #[contracterror]
@@ -207,6 +214,14 @@ pub struct HeirState {
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AssetLimitInfo {
+    pub daily_limit: i128,
+    pub untrusted_limit: i128,
+    pub spent: i128,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WalletStatus {
     pub mode: u32,
     pub frozen: bool,
@@ -241,6 +256,7 @@ pub struct WalletStatus {
     pub claimed_bps: u32,
     pub generation: u32,
     pub heir_root: BytesN<32>,
+    pub mldsa_pk_hash: BytesN<32>,
     pub owner: Address,
 }
 
@@ -364,7 +380,7 @@ impl BellWallet {
         store.set(&DataKey::Period, &(90 * DAY_LEDGERS));
         store.set(&DataKey::VetoLedgers, &(14 * DAY_LEDGERS));
         store.set(&DataKey::DripLedgers, &(90 * DAY_LEDGERS));
-        store.set(&DataKey::ExitCooldown, &720u32);
+        store.set(&DataKey::ExitCooldown, &MIN_EXIT_COOLDOWN);
         store.set(&DataKey::HeirRoot, &BytesN::<32>::from_array(&env, &[0u8; 32]));
         store.set(&DataKey::ClaimedBps, &0u32);
         store.set(&DataKey::SnapshotPrimary, &0i128);
@@ -379,6 +395,79 @@ impl BellWallet {
             mode: MODE_STANDARD,
         }
         .publish(&env);
+    }
+
+    /// 1-TX Atomic Initialization + Quantum Shield (`MODE_SHIELD`) + Anti-Phishing Cap.
+    #[allow(clippy::too_many_arguments)]
+    pub fn init_shielded(
+        env: Env,
+        owner: Address,
+        token_primary: Address,
+        token_xlm: Address,
+        mldsa_pk: BytesN<1312>,
+        daily_limit: i128,
+        untrusted_limit: i128,
+        window_ledgers: u32,
+        exit_cooldown: u32,
+    ) {
+        if env.storage().instance().has(&DataKey::Owner) {
+            panic!("init");
+        }
+        owner.require_auth();
+        if token_primary == token_xlm
+            || daily_limit <= 0
+            || untrusted_limit < 0
+            || untrusted_limit > daily_limit
+            || window_ledgers == 0
+            || exit_cooldown < MIN_EXIT_COOLDOWN
+        {
+            panic!("config");
+        }
+        let now = env.ledger().sequence();
+        let mut guardians = Vec::new(&env);
+        guardians.push_back(mldsa_pk.clone());
+        let store = env.storage().instance();
+        store.set(&DataKey::Owner, &owner);
+        store.set(&DataKey::Mode, &MODE_SHIELD);
+        store.set(&DataKey::Frozen, &false);
+        store.set(&DataKey::Duress, &false);
+        store.set(&DataKey::MldsaPk, &mldsa_pk);
+        store.set(&DataKey::Guardians, &guardians);
+        store.set(&DataKey::Threshold, &1u32);
+        store.set(&DataKey::RotationTimelock, &12u32);
+        store.set(&DataKey::NextProposalId, &1u64);
+        store.set(&DataKey::Nonce, &0u64);
+        store.set(&DataKey::PasskeyNonce, &0u64);
+        store.set(&DataKey::PrimaryToken, &token_primary);
+        store.set(&DataKey::XlmToken, &token_xlm);
+        store.set(&DataKey::ExtraAssets, &Vec::<Address>::new(&env));
+        store.set(&DataKey::DailyLimit, &daily_limit);
+        store.set(&DataKey::UntrustedLimit, &untrusted_limit);
+        store.set(&DataKey::AssetDailyLimit(ASSET_XLM), &daily_limit);
+        store.set(&DataKey::AssetUntrustedLimit(ASSET_XLM), &untrusted_limit);
+        store.set(&DataKey::AssetSpent(ASSET_XLM), &0i128);
+        store.set(&DataKey::AssetWindowStart(ASSET_XLM), &now);
+        store.set(&DataKey::TrustedCount, &0u32);
+        store.set(&DataKey::BudgetStart, &now);
+        store.set(&DataKey::BudgetLedgers, &window_ledgers);
+        store.set(&DataKey::Spent, &0i128);
+        store.set(&DataKey::SpentEpoch, &0u32);
+        store.set(&DataKey::LastCheckin, &now);
+        store.set(&DataKey::Period, &(90 * DAY_LEDGERS));
+        store.set(&DataKey::VetoLedgers, &(14 * DAY_LEDGERS));
+        store.set(&DataKey::DripLedgers, &(90 * DAY_LEDGERS));
+        store.set(&DataKey::ExitCooldown, &exit_cooldown);
+        store.set(&DataKey::HeirRoot, &BytesN::<32>::from_array(&env, &[0u8; 32]));
+        store.set(&DataKey::ClaimedBps, &0u32);
+        store.set(&DataKey::SnapshotPrimary, &0i128);
+        store.set(&DataKey::SnapshotXlm, &0i128);
+        store.set(&DataKey::ExtraSnapshots, &Vec::<i128>::new(&env));
+        store.set(&DataKey::FirstClaim, &0u32);
+        store.set(&DataKey::ClaimGen, &0u32);
+        store.set(&DataKey::Generation, &1u32);
+        store.set(&DataKey::YieldDeployed, &0i128);
+        bump(&env);
+        ShieldMode { mode: MODE_SHIELD }.publish(&env);
     }
 
     /// Upgrade from Standard Wallet to Post-Quantum Shield (`MODE_SHIELD`) in 1 TX.
@@ -403,7 +492,7 @@ impl BellWallet {
             || period == 0
             || veto_ledgers == 0
             || drip_ledgers == 0
-            || exit_cooldown == 0
+            || exit_cooldown < MIN_EXIT_COOLDOWN
         {
             panic!("config");
         }
@@ -416,6 +505,14 @@ impl BellWallet {
         store.set(&DataKey::Threshold, &1u32);
         store.set(&DataKey::Mode, &MODE_SHIELD);
         store.set(&DataKey::DailyLimit, &daily_limit);
+        store.set(&DataKey::AssetDailyLimit(ASSET_XLM), &daily_limit);
+        let ucap = asset_untrusted_limit(&env, ASSET_XLM);
+        if ucap > daily_limit {
+            store.set(&DataKey::UntrustedLimit, &daily_limit);
+            store.set(&DataKey::AssetUntrustedLimit(ASSET_XLM), &daily_limit);
+        }
+        store.set(&DataKey::AssetSpent(ASSET_XLM), &0i128);
+        store.set(&DataKey::AssetWindowStart(ASSET_XLM), &now);
         store.set(&DataKey::BudgetStart, &now);
         store.set(&DataKey::BudgetLedgers, &budget_ledgers);
         store.set(&DataKey::Spent, &0i128);
@@ -471,8 +568,24 @@ impl BellWallet {
             None => (false, 0),
         };
         let guardians = read_guardians_opt(&env);
+        let mode = read_mode(&env);
+        let mldsa_pk_hash = if mode == MODE_SHIELD {
+            match env
+                .storage()
+                .instance()
+                .get::<_, BytesN<1312>>(&DataKey::MldsaPk)
+            {
+                Some(pk) => env
+                    .crypto()
+                    .sha256(&Bytes::from_slice(&env, &pk.to_array()))
+                    .into(),
+                None => BytesN::<32>::from_array(&env, &[0u8; 32]),
+            }
+        } else {
+            BytesN::<32>::from_array(&env, &[0u8; 32])
+        };
         WalletStatus {
-            mode: read_mode(&env),
+            mode,
             frozen: is_frozen(&env),
             duress: env
                 .storage()
@@ -486,9 +599,9 @@ impl BellWallet {
             veto_ledgers: read_u32(&env, &DataKey::VetoLedgers),
             drip_ledgers: read_u32(&env, &DataKey::DripLedgers),
             exit_cooldown: read_u32(&env, &DataKey::ExitCooldown),
-            daily_limit: read_i128(&env, &DataKey::DailyLimit),
-            untrusted_limit: read_i128_or(&env, &DataKey::UntrustedLimit, 0),
-            spent: allowance_spent(&env, now),
+            daily_limit: asset_daily_limit(&env, ASSET_XLM),
+            untrusted_limit: asset_untrusted_limit(&env, ASSET_XLM),
+            spent: asset_allowance_spent(&env, ASSET_XLM, now),
             budget_ledgers: read_u32(&env, &DataKey::BudgetLedgers),
             budget_resets_at: next_budget_ledger(
                 now,
@@ -513,7 +626,19 @@ impl BellWallet {
             claimed_bps: read_u32(&env, &DataKey::ClaimedBps),
             generation: read_u32(&env, &DataKey::Generation),
             heir_root: read_root(&env),
+            mldsa_pk_hash,
             owner: read_owner(&env),
+        }
+    }
+
+    pub fn get_asset_limit(env: Env, asset: u32) -> AssetLimitInfo {
+        require_init(&env);
+        let _ = asset_id(&env, asset);
+        let now = env.ledger().sequence();
+        AssetLimitInfo {
+            daily_limit: asset_daily_limit(&env, asset),
+            untrusted_limit: asset_untrusted_limit(&env, asset),
+            spent: asset_allowance_spent(&env, asset, now),
         }
     }
 
@@ -639,7 +764,7 @@ impl BellWallet {
         require_shield(&env);
         require_solo(&env);
         only_owner_window(&env);
-        let daily = read_i128(&env, &DataKey::DailyLimit);
+        let daily = asset_daily_limit(&env, ASSET_XLM);
         if limit < 0 || limit > daily {
             panic!("config");
         }
@@ -650,7 +775,41 @@ impl BellWallet {
             &Bytes::from_slice(&env, &limit.to_be_bytes()),
             &sig_mldsa,
         );
-        env.storage().instance().set(&DataKey::UntrustedLimit, &limit);
+        let store = env.storage().instance();
+        store.set(&DataKey::UntrustedLimit, &limit);
+        store.set(&DataKey::AssetUntrustedLimit(ASSET_XLM), &limit);
+        bump(&env);
+    }
+
+    /// Configure per-asset daily spending limit and untrusted-recipient cap (ML-DSA-44 authorized).
+    /// Payload = `u32be(asset) || i128be(daily_limit) || i128be(untrusted_limit)`.
+    pub fn set_asset_limit(
+        env: Env,
+        asset: u32,
+        daily_limit: i128,
+        untrusted_limit: i128,
+        sig_mldsa: BytesN<2420>,
+    ) {
+        require_init(&env);
+        require_shield(&env);
+        require_solo(&env);
+        only_owner_window(&env);
+        let _ = asset_id(&env, asset);
+        if daily_limit < 0 || untrusted_limit < 0 || untrusted_limit > daily_limit {
+            panic!("config");
+        }
+        let mut payload = Bytes::new(&env);
+        payload.append(&Bytes::from_slice(&env, &asset.to_be_bytes()));
+        payload.append(&Bytes::from_slice(&env, &daily_limit.to_be_bytes()));
+        payload.append(&Bytes::from_slice(&env, &untrusted_limit.to_be_bytes()));
+        authorize_guardian(&env, 0, ACT_SET_ASSET_LIMIT, &payload, &sig_mldsa);
+        let store = env.storage().instance();
+        store.set(&DataKey::AssetDailyLimit(asset), &daily_limit);
+        store.set(&DataKey::AssetUntrustedLimit(asset), &untrusted_limit);
+        if asset == ASSET_XLM {
+            store.set(&DataKey::DailyLimit, &daily_limit);
+            store.set(&DataKey::UntrustedLimit, &untrusted_limit);
+        }
         bump(&env);
     }
 
@@ -662,8 +821,8 @@ impl BellWallet {
         require_not_frozen(&env);
         if read_mode(&env) == MODE_SHIELD {
             only_active(&env);
-            enforce_untrusted_cap(&env, &to, amount);
-            take_allowance(&env, amount);
+            enforce_untrusted_cap(&env, asset, &to, amount);
+            take_allowance(&env, asset, amount);
         }
         push(&env, asset, &to, amount);
         passive_checkin(&env);
@@ -682,12 +841,12 @@ impl BellWallet {
         require_not_frozen(&env);
         if read_mode(&env) == MODE_SHIELD {
             only_active(&env);
-            enforce_untrusted_cap(&env, &to, amount);
+            enforce_untrusted_cap(&env, asset, &to, amount);
         }
         let payload = send_payload(&env, asset, amount, &to);
         verify_passkey_raw(&env, ACT_PASSKEY_SEND, &payload, &sig);
         if read_mode(&env) == MODE_SHIELD {
-            take_allowance(&env, amount);
+            take_allowance(&env, asset, amount);
         }
         push(&env, asset, &to, amount);
         passive_checkin(&env);
@@ -714,7 +873,7 @@ impl BellWallet {
         require_not_frozen(&env);
         if read_mode(&env) == MODE_SHIELD {
             only_active(&env);
-            enforce_untrusted_cap(&env, &to, amount);
+            enforce_untrusted_cap(&env, asset, &to, amount);
         }
         let payload = send_payload(&env, asset, amount, &to);
         verify_passkey_webauthn(
@@ -726,7 +885,7 @@ impl BellWallet {
             &sig,
         );
         if read_mode(&env) == MODE_SHIELD {
-            take_allowance(&env, amount);
+            take_allowance(&env, asset, amount);
         }
         push(&env, asset, &to, amount);
         passive_checkin(&env);
@@ -825,7 +984,11 @@ impl BellWallet {
         require_shield(&env);
         require_solo(&env);
         only_owner_window(&env);
-        if period == 0 || veto_ledgers == 0 || drip_ledgers == 0 || exit_cooldown == 0 {
+        if period == 0
+            || veto_ledgers == 0
+            || drip_ledgers == 0
+            || exit_cooldown < MIN_EXIT_COOLDOWN
+        {
             panic!("config");
         }
         let mut payload = Bytes::new(&env);
@@ -1232,8 +1395,16 @@ impl BellWallet {
             .instance()
             .get(&DataKey::YieldAdapter)
             .unwrap_or_else(|| panic!("adapter"));
-        push(&env, asset, &adapter, amount);
         let prev = read_i128_or(&env, &DataKey::YieldDeployed, 0);
+        if prev > 0 {
+            if let Some(cur_asset) = env.storage().instance().get::<_, u32>(&DataKey::YieldAsset) {
+                if cur_asset != asset {
+                    panic!("yield_asset");
+                }
+            }
+        }
+        push(&env, asset, &adapter, amount);
+        env.storage().instance().set(&DataKey::YieldAsset, &asset);
         env.storage()
             .instance()
             .set(&DataKey::YieldDeployed, &prev.saturating_add(amount));
@@ -1325,6 +1496,7 @@ impl BellWallet {
     pub fn request_fast_exit(env: Env, to: Address) -> u32 {
         require_init(&env);
         require_shield(&env);
+        require_solo(&env);
         require_not_frozen(&env);
         only_active(&env);
         read_owner(&env).require_auth();
@@ -1351,6 +1523,7 @@ impl BellWallet {
     pub fn execute_fast_exit(env: Env) {
         require_init(&env);
         require_shield(&env);
+        require_solo(&env);
         require_not_frozen(&env);
         only_active(&env);
         read_owner(&env).require_auth();
@@ -1694,6 +1867,9 @@ fn do_yield_recall(env: &Env, asset: u32, amount: i128) {
     let next = if amount >= prev { 0 } else { prev - amount };
     // Checks-effects-interactions: update deployed tracking before cross-contract call.
     env.storage().instance().set(&DataKey::YieldDeployed, &next);
+    if next == 0 {
+        env.storage().instance().remove(&DataKey::YieldAsset);
+    }
     env.invoke_contract::<()>(
         &adapter,
         &Symbol::new(env, "withdraw"),
@@ -1712,7 +1888,8 @@ fn sweep_all_assets(env: &Env, to: &Address) -> (i128, i128) {
     // Automatically unwind any deployed yield principal before sweeping 100% of balances!
     let deployed = read_i128_or(env, &DataKey::YieldDeployed, 0);
     if deployed > 0 && env.storage().instance().has(&DataKey::YieldAdapter) {
-        do_yield_recall(env, ASSET_PRIMARY, deployed);
+        let yield_asset = read_u32_or(env, &DataKey::YieldAsset, ASSET_XLM);
+        do_yield_recall(env, yield_asset, deployed);
     }
     let p_bal = token_balance(env, ASSET_PRIMARY);
     if p_bal > 0 {
@@ -1732,8 +1909,8 @@ fn sweep_all_assets(env: &Env, to: &Address) -> (i128, i128) {
     (p_bal, x_bal)
 }
 
-fn enforce_untrusted_cap(env: &Env, to: &Address, amount: i128) {
-    let cap = read_i128_or(env, &DataKey::UntrustedLimit, 0);
+fn enforce_untrusted_cap(env: &Env, asset: u32, to: &Address, amount: i128) {
+    let cap = asset_untrusted_limit(env, asset);
     if cap > 0 {
         let trusted: bool = env
             .storage()
@@ -1790,10 +1967,12 @@ fn apply_passkey(env: &Env, pk: BytesN<65>) {
 fn apply_daily_limit(env: &Env, daily_limit: i128, budget_ledgers: u32) {
     let store = env.storage().instance();
     store.set(&DataKey::DailyLimit, &daily_limit);
+    store.set(&DataKey::AssetDailyLimit(ASSET_XLM), &daily_limit);
     store.set(&DataKey::BudgetLedgers, &budget_ledgers);
-    let ucap = read_i128_or(env, &DataKey::UntrustedLimit, 0);
+    let ucap = asset_untrusted_limit(env, ASSET_XLM);
     if ucap > daily_limit {
         store.set(&DataKey::UntrustedLimit, &daily_limit);
+        store.set(&DataKey::AssetUntrustedLimit(ASSET_XLM), &daily_limit);
     }
 }
 
@@ -2052,7 +2231,7 @@ fn verify_passkey_webauthn(
     env.storage().instance().set(&DataKey::PasskeyNonce, &next);
 }
 
-/// Hardened W3C WebAuthn verifier: checks UP flag, JSON object framing, rejects
+/// Hardened W3C WebAuthn verifier: checks UP + UV flags (0x05), JSON object framing, rejects
 /// cross-origin assertions, checks type & base64url(challenge), and verifies secp256r1.
 fn verify_webauthn_challenge(
     env: &Env,
@@ -2065,7 +2244,7 @@ fn verify_webauthn_challenge(
     if auth_data.len() < 37 || client_data_json.len() < 2 || client_data_json.len() > 1024 {
         return false;
     }
-    if (auth_data.get(32).unwrap() & 0x01) == 0 {
+    if (auth_data.get(32).unwrap() & 0x05) != 0x05 {
         return false;
     }
     let challenge_b64 = base64url_32(challenge_raw);
@@ -2123,6 +2302,41 @@ pub(crate) fn next_budget_ledger(now: u32, start: u32, window: u32) -> u32 {
     start.saturating_add(next.saturating_mul(window))
 }
 
+fn asset_daily_limit(env: &Env, asset: u32) -> i128 {
+    if let Some(lim) = env
+        .storage()
+        .instance()
+        .get::<_, i128>(&DataKey::AssetDailyLimit(asset))
+    {
+        lim
+    } else if asset == ASSET_XLM {
+        read_i128_or(env, &DataKey::DailyLimit, 0)
+    } else {
+        0
+    }
+}
+
+fn asset_untrusted_limit(env: &Env, asset: u32) -> i128 {
+    if let Some(cap) = env
+        .storage()
+        .instance()
+        .get::<_, i128>(&DataKey::AssetUntrustedLimit(asset))
+    {
+        cap
+    } else if asset == ASSET_XLM {
+        read_i128_or(env, &DataKey::UntrustedLimit, 0)
+    } else {
+        0
+    }
+}
+
+fn current_window_start(env: &Env, now: u32) -> u32 {
+    let start = read_u32(env, &DataKey::BudgetStart);
+    let window = read_u32(env, &DataKey::BudgetLedgers);
+    let ep = budget_epoch(now, start, window);
+    start.saturating_add(ep.saturating_mul(window))
+}
+
 fn allowance_spent(env: &Env, now: u32) -> i128 {
     let ep = budget_epoch(
         now,
@@ -2136,26 +2350,49 @@ fn allowance_spent(env: &Env, now: u32) -> i128 {
     }
 }
 
-fn take_allowance(env: &Env, amount: i128) {
+fn asset_allowance_spent(env: &Env, asset: u32, now: u32) -> i128 {
+    let win_start = current_window_start(env, now);
+    let store = env.storage().instance();
+    match store.get::<_, u32>(&DataKey::AssetWindowStart(asset)) {
+        Some(saved_start) if saved_start == win_start => {
+            store.get::<_, i128>(&DataKey::AssetSpent(asset)).unwrap_or(0)
+        }
+        Some(_) => 0,
+        None => {
+            if asset == ASSET_XLM {
+                allowance_spent(env, now)
+            } else {
+                0
+            }
+        }
+    }
+}
+
+fn take_allowance(env: &Env, asset: u32, amount: i128) {
     if amount <= 0 {
         panic!("amount");
     }
     let now = env.ledger().sequence();
-    let limit = read_i128(env, &DataKey::DailyLimit);
-    let next = allowance_spent(env, now)
+    let limit = asset_daily_limit(env, asset);
+    let next = asset_allowance_spent(env, asset, now)
         .checked_add(amount)
         .unwrap_or_else(|| panic!("overflow"));
     if next > limit {
         panic!("limit");
     }
-    let ep = budget_epoch(
-        now,
-        read_u32(env, &DataKey::BudgetStart),
-        read_u32(env, &DataKey::BudgetLedgers),
-    );
+    let win_start = current_window_start(env, now);
     let store = env.storage().instance();
-    store.set(&DataKey::Spent, &next);
-    store.set(&DataKey::SpentEpoch, &ep);
+    store.set(&DataKey::AssetSpent(asset), &next);
+    store.set(&DataKey::AssetWindowStart(asset), &win_start);
+    if asset == ASSET_XLM {
+        let ep = budget_epoch(
+            now,
+            read_u32(env, &DataKey::BudgetStart),
+            read_u32(env, &DataKey::BudgetLedgers),
+        );
+        store.set(&DataKey::Spent, &next);
+        store.set(&DataKey::SpentEpoch, &ep);
+    }
 }
 
 fn current_phase(env: &Env, now: u32) -> u32 {

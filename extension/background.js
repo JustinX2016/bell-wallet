@@ -1,28 +1,106 @@
-// Bell Wallet MV3 Background Service Worker v3.2.1
-// Zero-Data-Loss upgrade migrations, first-install onboarding, multi-account session, auto-lock & dApp approvals.
+// Bell Wallet MV3 Background Service Worker v4.0.0
+// Hardened IPC sender verification, secret-stripped session storage, Mainnet/Testnet network state,
+// persistent Passkey Bridge polling (survives popup close), zero-data-loss migrations & dApp approvals.
 
 const AUTO_LOCK_ALARM = "bell_wallet_autolock";
-const STORAGE_SCHEMA_VERSION = 3;
-const NETWORK_INFO = {
-  network: "TESTNET",
-  networkPassphrase: "Test SDF Network ; September 2015",
-  rpc: "https://soroban-testnet.stellar.org",
-  relayer: "https://bell.astroteam.site/api/health",
+const STORAGE_SCHEMA_VERSION = 4;
+const PASSKEY_BRIDGE_API = "https://bell.astroteam.site";
+const PASSKEY_SESSION_KEY = "passkeyBridgeState";
+
+const NETWORK_DETAILS = {
+  testnet: {
+    id: "testnet",
+    network: "TESTNET",
+    networkPassphrase: "Test SDF Network ; September 2015",
+    rpc: "https://soroban-testnet.stellar.org",
+    sorobanRpcUrl: "https://soroban-testnet.stellar.org",
+    horizon: "https://horizon-testnet.stellar.org",
+    networkUrl: "https://horizon-testnet.stellar.org",
+    supportsQuantumVault: true,
+  },
+  mainnet: {
+    id: "mainnet",
+    network: "PUBLIC",
+    networkPassphrase: "Public Global Stellar Network ; September 2015",
+    rpc: "https://mainnet.sorobanrpc.com",
+    sorobanRpcUrl: "https://mainnet.sorobanrpc.com",
+    horizon: "https://horizon.stellar.org",
+    networkUrl: "https://horizon.stellar.org",
+    supportsQuantumVault: false,
+  },
 };
 
 const pendingApprovals = new Map();
+let passkeyPollTimer = null;
+let passkeyPollSid = "";
 
-// Additive-only, idempotent storage migration on extension install/update.
+// ---------- Security Helpers ----------
+
+function isTrustedExtensionSender(sender) {
+  const extPrefix = chrome.runtime.getURL("");
+  return Boolean(
+    sender
+    && sender.id === chrome.runtime.id
+    && (!sender.url || String(sender.url).startsWith(extPrefix))
+    && (!sender.tab || String(sender.url || sender.tab.url || "").startsWith(extPrefix)),
+  );
+}
+
+// NEVER persist mnemonic, pqSkHex, pqSeedHex, or pqEncryptedVault inside chrome.storage.session!
+function sanitizeSessionWallet(w) {
+  if (!w || typeof w !== "object") return null;
+  const walletId = String(w.walletId || "").trim();
+  const ownerPub = String(w.ownerPub || "").trim();
+  if (!walletId && !ownerPub) return null;
+  return {
+    name: String(w.name || "Main Wallet").slice(0, 40),
+    walletId,
+    ownerSecret: String(w.ownerSecret || ""),
+    ownerPub,
+    pqPkHex: String(w.pqPkHex || ""),
+    passkeyCredId: String(w.passkeyCredId || ""),
+    passkeyLabel: String(w.passkeyLabel || ""),
+    mode: Number(w.mode || 0),
+    frozen: Boolean(w.frozen),
+    coldPqMode: Boolean(w.coldPqMode),
+    network: w.network === "mainnet" ? "mainnet" : "testnet",
+    vaultIndex: Number(w.vaultIndex ?? 0),
+    hasMnemonic: Boolean(w.hasMnemonic || w.mnemonic),
+    hasPqKey: Boolean(w.hasPqKey || w.pqSkHex || w.pqEncryptedVault),
+  };
+}
+
+// Public-only view for dApp `requestAccess` approval (ZERO private keys ever sent on connect!)
+function sanitizePublicWallet(w) {
+  if (!w || typeof w !== "object") return null;
+  return {
+    name: String(w.name || "Main Wallet").slice(0, 40),
+    walletId: String(w.walletId || "").trim(),
+    ownerPub: String(w.ownerPub || "").trim(),
+    pqPkHex: String(w.pqPkHex || ""),
+    passkeyCredId: String(w.passkeyCredId || ""),
+    passkeyLabel: String(w.passkeyLabel || ""),
+    mode: Number(w.mode || 0),
+    frozen: Boolean(w.frozen),
+    coldPqMode: Boolean(w.coldPqMode),
+    network: w.network === "mainnet" ? "mainnet" : "testnet",
+    vaultIndex: Number(w.vaultIndex ?? 0),
+  };
+}
+
+// ---------- Zero-Data-Loss Additive Storage Migrations ----------
+
 // NEVER overwrites or deletes existing encrypted vaults, backups, accounts, contacts, tokens, or origins.
 async function runExtensionMigrations(details) {
   try {
-    const manifestVer = chrome.runtime.getManifest?.().version || "3.2.1";
+    const manifestVer = chrome.runtime.getManifest?.().version || "4.0.0";
     const cur = await chrome.storage.local.get([
       "bellExtensionMeta",
       "bellAccountsMeta",
       "customTokens",
       "approvedOrigins",
       "autoLockMinutes",
+      "bellNetwork",
     ]);
     const patch = {
       bellExtensionMeta: {
@@ -42,6 +120,9 @@ async function runExtensionMigrations(details) {
       const m = Number(cur.autoLockMinutes);
       if (!Number.isFinite(m) || m < 1 || m > 120) patch.autoLockMinutes = 15;
     }
+    if (cur.bellNetwork !== "mainnet" && cur.bellNetwork !== "testnet") {
+      patch.bellNetwork = "testnet";
+    }
     await chrome.storage.local.set(patch);
   } catch {
     /* keep existing storage untouched on transient error */
@@ -56,6 +137,14 @@ chrome.runtime.onInstalled.addListener((details) => {
   }
 });
 
+// ---------- Network, Session, Origins & Auto-Lock ----------
+
+async function getActiveNetwork() {
+  const data = await chrome.storage.local.get(["bellNetwork"]);
+  const id = data.bellNetwork === "mainnet" ? "mainnet" : "testnet";
+  return NETWORK_DETAILS[id];
+}
+
 async function getAutoLockMinutes() {
   const data = await chrome.storage.local.get(["autoLockMinutes"]);
   const m = Number(data.autoLockMinutes || 15);
@@ -63,8 +152,8 @@ async function getAutoLockMinutes() {
 }
 
 async function getSessionWallet() {
-  const data = await chrome.storage.session.get(["activeWallet", "decoyMode"]);
-  return { activeWallet: data.activeWallet || null, decoyMode: Boolean(data.decoyMode) };
+  const data = await chrome.storage.session.get(["activeWallet"]);
+  return { activeWallet: sanitizeSessionWallet(data.activeWallet) };
 }
 
 async function getApprovedOrigins() {
@@ -91,29 +180,115 @@ async function resetAutoLock() {
   chrome.alarms.create(AUTO_LOCK_ALARM, { delayInMinutes: mins });
 }
 
-function updateBadge(wallet, decoyMode) {
+function updateBadge(wallet) {
   if (!wallet) { chrome.action.setBadgeText({ text: "" }); return; }
-  if (decoyMode) {
-    chrome.action.setBadgeText({ text: "STD" });
-    chrome.action.setBadgeBackgroundColor({ color: "#1466ff" });
-    return;
-  }
-  if (wallet.frozen || wallet.duress) {
+  if (wallet.frozen) {
     chrome.action.setBadgeText({ text: "LOCK" });
     chrome.action.setBadgeBackgroundColor({ color: "#dc2626" });
-  } else if (wallet.mode === 1) {
+  } else if (wallet.walletId && wallet.mode === 1) {
     chrome.action.setBadgeText({ text: "PQ" });
     chrome.action.setBadgeBackgroundColor({ color: "#0d9488" });
   } else {
-    chrome.action.setBadgeText({ text: "STD" });
+    chrome.action.setBadgeText({ text: wallet.walletId ? "STD" : "CHK" });
     chrome.action.setBadgeBackgroundColor({ color: "#1466ff" });
   }
 }
 
+// ---------- Persistent Background Passkey Bridge Poller (Survives Popup Close!) ----------
+
+function stopPasskeyPolling() {
+  if (passkeyPollTimer) {
+    clearInterval(passkeyPollTimer);
+    passkeyPollTimer = null;
+  }
+  passkeyPollSid = "";
+}
+
+async function readPasskeyBridgeState() {
+  const bag = await chrome.storage.session.get([PASSKEY_SESSION_KEY]);
+  return bag[PASSKEY_SESSION_KEY] || null;
+}
+
+async function writePasskeyBridgeState(nextState) {
+  if (!nextState) {
+    await chrome.storage.session.remove([PASSKEY_SESSION_KEY]);
+    return null;
+  }
+  await chrome.storage.session.set({ [PASSKEY_SESSION_KEY]: nextState });
+  return nextState;
+}
+
+async function pollPasskeyBridgeOnce(sid) {
+  const cur = await readPasskeyBridgeState();
+  if (!cur || cur.sid !== sid || cur.status !== "pending") {
+    stopPasskeyPolling();
+    return cur;
+  }
+  if (cur.expiresAt && Date.now() >= cur.expiresAt) {
+    stopPasskeyPolling();
+    return writePasskeyBridgeState({
+      ...cur,
+      status: "expired",
+      error: "Passkey QR session expired — please try again.",
+      updatedAt: Date.now(),
+    });
+  }
+  try {
+    const pr = await fetch(`${PASSKEY_BRIDGE_API}/api/passkey-bridge/${encodeURIComponent(sid)}`);
+    const pd = await pr.json().catch(() => ({}));
+    if (!pr.ok || pd.status === "expired") {
+      stopPasskeyPolling();
+      return writePasskeyBridgeState({
+        ...cur,
+        status: "expired",
+        error: "Passkey QR session expired — please try again.",
+        updatedAt: Date.now(),
+      });
+    }
+    if (pd.status === "rejected" || pd.status === "cancelled") {
+      stopPasskeyPolling();
+      return writePasskeyBridgeState({
+        ...cur,
+        status: "rejected",
+        error: "Cancelled on mobile device.",
+        updatedAt: Date.now(),
+      });
+    }
+    if (pd.status === "completed" && pd.result) {
+      stopPasskeyPolling();
+      return writePasskeyBridgeState({
+        ...cur,
+        status: "completed",
+        result: pd.result,
+        error: "",
+        updatedAt: Date.now(),
+      });
+    }
+    return writePasskeyBridgeState({
+      ...cur,
+      expiresAt: pd.expiresAt || cur.expiresAt,
+      updatedAt: Date.now(),
+    });
+  } catch {
+    return cur;
+  }
+}
+
+function startPasskeyPolling(sid) {
+  stopPasskeyPolling();
+  passkeyPollSid = sid;
+  passkeyPollTimer = setInterval(() => {
+    pollPasskeyBridgeOnce(sid).catch(() => {});
+  }, 1500);
+}
+
+// ---------- Alarms & Window Close Listeners ----------
+
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === AUTO_LOCK_ALARM) {
-    await chrome.storage.session.remove(["activeWallet", "sessionAccounts", "decoyMode"]);
-    updateBadge(null, false);
+    stopPasskeyPolling();
+    await chrome.storage.session.remove(["activeWallet", "sessionAccounts", "decoyMode", PASSKEY_SESSION_KEY]);
+    updateBadge(null);
   }
 });
 
@@ -139,76 +314,215 @@ async function openApprovalWindow(reqId, reqData, sendResponse) {
   }
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+// ---------- Message Router ----------
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
-    if (!msg || typeof msg !== "object") { sendResponse({ ok: false, error: "Invalid message" }); return; }
-
-    if (msg.type === "EXT_SET_SESSION") {
-      const sessionAccounts = Array.isArray(msg.accounts) && msg.accounts.length
-        ? msg.accounts
-        : (msg.wallet ? [msg.wallet] : []);
-      await chrome.storage.session.set({
-        activeWallet: msg.wallet || null,
-        sessionAccounts,
-        decoyMode: Boolean(msg.decoyMode),
-      });
-      updateBadge(msg.wallet || null, Boolean(msg.decoyMode));
-      if (msg.wallet) await resetAutoLock();
-      sendResponse({ ok: true });
+    if (!msg || typeof msg !== "object" || typeof msg.type !== "string") {
+      sendResponse({ ok: false, error: "Invalid message" });
       return;
     }
 
-    if (msg.type === "EXT_LOCK_SESSION") {
-      await chrome.storage.session.remove(["activeWallet", "sessionAccounts", "decoyMode"]);
-      updateBadge(null, false);
-      sendResponse({ ok: true });
-      return;
-    }
-
-    if (msg.type === "EXT_OPEN_ONBOARDING") {
-      await chrome.tabs.create({ url: chrome.runtime.getURL("onboarding.html") });
-      sendResponse({ ok: true });
-      return;
-    }
-
-    if (msg.type === "EXT_GET_PENDING") {
-      const entry = pendingApprovals.get(msg.reqId);
-      if (!entry) { sendResponse({ ok: false, error: "Request expired or not found" }); return; }
-      const { activeWallet, decoyMode } = await getSessionWallet();
-      sendResponse({
-        ok: true,
-        request: { reqId: msg.reqId, method: entry.method, params: entry.params, origin: entry.origin, title: entry.title },
-        wallet: activeWallet,
-        decoyMode,
-      });
-      return;
-    }
-
-    if (msg.type === "EXT_RESOLVE_PENDING") {
-      const entry = pendingApprovals.get(msg.reqId);
-      if (!entry) { sendResponse({ ok: false, error: "Request already handled" }); return; }
-      pendingApprovals.delete(msg.reqId);
-      if (msg.approved && entry.method === "requestAccess") {
-        await setApprovedOrigin(entry.origin, { title: entry.title });
+    // 1. All EXT_* administrative messages MUST come exclusively from trusted Bell Wallet extension pages
+    if (msg.type.startsWith("EXT_")) {
+      if (!isTrustedExtensionSender(sender)) {
+        sendResponse({ ok: false, error: "Unauthorized IPC sender" });
+        return;
       }
-      entry.sendResponse(msg.approved ? { ok: true, result: msg.result } : { ok: false, error: msg.error || "User rejected request" });
-      sendResponse({ ok: true });
+
+      if (msg.type === "EXT_SET_SESSION") {
+        const cleanActive = sanitizeSessionWallet(msg.wallet);
+        const rawList = Array.isArray(msg.accounts) && msg.accounts.length
+          ? msg.accounts
+          : (cleanActive ? [cleanActive] : []);
+        const sessionAccounts = rawList.map(sanitizeSessionWallet).filter(Boolean);
+        await chrome.storage.session.set({
+          activeWallet: cleanActive,
+          sessionAccounts,
+        });
+        updateBadge(cleanActive);
+        if (cleanActive) await resetAutoLock();
+        sendResponse({ ok: true });
+        return;
+      }
+
+      if (msg.type === "EXT_LOCK_SESSION") {
+        stopPasskeyPolling();
+        await chrome.storage.session.remove(["activeWallet", "sessionAccounts", "decoyMode", PASSKEY_SESSION_KEY]);
+        updateBadge(null);
+        sendResponse({ ok: true });
+        return;
+      }
+
+      if (msg.type === "EXT_SET_NETWORK") {
+        const nextNet = msg.network === "mainnet" ? "mainnet" : "testnet";
+        await chrome.storage.local.set({ bellNetwork: nextNet });
+        sendResponse({ ok: true, network: nextNet, details: NETWORK_DETAILS[nextNet] });
+        return;
+      }
+
+      if (msg.type === "EXT_GET_NETWORK") {
+        const details = await getActiveNetwork();
+        sendResponse({ ok: true, network: details.id, details });
+        return;
+      }
+
+      if (msg.type === "EXT_OPEN_ONBOARDING") {
+        await chrome.tabs.create({ url: chrome.runtime.getURL("onboarding.html") });
+        sendResponse({ ok: true });
+        return;
+      }
+
+      if (msg.type === "EXT_GET_PENDING") {
+        const entry = pendingApprovals.get(msg.reqId);
+        if (!entry) { sendResponse({ ok: false, error: "Request expired or not found" }); return; }
+        const { activeWallet } = await getSessionWallet();
+        const netDetails = await getActiveNetwork();
+        // NEVER send private keys (ownerSecret) to approve.js on `requestAccess`!
+        const safeWallet = entry.method === "requestAccess"
+          ? sanitizePublicWallet(activeWallet)
+          : activeWallet;
+        sendResponse({
+          ok: true,
+          request: { reqId: msg.reqId, method: entry.method, params: entry.params, origin: entry.origin, title: entry.title },
+          wallet: safeWallet,
+          network: netDetails,
+        });
+        return;
+      }
+
+      if (msg.type === "EXT_RESOLVE_PENDING") {
+        const entry = pendingApprovals.get(msg.reqId);
+        if (!entry) { sendResponse({ ok: false, error: "Request already handled" }); return; }
+        pendingApprovals.delete(msg.reqId);
+        if (msg.approved && entry.method === "requestAccess") {
+          await setApprovedOrigin(entry.origin, { title: entry.title });
+        }
+        entry.sendResponse(msg.approved ? { ok: true, result: msg.result } : { ok: false, error: msg.error || "User rejected request" });
+        sendResponse({ ok: true });
+        return;
+      }
+
+      if (msg.type === "EXT_REVOKE_ORIGIN") {
+        const map = await revokeApprovedOrigin(msg.origin);
+        sendResponse({ ok: true, origins: map });
+        return;
+      }
+
+      if (msg.type === "EXT_PASSKEY_START") {
+        stopPasskeyPolling();
+        const prev = await readPasskeyBridgeState();
+        if (prev?.sid && prev.status === "pending") {
+          fetch(`${PASSKEY_BRIDGE_API}/api/passkey-bridge/${encodeURIComponent(prev.sid)}/cancel`, { method: "POST" }).catch(() => {});
+        }
+        const r = await fetch(`${PASSKEY_BRIDGE_API}/api/passkey-bridge/create`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            action: String(msg.action || ""),
+            walletId: String(msg.walletId || ""),
+            challengeHex: String(msg.challengeHex || ""),
+            credIdHex: String(msg.credIdHex || ""),
+            label: String(msg.label || "Bell Wallet").slice(0, 64),
+            summary: String(msg.summary || "").slice(0, 160),
+          }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok || !d.sid) {
+          sendResponse({ ok: false, error: d.error || "Could not start Passkey session" });
+          return;
+        }
+        const hybridUrl = `${d.url}&hybrid=1`;
+        const bridgeState = await writePasskeyBridgeState({
+          sid: d.sid,
+          action: String(msg.action || ""),
+          walletId: String(msg.walletId || ""),
+          challengeHex: String(msg.challengeHex || ""),
+          credIdHex: String(msg.credIdHex || ""),
+          label: String(msg.label || "Bell Wallet").slice(0, 64),
+          summary: String(msg.summary || "").slice(0, 160),
+          url: d.url,
+          hybridUrl,
+          status: "pending",
+          result: null,
+          error: "",
+          meta: msg.meta && typeof msg.meta === "object" ? msg.meta : null,
+          createdAt: Date.now(),
+          expiresAt: Number(d.expiresAt || (Date.now() + 180_000)),
+          updatedAt: Date.now(),
+        });
+        startPasskeyPolling(d.sid);
+        if (msg.openHybridImmediately) {
+          chrome.tabs.create({ url: hybridUrl }).catch(() => {});
+        }
+        sendResponse({ ok: true, state: bridgeState });
+        return;
+      }
+
+      if (msg.type === "EXT_PASSKEY_STATUS") {
+        let cur = await readPasskeyBridgeState();
+        if (msg.sid && cur && cur.sid !== msg.sid) {
+          sendResponse({ ok: true, state: null });
+          return;
+        }
+        if (cur && cur.status === "pending") {
+          if (!passkeyPollTimer || passkeyPollSid !== cur.sid) {
+            startPasskeyPolling(cur.sid);
+          }
+          if (Date.now() - Number(cur.updatedAt || 0) >= 1200) {
+            cur = await pollPasskeyBridgeOnce(cur.sid);
+          }
+        }
+        sendResponse({ ok: true, state: cur });
+        return;
+      }
+
+      if (msg.type === "EXT_PASSKEY_CANCEL") {
+        stopPasskeyPolling();
+        const cur = await readPasskeyBridgeState();
+        const targetSid = String(msg.sid || cur?.sid || "");
+        if (!msg.clearOnly && targetSid && cur?.status === "pending") {
+          fetch(`${PASSKEY_BRIDGE_API}/api/passkey-bridge/${encodeURIComponent(targetSid)}/cancel`, { method: "POST" }).catch(() => {});
+        }
+        await writePasskeyBridgeState(null);
+        sendResponse({ ok: true });
+        return;
+      }
+
+      sendResponse({ ok: false, error: `Unknown extension command: ${msg.type}` });
       return;
     }
 
-    if (msg.type === "EXT_REVOKE_ORIGIN") {
-      const map = await revokeApprovedOrigin(msg.origin);
-      sendResponse({ ok: true, origins: map });
-      return;
-    }
+    // 2. dApp Inpage Requests (content.js -> service worker): ALWAYS derive origin from sender.url, NEVER trust msg.origin!
+    if (msg.type === "DAPP_REQUEST" || msg.type === "BELL_WALLET_INPAGE_REQ") {
+      if (!sender || sender.id !== chrome.runtime.id || !sender.url) {
+        sendResponse({ ok: false, error: "Untrusted dApp sender" });
+        return;
+      }
+      let origin = "";
+      try {
+        const parsed = new URL(sender.url);
+        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+          sendResponse({ ok: false, error: "Unsupported dApp origin protocol" });
+          return;
+        }
+        origin = parsed.origin;
+      } catch {
+        sendResponse({ ok: false, error: "Invalid sender URL" });
+        return;
+      }
 
-    if (msg.type === "DAPP_REQUEST") {
-      const { method, params, origin, title } = msg;
-      const { activeWallet, decoyMode } = await getSessionWallet();
+      const { method, params } = msg;
+      const title = String(sender.tab?.title || msg.title || origin).slice(0, 120);
+      const { activeWallet } = await getSessionWallet();
       const approved = await getApprovedOrigins();
       const isTrustedSite = Boolean(approved[origin]);
+      const netInfo = await getActiveNetwork();
 
-      if (method === "getNetwork") { sendResponse({ ok: true, result: NETWORK_INFO }); return; }
+      if (method === "getNetwork" || method === "getNetworkDetails") {
+        sendResponse({ ok: true, result: netInfo });
+        return;
+      }
       if (method === "isConnected") {
         sendResponse({ ok: true, result: { connected: isTrustedSite && Boolean(activeWallet), unlocked: Boolean(activeWallet) } });
         return;
@@ -221,11 +535,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           ok: true,
           result: {
             address: activeWallet.ownerPub,
-            walletId: activeWallet.walletId,
-            mode: decoyMode ? "STANDARD" : (activeWallet.mode === 1 ? "PQ_SHIELD" : "STANDARD"),
-            postQuantum: !decoyMode && activeWallet.mode === 1,
-            frozen: !decoyMode && Boolean(activeWallet.frozen),
-            network: "TESTNET",
+            walletId: activeWallet.walletId || "",
+            mode: activeWallet.walletId && activeWallet.mode === 1 ? "PQ_SHIELD" : "STANDARD",
+            postQuantum: Boolean(activeWallet.walletId && activeWallet.mode === 1),
+            frozen: Boolean(activeWallet.frozen),
+            coldPqMode: Boolean(activeWallet.coldPqMode),
+            network: netInfo.network,
+            networkId: netInfo.id,
           },
         });
         return;
@@ -240,7 +556,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return;
       }
       sendResponse({ ok: false, error: `Unsupported Bell Wallet method: ${method}` });
+      return;
     }
+
+    sendResponse({ ok: false, error: `Unsupported message type: ${msg.type}` });
   })().catch((err) => {
     sendResponse({ ok: false, error: err?.message || "Unexpected service worker error" });
   });

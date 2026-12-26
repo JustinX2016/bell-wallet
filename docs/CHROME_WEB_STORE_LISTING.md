@@ -1,6 +1,6 @@
-# Bell Wallet v3.4.0 — Chrome Web Store Submission Guide (Copy-Paste Ready)
+# Bell Wallet v4.0.0 — Chrome Web Store Submission Guide (Copy-Paste Ready)
 
-> Upload package: **`dist/bell-wallet-extension-v3.4.0-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v3.4.0-cws.zip`).
+> Upload package: **`dist/bell-wallet-extension-v4.0.0-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.0.0-cws.zip`).
 > Graphic assets folder: **`store-assets/`** (all 24-bit RGB PNG, zero alpha on screenshots & promo tiles).
 
 ---
@@ -9,8 +9,8 @@
 
 - **Extension Name (auto-read from `manifest.json`, 41/45 chars):**
   `Bell Wallet — Post-Quantum Stellar Wallet`
-- **Summary (auto-read from `manifest.json`, 121/132 chars):**
-  `Non-custodial Stellar smart wallet with Passkey spending, post-quantum ML-DSA-44 vault protection, daily caps & DEX swap.`
+- **Summary (auto-read from `manifest.json`, 127/132 chars):**
+  `Non-custodial Stellar wallet: Mainnet & Testnet Checking, Post-Quantum ML-DSA-44 Vault, per-asset caps & 1-TX Horizon DEX swap.`
 - **Category:** `Productivity` (or `Tools` / `Workflow & Planning`; Google recommends Productivity / Tools for Web3 wallets)
 - **Language:** `English`
 - **Official Website URL:** `https://bell.astroteam.site/wallet/`
@@ -20,24 +20,23 @@
 ### Detailed Description (Copy-Paste into Chrome Web Store)
 
 ```text
-Bell Wallet is an open-source, 100% self-custodial smart wallet for the Stellar network (Soroban Protocol 30).
+Bell Wallet v4.0 is an open-source, 100% self-custodial Guarded Stellar Wallet for Stellar Mainnet and Soroban Protocol 30 Testnet Preview.
 
-Start effortlessly in Standard Mode like any everyday Stellar wallet, or activate Post-Quantum Shield (NIST FIPS 204 ML-DSA-44) in one tap without changing your contract address.
+Combine fast everyday Checking (G…) on Mainnet & Testnet with an opt-in Quantum Vault (C…) enforcing NIST FIPS 204 ML-DSA-44 signatures and per-asset anti-phishing caps.
 
 KEY FEATURES
-• Guided 4-Step Onboarding & 12-Word BIP-39 Seed Phrase: Generates a genuine SEP-0005 (m/44'/148'/0') 12-word Recovery Phrase (deriving both Stellar Owner & ML-DSA-44 keys) alongside encrypted .bellkey.json backup and restore.
-• Policy-Aware Transaction Auth Gate: Every transfer, DEX swap, security change, and secret-key reveal displays a clear review sheet and enforces the account's active security stack (Passcode, Mobile Passkey biometrics, and ML-DSA-44).
-• Post-Quantum Vault Protection: Native Protocol 30 CAP-87 ML-DSA-44 signature verification paired with daily spending limits and unknown-address anti-phishing caps.
-• Fast 100% Full-Exit: Withdraw 100% of assets in ~5 seconds using independent 2FA (Owner + ML-DSA-44), automatically unwinding deployed yield first.
-• Duress Decoy PIN: Optional secondary PIN reveals a believable low-balance decoy wallet while silently locking the real vault on-chain.
-• Mobile Phone & CTAP2 Hybrid Passkey Auth: Scan a QR code with iPhone Face ID or Android Fingerprint (or Chrome Bluetooth Hybrid QR) to link a hardware secp256r1 Passkey, perform 0-gas Check-In, and approve 0-gas daily transfers directly from your phone.
-• Built-in Live Stellar Horizon DEX Swap: Bidirectional XLM ⇄ USDC swap via live Horizon strict-send path payments with configurable 0.5%/1%/2% slippage, Oracle Peg Guard, and automatic Smart Wallet settlement.
-• Named Address Book & SEP-2 Federation: Save trusted contacts by name and resolve user*domain.com Stellar addresses.
-• Hardened Local Encryption: Keys never leave your browser — protected locally with Memory-Hard 4 MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM, plus offline Shamir 2-of-3 cold backup shares.
-• dApp Connectivity: Injects window.bellWallet (and a non-clobbering Freighter shim) with an explicit Pre-Flight review popup for every connection and signature request.
+• Instant 0-TX Onboarding & 12-Word BIP-39 / SEP-0005 Recovery Phrase: Create a standard Stellar wallet in ~1 second with a mandatory 2-word backup check. The same 12-word phrase deterministically derives your Checking (G…) account, your ML-DSA-44 key, and a deterministic contract salt so restoring 12 words recovers BOTH Checking (G…) and Quantum Vault (C…) automatically.
+• Dual-Bucket Checking (G…) + Quantum Vault (C…): Use Checking (G…) on Stellar Mainnet and Testnet for exchange deposits, Freighter-compatible dApps, and everyday transfers. Opt into Quantum Vault (C…) on Protocol 30 Testnet Preview whenever your balance grows.
+• Post-Quantum Vault Protection & Per-Asset Caps: Native Protocol 30 CAP-87 ML-DSA-44 signature verification paired with independent per-asset XLM and USDC daily spending caps and unknown-recipient anti-phishing ceilings.
+• Optional Cold-PQ Mode & Hardened Fast Exit: Optionally remove your ML-DSA-44 secret key from Chrome entirely so any browser compromise stays trapped inside on-chain daily caps. Full-exit supports instant ML-DSA-44 sweeps or a hardened timelocked cooldown (>= 24 hours / 17,280 ledgers) that never bypasses 2-of-3 Guardians.
+• 1-TX Direct Horizon DEX Swap (XLM ⇄ USDC): Swap directly against Stellar Horizon strict-send path payments from Checking (G…) in one atomic transaction — auto-creating the USDC trustline with zero relayer dependency.
+• Optional 0-Gas Mobile Passkey Convenience: Pair iPhone Face ID, Android Fingerprint, or Bluetooth Hybrid Passkey (FIDO2 P-256) with local WebCrypto Proof-of-Possession and on-chain User Verification (UV) for optional 0-gas within-cap daily spends and passive check-ins.
+• On-Chain Named Address Book: Save trusted contacts by name and automatically revoke trust on-chain when removing a contact under Quantum Shield.
+• Hardened Local Encryption & Session Isolation: Keys never leave your browser — protected locally with Memory-Hard 4 MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM and portable via unified encrypted .bellkey.json v3 backups. Plaintext mnemonics and ML-DSA-44 private keys never enter chrome.storage.session and are wiped on lock.
+• Direct Stellar Mainnet & Testnet RPC + Freighter-Compatible dApp Provider: Queries horizon.stellar.org and mainnet.sorobanrpc.com directly, injects window.bellWallet (and a non-clobbering Freighter shim), and verifies Chrome sender origins before opening the Pre-Flight approval window.
 
 100% OPEN SOURCE & PRIVACY-FIRST
-Zero telemetry, zero external CDNs, zero remote code, and full EN/VI language support.
+Zero telemetry, zero external CDNs, zero remote code, least-privilege permissions (storage, alarms), and full EN/VI language support.
 Source code: https://github.com/JustinX2016/bell-wallet
 ```
 
@@ -48,10 +47,10 @@ Source code: https://github.com/JustinX2016/bell-wallet
 | Chrome Web Store Slot | Exact File | Dimensions & Format |
 |---|---|---|
 | **Store Icon** | `store-assets/cws-icon-128x128.png` | `128×128` PNG (96×96 icon centered with 16px safe padding) |
-| **Screenshot 1 (Hero / Popup Home)** | `store-assets/cws-1-popup-home-1280x800.png` | `1280×800` 24-bit RGB PNG (no alpha) |
-| **Screenshot 2 (Settings & Security)** | `store-assets/cws-2-settings-security-1280x800.png` | `1280×800` 24-bit RGB PNG (no alpha) |
-| **Screenshot 3 (Guided Onboarding)** | `store-assets/cws-3-onboarding-1280x800.png` | `1280×800` 24-bit RGB PNG (no alpha) |
-| **Screenshot 4 (Pre-Flight dApp Review)** | `store-assets/cws-4-dapp-preflight-1280x800.png` | `1280×800` 24-bit RGB PNG (no alpha) |
+| **Screenshot 1 (Hero / Checking + Vault Home)** | `store-assets/cws-1-popup-home-1280x800.png` | `1280×800` 24-bit RGB PNG (no alpha) |
+| **Screenshot 2 (Per-Asset Caps & Cold-PQ)** | `store-assets/cws-2-settings-security-1280x800.png` | `1280×800` 24-bit RGB PNG (no alpha) |
+| **Screenshot 3 (Instant 12-Word BIP-39 Setup)** | `store-assets/cws-3-onboarding-1280x800.png` | `1280×800` 24-bit RGB PNG (no alpha) |
+| **Screenshot 4 (1-TX Direct Horizon DEX Swap)** | `store-assets/cws-4-dapp-preflight-1280x800.png` | `1280×800` 24-bit RGB PNG (no alpha) |
 | **Small Promo Tile** | `store-assets/cws-promo-small-440x280.png` | `440×280` 24-bit RGB PNG (no alpha) |
 | **Marquee Promo Tile** | `store-assets/cws-promo-marquee-1400x560.png` | `1400×560` 24-bit RGB PNG (no alpha) |
 
@@ -61,30 +60,30 @@ Source code: https://github.com/JustinX2016/bell-wallet
 
 ### Single Purpose Description
 ```text
-Bell Wallet is a self-custodial cryptocurrency wallet extension for managing Stellar (Soroban Protocol 30) smart accounts, signing transactions locally, swapping Stellar assets, and connecting to Stellar web applications.
+Bell Wallet is a self-custodial cryptocurrency wallet extension for managing Stellar Mainnet/Testnet Checking accounts and Soroban Protocol 30 Quantum Vault smart accounts, signing transactions locally, swapping Stellar assets via Horizon DEX, and connecting to Stellar web applications.
 ```
 
 ### Permission Justifications
 
 - **`storage`:**
   ```text
-  Stores the user's locally encrypted wallet vault metadata, display language preference (EN/VI), auto-lock duration, custom SEP-41 token list, named address book, and the list of website origins the user explicitly approved to connect via window.bellWallet.
+  Stores the user's locally encrypted wallet vault metadata, active network (Mainnet/Testnet), display language preference (EN/VI), auto-lock duration, named address book, and the list of website origins the user explicitly approved to connect via window.bellWallet. Plaintext mnemonics and ML-DSA-44 secrets are never stored in session storage.
   ```
 - **`alarms`:**
   ```text
   Schedules an inactivity timer (default 15 minutes, user-configurable) that automatically clears the unlocked wallet session from memory and locks the extension.
   ```
-- **Host Permissions (`soroban-testnet.stellar.org`, `horizon-testnet.stellar.org`, `friendbot.stellar.org`, `bell.astroteam.site`):**
+- **Host Permissions (`horizon.stellar.org`, `mainnet.sorobanrpc.com`, `soroban-testnet.stellar.org`, `horizon-testnet.stellar.org`, `friendbot.stellar.org`, `bell.astroteam.site`):**
   ```text
-  Required strictly for core wallet operations: querying public Stellar Testnet balances and Soroban contract state, submitting locally signed transactions to Stellar RPC/Horizon, funding newly created Testnet wallets via Friendbot, and reading public Oracle/DEX quotes, Horizon transaction history, or SEP-2 Federation records from bell.astroteam.site/api.
+  Required strictly for core wallet operations: querying public Stellar Mainnet & Testnet balances, contract events/state, and direct Horizon DEX strict-send swap routes; broadcasting locally signed transactions; optionally funding Testnet wallets via Friendbot; and optionally relaying user-initiated 0-gas FIDO2 Passkey challenges or SEP-2 Federation lookups via bell.astroteam.site/api.
   ```
 - **Content Scripts (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`):**
   ```text
-  Standard Web3 wallet provider injection (identical to MetaMask and Freighter). Injects a minimal window.bellWallet provider bridge into web pages so any Stellar dApp (including developer localhost apps) can request user-approved wallet access and transaction signatures. Every request opens an explicit Bell Wallet review window; the content script never inspects, scrapes, or transmits webpage content, forms, or browsing history.
+  Standard Web3 wallet provider injection (identical to MetaMask and Freighter). Injects a minimal window.bellWallet provider bridge into web pages so any Stellar dApp (including developer localhost apps) can request user-approved wallet access and transaction signatures. Every request validates Chrome's trusted sender origin and opens an explicit Bell Wallet review window; the content script never inspects, scrapes, or transmits webpage content, forms, or browsing history.
   ```
 - **Are you using remote code?** → Select **`No, I am not using remote code`**.
   ```text
-  All JavaScript modules, cryptographic libraries (@noble/post-quantum, @stellar/stellar-sdk), UI fonts, and offline QR encoders are bundled directly inside the submitted ZIP package under a strict script-src 'self' Content Security Policy.
+  All JavaScript modules, cryptographic libraries (@noble/post-quantum, @stellar/stellar-sdk), shared Soroban/Horizon client helpers (soroban-client.js), UI fonts, and offline QR encoders are bundled directly inside the submitted ZIP package under a strict script-src 'self' Content Security Policy.
   ```
 
 ### Data Usage Disclosures
@@ -99,12 +98,12 @@ Bell Wallet is a self-custodial cryptocurrency wallet extension for managing Ste
 ## 4. Reviewer Test Instructions (Paste into "Test Instructions" / Notes for Reviewers)
 
 ```text
-No login credentials or real funds are required to test Bell Wallet (runs on Stellar Protocol 30 Testnet):
+No login credentials or real funds are required to test Bell Wallet v4.0.0 (supports Stellar Mainnet Checking and free Stellar Protocol 30 Testnet):
 
-1. After installing the extension, the 4-step Guided Setup tab (onboarding.html) opens automatically.
-2. Click "Create a New Wallet" -> keep "Quantum Shield" selected -> click "Continue".
-3. Enter any 6+ character passcode (e.g., 123456) and confirm -> click "Create Bell Wallet".
-   The extension automatically funds a free Testnet account via Stellar Friendbot, deploys a Protocol 30 smart wallet contract, deposits 30 Testnet XLM, activates ML-DSA-44 protection, and encrypts the local vault.
-4. Click the Bell Wallet icon in the Chrome toolbar to inspect the Home balance (30.00 XLM), Send, Receive QR, Swap, Activity, and Settings views.
+1. After installing the extension, the Guided Onboarding tab (onboarding.html) opens automatically.
+2. Click "Create a New Wallet" -> view the generated 12-word BIP-39 recovery phrase -> confirm the 2-word backup verification quiz -> set any 6+ character local passcode (e.g., 123456) -> click "Create Bell Wallet".
+   Onboarding completes instantly (0 on-chain TXs) and encrypts the local vault.
+3. Click the Bell Wallet icon in the Chrome toolbar. On Testnet, click the Testnet Faucet pill on the Checking (G...) card to fund free Testnet XLM via Friendbot, and optionally click "Activate Quantum Vault (1-TX)" to deploy a deterministic-salt Protocol 30 ML-DSA-44 smart vault (C...).
+4. Inspect Home (unified USD balance across Checking + Quantum Vault), Send (XLM/USDC asset & bucket selector with 1 Smart Send button), Receive (Checking G... QR default), 1-TX Horizon DEX Swap (XLM <-> USDC), Activity (direct Horizon + Soroban events), and Settings -> Quantum Shield & Limits (per-asset caps, Cold-PQ Mode, Rotate ML-DSA-44).
 5. To test the dApp provider bridge (content_scripts + approve.html): visit https://bell.astroteam.site/wallet/#download and click "Test Connect" under Browser Extension to trigger the Pre-Flight approval window.
 ```

@@ -1,4 +1,4 @@
-// Bell Wallet Inpage Provider v3.0 (SEP-43 + Freighter-compatible shim + Post-Quantum ML-DSA-44)
+// Bell Wallet Inpage Provider v4.0 (SEP-43 + Freighter-compatible shim + Post-Quantum ML-DSA-44)
 (() => {
   if (window.bellWallet && window.bellWallet.isBellWallet) return;
 
@@ -43,7 +43,7 @@
 
   const provider = Object.freeze({
     isBellWallet: true,
-    version: "3.4.0",
+    version: "4.0.0",
     protocol: "stellar-protocol-30",
     isConnected: () => request("isConnected"),
     isAllowed: async () => Boolean((await request("isConnected")).connected),
@@ -88,5 +88,5 @@
     });
   }
 
-  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "3.4.0" } }));
+  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "4.0.0" } }));
 })();
