@@ -1,9 +1,11 @@
-import { WALLET_CONFIG } from "./config.js?v=4.1.0";
-import { renderQrSvg } from "./crypto-ux.js?v=4.1.0";
+import { WALLET_CONFIG } from "./config.js?v=4.1.2";
+import { renderQrSvg } from "./crypto-ux.js?v=4.1.2";
 
 const el = (id) => document.getElementById(id);
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
 const LANG_KEY = "bell_wallet_lang";
+// Wallet product version shown in the UI (independent from the relayer's own /api/health version).
+const WALLET_VERSION = "4.1.0";
 
 let currentLang = (localStorage.getItem(LANG_KEY) === "vi") ? "vi" : "en";
 let currentPreview = "vault";
@@ -713,7 +715,7 @@ async function hydrateTelemetry() {
     if (h.ok) {
       if (el("tel-ledger")) el("tel-ledger").textContent = `#${h.latestLedger}`;
       if (el("tel-sponsor")) el("tel-sponsor").textContent = `${Number(h.balanceXlm || 0).toLocaleString()} XLM`;
-      if (el("tel-x402")) el("tel-x402").textContent = `v${h.version || "4.1.0"} · Hardened`;
+      if (el("tel-x402")) el("tel-x402").textContent = `v${WALLET_VERSION} · Hardened`;
     }
   } catch {}
   try {

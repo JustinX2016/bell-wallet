@@ -626,6 +626,7 @@ body {
 
 /* --- Buttons: press feedback + CTA light sweep --- */
 .btn { transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform 120ms var(--ease); }
+.btn:disabled { opacity: 0.62; color: var(--text-2); }
 .btn:active:not(:disabled) { transform: scale(0.985); }
 .btn.primary { position: relative; overflow: hidden; }
 .btn.primary::after {
