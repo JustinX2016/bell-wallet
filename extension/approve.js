@@ -61,7 +61,7 @@ function init() {
         permissions: ["View Stellar Owner & Contract ID", "View Standard / PQ Shield status", "Request signatures with explicit per-TX confirmation"],
         network: "Stellar Protocol 30 Testnet",
       }, null, 2);
-      el("btn-approve").textContent = "Approve Connection";
+      el("btn-approve").textContent = "Connect";
     } else if (pending.method === "signTransaction") {
       el("req-action-title").textContent = "Sign Stellar Transaction (XDR)";
       el("req-badge").textContent = "SIGN TX";
@@ -72,7 +72,7 @@ function init() {
         preview = { source: tx.source, fee: tx.fee, operations: (tx.operations || []).map((o) => ({ type: o.type, destination: o.destination, amount: o.amount })) };
       } catch {}
       el("req-payload").textContent = JSON.stringify(preview, null, 2);
-      el("btn-approve").textContent = "Sign Transaction";
+      el("btn-approve").textContent = "Sign TX";
     } else if (pending.method === "signMessage") {
       el("req-action-title").textContent = "Sign Message (ML-DSA-44 / Ed25519)";
       el("req-badge").textContent = "SIGN MSG";

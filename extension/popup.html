@@ -2,36 +2,44 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Bell Wallet v3.1</title>
+  <title>Bell Wallet v3.2</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
+  <!-- FRAMELESS VARIAL-STYLE TOPBAR -->
   <header class="topbar">
     <button type="button" id="btn-acc-pill" class="acc-btn" title="Switch or Add Account">
-      <img src="assets/icon-48.png" alt="Bell">
+      <span class="acc-avatar"><img src="assets/icon-48.png" alt="Bell"></span>
       <span id="acc-name-label">Bell Wallet</span>
       <svg class="ico ico-sm acc-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
     </button>
     <div class="top-right">
-      <span id="mode-pill" class="pill">STANDARD</span>
+      <button type="button" id="btn-copy-quick" class="icon-btn" title="Copy Wallet Address" aria-label="Copy Wallet Address">
+        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 013 13.5v-9A1.5 1.5 0 014.5 3h9A1.5 1.5 0 0115 4.5V5"/></svg>
+      </button>
+      <button type="button" id="btn-qr-quick" class="icon-btn" title="Receive QR" aria-label="Receive QR">
+        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><path d="M14 14h2.5v2.5M19.5 14h1v2.5M14 19.5h2.5v1M19.5 19.5h1v1"/></svg>
+      </button>
       <button type="button" id="btn-lock" class="icon-btn" title="Lock Wallet" aria-label="Lock Wallet">
-        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
       </button>
     </div>
   </header>
 
   <!-- LOCK SCREEN -->
   <section id="view-lock" class="lock-screen hidden">
-    <img src="assets/icon-128.png" alt="Bell Wallet" class="lock-logo">
+    <div class="lock-emblem">
+      <img src="assets/icon-128.png" alt="Bell Wallet" class="lock-logo">
+    </div>
     <h3 class="lock-title" data-i18n="lock_title">Unlock Bell Wallet</h3>
     <p class="muted lock-sub" data-i18n="lock_sub">Enter your passcode, 6-digit PIN, or Duress PIN.</p>
     <div class="field full">
       <input id="unlock-pin" type="password" placeholder="Enter passcode or PIN…" data-i18n-ph="lock_ph" autocomplete="off">
     </div>
-    <button type="button" id="btn-unlock-go" class="btn primary full" data-i18n="lock_btn">Unlock</button>
+    <button type="button" id="btn-unlock-go" class="btn primary pill-btn full" data-i18n="lock_btn">Unlock</button>
     <p id="unlock-err" class="err-msg"></p>
-    <button type="button" id="btn-lock-onboard" class="btn ghost sm lock-restore" data-i18n="lock_restore">Restore or create account</button>
+    <button type="button" id="btn-lock-onboard" class="btn link-btn lock-restore" data-i18n="lock_restore">Restore or create account</button>
   </section>
 
   <!-- MAIN SCROLLABLE VIEWPORT -->
@@ -47,74 +55,88 @@
       </div>
     </div>
 
-    <!-- 1. HOME VIEW -->
+    <!-- 1. HOME VIEW (Frameless Varial x Adena Architecture) -->
     <section id="v-home" class="view active">
       <div id="welcome-card" class="welcome-box">
-        <img src="assets/icon-128.png" alt="" class="welcome-logo">
+        <div class="welcome-glow">
+          <img src="assets/icon-128.png" alt="" class="welcome-logo">
+        </div>
         <h3 data-i18n="welcome_card_h">Welcome to Bell Wallet</h3>
         <p class="muted" data-i18n="welcome_card_p">Create your Stellar smart wallet step by step or restore an encrypted .bellkey.json backup.</p>
         <div class="stack-sm full">
-          <button type="button" id="btn-start-onboarding" class="btn primary full" data-i18n="welcome_card_btn">Start Guided Setup</button>
-          <button type="button" id="btn-import-quick" class="btn ghost full" data-i18n="welcome_card_imp">Restore .bellkey.json</button>
+          <button type="button" id="btn-start-onboarding" class="btn primary pill-btn full" data-i18n="welcome_card_btn">Start Guided Setup</button>
+          <button type="button" id="btn-import-quick" class="btn secondary pill-btn full" data-i18n="welcome_card_imp">Restore .bellkey.json</button>
           <input type="file" id="file-import" accept=".json,.bellkey.json" hidden>
         </div>
       </div>
 
       <div id="home-active" class="hidden">
+        <!-- Frameless Centered Hero Balance -->
         <div class="hero-bal">
-          <div class="row-between">
-            <span class="bal-lbl" data-i18n="bal_label">Protected Balance</span>
-            <span id="phase-pill" class="pill">Active</span>
+          <div class="hero-badges">
+            <button type="button" id="btn-mode-jump" class="status-chip" title="Quantum Shield & Limits">
+              <span class="status-dot" id="mode-dot" aria-hidden="true"></span>
+              <span id="mode-pill" class="pill">STANDARD</span>
+            </button>
+            <span id="phase-pill" class="phase-tag">Active</span>
           </div>
-          <div id="bal-xlm" class="bal-num tabular">— XLM</div>
-          <div id="bal-usd" class="bal-usd tabular">Oracle loading…</div>
+
+          <div id="bal-xlm" class="bal-num tabular" aria-live="polite">
+            <span class="skel skel-bal"></span>
+          </div>
+          <div id="bal-usd" class="bal-usd tabular">
+            <span class="skel skel-usd"></span>
+          </div>
+
+          <!-- Compact Inline Spending Cap Pill -->
           <div id="limit-wrap" class="limit-wrap">
-            <div class="row-between limit-meta">
-              <span class="muted" data-i18n="limit_label">Today's Spending Cap</span>
-              <strong id="limit-txt" class="mono">Unrestricted</strong>
+            <div class="limit-row">
+              <span class="limit-lbl" data-i18n="limit_label">Today's Spending Cap</span>
+              <span id="limit-txt" class="limit-val tabular">Unrestricted</span>
             </div>
             <div class="meter"><span id="limit-bar"></span></div>
           </div>
         </div>
 
+        <!-- 4 Soft Elevated Squircle Action Tiles (Adena x Varial) -->
         <div class="quick-grid">
-          <button type="button" class="q-act" id="qa-send" disabled>
-            <div class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></div>
-            <span data-i18n="act_send">Send</span>
+          <button type="button" class="q-act is-primary" id="qa-send" disabled>
+            <span class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m0 0l-5.5 5.5M12 5l5.5 5.5"/></svg></span>
+            <span class="q-lbl" data-i18n="act_send">Send</span>
           </button>
           <button type="button" class="q-act" id="qa-recv" disabled>
-            <div class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 7L7 17M15 17H7V9"/></svg></div>
-            <span data-i18n="act_recv">Receive</span>
+            <span class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m0 0l-5.5-5.5M12 19l5.5-5.5"/></svg></span>
+            <span class="q-lbl" data-i18n="act_recv">Receive</span>
           </button>
           <button type="button" class="q-act" id="qa-swap" disabled>
-            <div class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></div>
-            <span data-i18n="act_swap">Swap</span>
+            <span class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16V4m0 0L3.5 7.5M7 4l3.5 3.5M17 8v12m0 0l3.5-3.5M17 20l-3.5-3.5"/></svg></span>
+            <span class="q-lbl" data-i18n="act_swap">Swap</span>
           </button>
           <button type="button" class="q-act" id="qa-exit" disabled>
-            <div class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg></div>
-            <span data-i18n="act_exit">Fast Exit</span>
+            <span class="q-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg></span>
+            <span class="q-lbl" data-i18n="act_exit">Fast Exit</span>
           </button>
         </div>
 
-        <div class="card">
-          <div class="row-between card-head">
-            <h3 data-i18n="tokens_h">Assets &amp; Yield</h3>
-            <div class="row-gap">
-              <button type="button" id="btn-faucet" class="btn ghost xs" data-i18n="btn_faucet">+10 XLM</button>
-              <button type="button" id="btn-add-token" class="btn ghost xs" data-i18n="btn_add_token">+ Token</button>
+        <!-- Frameless Assets Section (Varial Indented Hairline Rows) -->
+        <div class="assets-section">
+          <div class="section-bar">
+            <h3 class="section-tab active" data-i18n="tokens_h">Assets &amp; Yield</h3>
+            <div class="section-tools">
+              <button type="button" id="btn-faucet" class="mini-pill" data-i18n="btn_faucet">+10 XLM</button>
+              <button type="button" id="btn-add-token" class="mini-pill" data-i18n="btn_add_token">+ Token</button>
             </div>
           </div>
-          <div id="token-list"></div>
+          <div id="token-list" class="token-list"></div>
         </div>
       </div>
     </section>
 
-    <!-- 1A. SEND SUB-VIEW -->
+    <!-- 1A. SEND SUB-VIEW (Adena Clean Inputs + Inline Max + Capsule CTAs) -->
     <section id="v-send" class="view">
       <div class="sub-head">
-        <button type="button" class="back-btn" data-nav="home">
+        <button type="button" class="back-btn" data-nav="home" aria-label="Back">
           <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-          <span data-i18n="back">Back</span>
         </button>
         <h2 data-i18n="send_h">Send Assets</h2>
         <span class="sub-spacer"></span>
@@ -126,16 +148,22 @@
         </div>
         <div id="send-contact-chips" class="chip-row"></div>
         <div class="field">
-          <label for="send-amt" data-i18n="send_amt_lbl">Amount (XLM)</label>
-          <input id="send-amt" type="number" step="0.5" min="0.5" value="2">
+          <div class="field-head">
+            <label for="send-amt" data-i18n="send_amt_lbl">Amount (XLM)</label>
+            <span id="send-avail" class="field-hint tabular"></span>
+          </div>
+          <div class="input-with-addon">
+            <input id="send-amt" type="number" step="0.5" min="0.5" value="2">
+            <button type="button" id="btn-send-max" class="max-pill" data-i18n="send_max">Max</button>
+          </div>
         </div>
         <div class="pf-box">
           <strong id="pf-title" class="is-info" data-i18n="pf_ready">Pre-Flight Guard: Ready</strong>
           <div id="pf-detail" class="muted" data-i18n="pf_hint">Enter a recipient to check trust status and daily limit.</div>
         </div>
         <div class="stack-sm">
-          <button type="button" id="btn-send-owner" class="btn primary full" disabled data-i18n="btn_send_owner">Send (Within Daily Cap)</button>
-          <button type="button" id="btn-send-pq" class="btn ok full" disabled data-i18n="btn_send_pq">PQ Vault Spend (ML-DSA-44)</button>
+          <button type="button" id="btn-send-owner" class="btn primary pill-btn full" disabled data-i18n="btn_send_owner">Send (Within Daily Cap)</button>
+          <button type="button" id="btn-send-pq" class="btn ok pill-btn full" disabled data-i18n="btn_send_pq">PQ Vault Spend (ML-DSA-44)</button>
         </div>
       </div>
     </section>
@@ -143,9 +171,8 @@
     <!-- 1B. RECEIVE QR SUB-VIEW -->
     <section id="v-recv" class="view">
       <div class="sub-head">
-        <button type="button" class="back-btn" data-nav="home">
+        <button type="button" class="back-btn" data-nav="home" aria-label="Back">
           <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-          <span data-i18n="back">Back</span>
         </button>
         <h2 data-i18n="recv_h">Receive Assets</h2>
         <span class="sub-spacer"></span>
@@ -155,8 +182,8 @@
         <p id="recv-cid" class="mono muted cid-line">—</p>
         <p class="muted card-desc" data-i18n="recv_sub">Scan with Bell Wallet Mobile or any Stellar SEP-7 wallet. Generated offline.</p>
         <div class="stack-sm full">
-          <button type="button" id="btn-copy-cid" class="btn primary full" data-i18n="btn_copy_cid">Copy Wallet Contract ID</button>
-          <button type="button" id="btn-copy-pub" class="btn ghost full" data-i18n="btn_copy_pub">Copy Owner Address (G…)</button>
+          <button type="button" id="btn-copy-cid" class="btn primary pill-btn full" data-i18n="btn_copy_cid">Copy Wallet Contract ID</button>
+          <button type="button" id="btn-copy-pub" class="btn secondary pill-btn full" data-i18n="btn_copy_pub">Copy Owner Address (G…)</button>
         </div>
       </div>
     </section>
@@ -164,9 +191,8 @@
     <!-- 1C. FAST 100% EXIT SUB-VIEW -->
     <section id="v-exit" class="view">
       <div class="sub-head">
-        <button type="button" class="back-btn" data-nav="home">
+        <button type="button" class="back-btn" data-nav="home" aria-label="Back">
           <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-          <span data-i18n="back">Back</span>
         </button>
         <h2 data-i18n="exit_h">Fast 100% Exit</h2>
         <span class="sub-spacer"></span>
@@ -177,15 +203,18 @@
           <label for="exit-to" data-i18n="exit_to_lbl">Safe Destination Address (G…)</label>
           <input id="exit-to" type="text" placeholder="G…" spellcheck="false">
         </div>
-        <button type="button" id="btn-exec-exit" class="btn primary full" disabled data-i18n="btn_exec_exit">Sweep 100% Now (2FA)</button>
+        <button type="button" id="btn-exec-exit" class="btn primary pill-btn full" disabled data-i18n="btn_exec_exit">Sweep 100% Now (2FA)</button>
       </div>
     </section>
 
     <!-- 2. SWAP VIEW -->
     <section id="v-swap" class="view">
+      <div class="view-head">
+        <h2 class="view-title" data-i18n="swap_h">Stellar DEX Swap</h2>
+        <button type="button" id="btn-swap-quote" class="mini-pill" data-i18n="btn_refresh_q">Refresh</button>
+      </div>
+      <p class="muted view-sub" data-i18n="swap_sub">Live Horizon DEX quotes with Oracle Peg Guard and 1% slippage floor.</p>
       <div class="card">
-        <h3 data-i18n="swap_h">Stellar DEX Swap</h3>
-        <p class="muted card-desc" data-i18n="swap_sub">Live Horizon DEX quotes with Oracle Peg Guard and 1% slippage floor.</p>
         <div class="grid2">
           <div class="field">
             <label for="swap-pair" data-i18n="swap_pair_lbl">Pair</label>
@@ -204,26 +233,23 @@
           <strong id="swap-quote-title" class="is-ok">Loading quote…</strong>
           <div id="swap-quote-detail" class="muted">Oracle Peg Guard + 1% slippage floor</div>
         </div>
-        <div class="grid2">
-          <button type="button" id="btn-swap-quote" class="btn ghost" data-i18n="btn_refresh_q">Refresh</button>
-          <button type="button" id="btn-swap-exec" class="btn primary" disabled data-i18n="btn_exec_swap">Swap Now</button>
-        </div>
+        <button type="button" id="btn-swap-exec" class="btn primary pill-btn full" disabled data-i18n="btn_exec_swap">Swap Now</button>
       </div>
     </section>
 
-    <!-- 3. ACTIVITY VIEW -->
+    <!-- 3. ACTIVITY VIEW (Adena History Cards) -->
     <section id="v-activity" class="view">
-      <div class="sub-head">
-        <h2 data-i18n="act_h">Activity</h2>
-        <button type="button" id="btn-refresh-act" class="btn ghost xs" data-i18n="btn_refresh_act">Refresh</button>
+      <div class="view-head">
+        <h2 class="view-title" data-i18n="act_h">Activity</h2>
+        <button type="button" id="btn-refresh-act" class="mini-pill" data-i18n="btn_refresh_act">Refresh</button>
       </div>
-      <p class="muted card-desc" data-i18n="act_sub">On-chain history from Stellar Testnet Horizon and current session.</p>
-      <ul id="activity-list" class="list">
-        <li><span class="muted" data-i18n="act_empty">No on-chain transactions yet.</span></li>
+      <p class="muted view-sub" data-i18n="act_sub">On-chain history from Stellar Testnet Horizon and current session.</p>
+      <ul id="activity-list" class="act-list">
+        <li class="empty-state"><span class="muted" data-i18n="act_empty">No on-chain transactions yet.</span></li>
       </ul>
     </section>
 
-    <!-- 4. DEDICATED SETTINGS MENU (iOS-style Grouped Sections) -->
+    <!-- 4. DEDICATED SETTINGS MENU (Borderless Elevated Surface Groups) -->
     <section id="v-settings" class="view">
       <h2 class="view-title" data-i18n="set_h">Settings</h2>
 
@@ -244,7 +270,7 @@
       <span class="menu-group-lbl" data-i18n="sec_security">Security &amp; Recovery</span>
       <div class="menu-group">
         <button type="button" class="menu-row" data-nav="set-shield">
-          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg></span>
+          <span class="menu-ico is-accent"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg></span>
           <div class="menu-copy"><strong data-i18n="menu_shield">Quantum Shield &amp; Limits</strong><small data-i18n="menu_shield_sub">ML-DSA-44, daily cap, freeze &amp; duress lock</small></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
@@ -283,9 +309,9 @@
       <div class="menu-group pref-group">
         <div class="pref-row">
           <strong data-i18n="menu_lang">Language</strong>
-          <div class="row-gap">
-            <button type="button" class="btn xs ghost lang-opt" data-lang="en">EN</button>
-            <button type="button" class="btn xs ghost lang-opt" data-lang="vi">VI</button>
+          <div class="seg-toggle">
+            <button type="button" class="seg-btn lang-opt" data-lang="en">EN</button>
+            <button type="button" class="seg-btn lang-opt" data-lang="vi">VI</button>
           </div>
         </div>
         <div class="pref-row">
@@ -303,22 +329,22 @@
     <!-- SETTINGS SUB-VIEWS -->
     <section id="v-set-accounts" class="view">
       <div class="sub-head">
-        <button type="button" class="back-btn" data-nav="settings"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-i18n="back">Back</span></button>
+        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
         <h2 data-i18n="menu_switch_acc">Accounts</h2>
         <span class="sub-spacer"></span>
       </div>
       <div class="card">
         <ul id="accounts-list" class="list list-mb"></ul>
         <div class="grid2">
-          <button type="button" id="btn-add-account" class="btn primary" data-i18n="btn_new_acc">+ New Setup</button>
-          <button type="button" id="btn-import-acc" class="btn ghost" data-i18n="btn_imp_acc">Import Key</button>
+          <button type="button" id="btn-add-account" class="btn primary pill-btn sm" data-i18n="btn_new_acc">+ New Setup</button>
+          <button type="button" id="btn-import-acc" class="btn secondary pill-btn sm" data-i18n="btn_imp_acc">Import Key</button>
         </div>
       </div>
     </section>
 
     <section id="v-set-shield" class="view">
       <div class="sub-head">
-        <button type="button" class="back-btn" data-nav="settings"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-i18n="back">Back</span></button>
+        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
         <h2 data-i18n="sh_h">Quantum Shield</h2>
         <span class="sub-spacer"></span>
       </div>
@@ -327,21 +353,21 @@
           <div class="field"><label for="cfg-limit" data-i18n="sh_lim">Daily Limit (XLM)</label><input id="cfg-limit" type="number" min="1" value="5"></div>
           <div class="field"><label for="cfg-untrusted" data-i18n="sh_unt">Unknown Cap (XLM)</label><input id="cfg-untrusted" type="number" min="0" step="0.5" value="2"></div>
         </div>
-        <button type="button" id="btn-enable-shield" class="btn primary full" disabled data-i18n="btn_enable_sh">Enable Quantum Shield</button>
+        <button type="button" id="btn-enable-shield" class="btn primary pill-btn full" disabled data-i18n="btn_enable_sh">Enable Quantum Shield</button>
       </div>
       <div class="card">
         <h3 data-i18n="emg_h">Emergency Controls</h3>
         <div class="stack-sm">
-          <button type="button" id="btn-panic" class="btn danger full" disabled data-i18n="btn_panic">Panic Freeze</button>
-          <button type="button" id="btn-duress" class="btn danger full" disabled data-i18n="btn_duress">Duress Lock</button>
-          <button type="button" id="btn-unfreeze" class="btn ok full" disabled data-i18n="btn_unfreeze">Unfreeze (ML-DSA-44)</button>
+          <button type="button" id="btn-panic" class="btn danger pill-btn full" disabled data-i18n="btn_panic">Panic Freeze</button>
+          <button type="button" id="btn-duress" class="btn danger pill-btn full" disabled data-i18n="btn_duress">Duress Lock</button>
+          <button type="button" id="btn-unfreeze" class="btn ok pill-btn full" disabled data-i18n="btn_unfreeze">Unfreeze (ML-DSA-44)</button>
         </div>
       </div>
     </section>
 
     <section id="v-set-passcode" class="view">
       <div class="sub-head">
-        <button type="button" class="back-btn" data-nav="settings"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-i18n="back">Back</span></button>
+        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
         <h2 data-i18n="pc_h">Passcode &amp; Duress</h2>
         <span class="sub-spacer"></span>
       </div>
@@ -350,40 +376,40 @@
         <div class="field"><input id="pin-main" type="password" placeholder="Main Passcode or 6-Digit PIN" data-i18n-ph="pc_main_ph"></div>
         <p id="pin-strength" class="strength-msg mono"></p>
         <div class="field"><input id="pin-duress" type="password" placeholder="Optional Duress PIN (decoy wallet)" data-i18n-ph="pc_dur_ph"></div>
-        <button type="button" id="btn-save-pin" class="btn primary full" disabled data-i18n="btn_save_pc">Save Passcode</button>
+        <button type="button" id="btn-save-pin" class="btn primary pill-btn full" disabled data-i18n="btn_save_pc">Save Passcode</button>
       </div>
     </section>
 
     <section id="v-set-shamir" class="view">
       <div class="sub-head">
-        <button type="button" class="back-btn" data-nav="settings"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-i18n="back">Back</span></button>
+        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
         <h2 data-i18n="shm_h">Shamir 2-of-3</h2>
         <span class="sub-spacer"></span>
       </div>
       <div class="card">
         <p class="muted card-desc" data-i18n="shm_sub">Any 2 of 3 shares restore your ML-DSA-44 seed; 1 share reveals nothing.</p>
-        <button type="button" id="btn-shamir" class="btn primary full" disabled data-i18n="btn_gen_shm">Generate 3 Offline Shares</button>
+        <button type="button" id="btn-shamir" class="btn primary pill-btn full" disabled data-i18n="btn_gen_shm">Generate 3 Offline Shares</button>
         <pre id="shamir-out" class="out">Enable Quantum Shield first to split recovery shares.</pre>
       </div>
     </section>
 
     <section id="v-set-contacts" class="view">
       <div class="sub-head">
-        <button type="button" class="back-btn" data-nav="settings"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-i18n="back">Back</span></button>
+        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
         <h2 data-i18n="cb_h">Address Book</h2>
         <span class="sub-spacer"></span>
       </div>
       <div class="card">
         <div class="field"><input id="trust-label" type="text" placeholder="Label (e.g. Mom, Savings)" data-i18n-ph="cb_name_ph"></div>
         <div class="field"><input id="trust-addr" type="text" placeholder="G…, C…, or user*domain.com" data-i18n-ph="cb_addr_ph" spellcheck="false"></div>
-        <button type="button" id="btn-add-trusted" class="btn primary full" disabled data-i18n="btn_save_contact">Save &amp; Trust On-Chain</button>
+        <button type="button" id="btn-add-trusted" class="btn primary pill-btn full" disabled data-i18n="btn_save_contact">Save &amp; Trust On-Chain</button>
       </div>
       <ul id="contact-list" class="list"></ul>
     </section>
 
     <section id="v-set-dapps" class="view">
       <div class="sub-head">
-        <button type="button" class="back-btn" data-nav="settings"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-i18n="back">Back</span></button>
+        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
         <h2 data-i18n="dp_h">dApps &amp; Watchdog</h2>
         <span class="sub-spacer"></span>
       </div>
@@ -395,35 +421,37 @@
         <h3>Relayer &amp; Watchdog 24/7</h3>
         <pre id="relayer-out" class="out">Checking /api/health…</pre>
         <div class="row-gap mt-sm">
-          <button type="button" id="btn-watchdog" class="btn ok sm" disabled data-i18n="btn_reg_wd">Register Watchdog</button>
-          <button type="button" id="btn-x402-probe" class="btn secondary sm" data-i18n="btn_probe_x402">Probe x402</button>
-          <a id="expert-link" class="btn ghost sm" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer">Explorer ↗</a>
+          <button type="button" id="btn-watchdog" class="btn ok pill-btn sm" disabled data-i18n="btn_reg_wd">Register Watchdog</button>
+          <button type="button" id="btn-x402-probe" class="btn secondary pill-btn sm" data-i18n="btn_probe_x402">Probe x402</button>
+          <a id="expert-link" class="btn ghost pill-btn sm" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer">Explorer ↗</a>
         </div>
         <pre id="x402-ext-out" class="out hidden"></pre>
       </div>
     </section>
   </main>
 
-  <!-- BOTTOM 4-ICON DOCK (Clean Monochrome SVGs) -->
+  <!-- SOFT BOTTOM FADE + FLOATING GLASS PILL DOCK (Varial Signature) -->
+  <div class="bottom-fade" aria-hidden="true"></div>
   <nav id="bottom-dock" class="dock" aria-label="Wallet navigation">
-    <button type="button" class="dock-btn active" data-dock="home">
+    <button type="button" class="dock-btn active" data-dock="home" aria-label="Home">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z"/></svg>
       <span data-i18n="dock_home">Home</span>
     </button>
-    <button type="button" class="dock-btn" data-dock="swap">
-      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+    <button type="button" class="dock-btn" data-dock="swap" aria-label="Swap">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16V4m0 0L3.5 7.5M7 4l3.5 3.5M17 8v12m0 0l3.5-3.5M17 20l-3.5-3.5"/></svg>
       <span data-i18n="dock_swap">Swap</span>
     </button>
-    <button type="button" class="dock-btn" data-dock="activity">
+    <button type="button" class="dock-btn" data-dock="activity" aria-label="Activity">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
       <span data-i18n="dock_activity">Activity</span>
     </button>
-    <button type="button" class="dock-btn" data-dock="settings">
+    <button type="button" class="dock-btn" data-dock="settings" aria-label="Settings">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
       <span data-i18n="dock_settings">Settings</span>
     </button>
   </nav>
 
+  <!-- INLINE MODAL DIALOG (Zero window.prompt) -->
   <div id="ext-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <form id="modal-form" class="modal-card">
       <h3 id="modal-title">Confirm</h3>
@@ -437,8 +465,8 @@
         <input id="modal-in2" type="text" autocomplete="off">
       </div>
       <div class="grid2 mt-sm">
-        <button type="button" id="modal-cancel" class="btn ghost" data-i18n="cancel">Cancel</button>
-        <button type="submit" id="modal-ok" class="btn primary" data-i18n="save">Confirm</button>
+        <button type="button" id="modal-cancel" class="btn secondary pill-btn" data-i18n="cancel">Cancel</button>
+        <button type="submit" id="modal-ok" class="btn primary pill-btn" data-i18n="save">Confirm</button>
       </div>
     </form>
   </div>

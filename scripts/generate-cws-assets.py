@@ -1,5 +1,5 @@
 # Generates Chrome Web Store compliant graphic assets (24-bit RGB PNG, no alpha on screenshots/promos)
-# using actual Bell Wallet v3.1 UI captures.
+# using actual Bell Wallet v3.2 UI captures.
 import os
 import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -90,7 +90,7 @@ def draw_brand_header(canvas, draw, x, y, icon_sz=38):
     f_brand = load_font(22, bold=True)
     f_ver = load_font(13, mono=True)
     draw.text((x + icon_sz + 12, y + 6), "Bell Wallet", font=f_brand, fill=TEXT)
-    draw.text((x + icon_sz + 136, y + 12), "v3.1.1  MV3", font=f_ver, fill=ACCENT_INK)
+    draw.text((x + icon_sz + 136, y + 12), "v3.2.0  MV3", font=f_ver, fill=ACCENT_INK)
 
 
 def build_1280x800(out_name, kicker, title_lines, subtitle, bullets, shot_path, crop_box=None, target_w=390):
@@ -190,10 +190,10 @@ def build_promo_marquee():
     draw.line((88, 392, 680, 392), fill=(255, 255, 255, 26), width=1)
     draw.text((88, 418), "OPEN SOURCE   ·   NON-CUSTODIAL   ·   STELLAR PROTOCOL 30", font=f_tag, fill=OK)
 
-    # Composite two sleek overlapping popup views on the right (exact 307x480 crop of 0.8x capture)
-    p1 = Image.open(os.path.join(SHOT_DIR, "after_ext_popup_home.png")).convert("RGBA").crop((0, 0, 307, 480))
-    p2 = Image.open(os.path.join(SHOT_DIR, "after_ext_popup_settings.png")).convert("RGBA").crop((0, 0, 307, 480))
-    p2_s = rounded_frame(p2.resize((276, 432), Image.Resampling.LANCZOS), radius=20, border_rgba=(255, 255, 255, 36))
+    # Composite two sleek overlapping v3.2 popup views on the right (exact 384x600 captures)
+    p1 = Image.open(os.path.join(SHOT_DIR, "v32_home.png")).convert("RGBA")
+    p2 = Image.open(os.path.join(SHOT_DIR, "v32_settings.png")).convert("RGBA")
+    p2_s = rounded_frame(p2.resize((276, 431), Image.Resampling.LANCZOS), radius=20, border_rgba=(255, 255, 255, 36))
     p1_s = rounded_frame(p1.resize((300, 469), Image.Resampling.LANCZOS), radius=22, border_rgba=(147, 197, 253, 72))
     paste_with_shadow(canvas, p2_s, 1044, 72)
     paste_with_shadow(canvas, p1_s, 780, 46)
@@ -222,15 +222,15 @@ def main():
         "cws-1-popup-home-1280x800.png",
         "POST-QUANTUM SMART ACCOUNT",
         ["Everyday speed,", "vault-grade control."],
-        "Track XLM, USDC, custom SEP-41 tokens, and Auto-Yield in a clean, distraction-free popup.",
+        "Track XLM, USDC, custom SEP-41 tokens, and Auto-Yield in a frameless, distraction-free popup.",
         [
             "Daily spending cap meter enforced on-chain",
             "1-tap Send, Receive SEP-7 QR, Swap & 5s Fast Exit",
             "100% self-custodial — zero trackers, zero CDNs",
         ],
-        os.path.join(SHOT_DIR, "after_ext_popup_home.png"),
-        crop_box=(0, 0, 307, 480),
-        target_w=412,
+        os.path.join(SHOT_DIR, "v32_home.png"),
+        crop_box=None,
+        target_w=416,
     )
     build_1280x800(
         "cws-2-settings-security-1280x800.png",
@@ -242,10 +242,13 @@ def main():
             "Optional Duress PIN opens a believable decoy wallet",
             "Offline GF(256) Shamir 2-of-3 cold recovery shares",
         ],
-        os.path.join(SHOT_DIR, "after_ext_popup_settings.png"),
-        crop_box=(0, 0, 307, 480),
-        target_w=412,
+        os.path.join(SHOT_DIR, "v32_settings.png"),
+        crop_box=None,
+        target_w=416,
     )
+    ob = Image.open(os.path.join(SHOT_DIR, "v32_onboarding.png"))
+    ow, oh = ob.size
+    ob_crop = (int(ow * 0.22), int(oh * 0.16), int(ow * 0.78), int(oh * 0.90))
     build_1280x800(
         "cws-3-onboarding-1280x800.png",
         "GUIDED 4-STEP SETUP",
@@ -256,23 +259,23 @@ def main():
             "Memory-Hard 4MB + 600k PBKDF2-SHA256 + AES-256-GCM",
             "Portable encrypted .bellkey.json backup across devices",
         ],
-        os.path.join(SHOT_DIR, "after_ext_onboarding_step3.png"),
-        crop_box=(312, 134, 712, 604),
-        target_w=480,
+        os.path.join(SHOT_DIR, "v32_onboarding.png"),
+        crop_box=ob_crop,
+        target_w=470,
     )
     build_1280x800(
         "cws-4-dapp-preflight-1280x800.png",
-        "PRE-FLIGHT dAPP GUARD",
+        "REAL-TIME PRE-FLIGHT GUARD",
         ["Always know what", "you are signing."],
-        "Connect to Stellar dApps via window.bellWallet with explicit origin verification and Pre-Flight checks.",
+        "Live Pre-Flight Guard checks trust status, unknown-recipient caps, and daily limits before signing.",
         [
-            "Non-clobbering Freighter-compatible provider API",
-            "Blocks signing automatically while frozen or Duress locked",
-            "Supports both Ed25519 XDR and ML-DSA-44 message signing",
+            "Blocks overspending & unknown-address drains automatically",
+            "Inline Max amount, saved contact chips & SEP-2 Federation",
+            "Non-clobbering Freighter-compatible dApp connector API",
         ],
-        os.path.join(SHOT_DIR, "after_ext_approve.png"),
+        os.path.join(SHOT_DIR, "v32_send.png"),
         crop_box=None,
-        target_w=404,
+        target_w=416,
     )
 
 

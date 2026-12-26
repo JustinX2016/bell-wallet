@@ -34,7 +34,71 @@ const ASSET_XLM = 2;
 const el = (id) => document.getElementById(id);
 const sdk = () => window.StellarSdk;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const fmtXlm = (stroops) => `${(Number(stroops || 0) / 1e7).toFixed(2)} XLM`;
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function makeSvg(paths, size = 18) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of paths) {
+    const p = document.createElementNS(SVG_NS, "path");
+    p.setAttribute("d", d);
+    svg.appendChild(p);
+  }
+  return svg;
+}
+
+function makeTokenIcon(sym) {
+  const wrap = document.createElement("div");
+  const key = String(sym || "").toUpperCase();
+  if (key === "XLM") {
+    wrap.className = "tok-icon xlm";
+    wrap.appendChild(makeSvg(["M5 16.5L19 9.5", "M5 13.5L19 6.5", "M8 18a7 7 0 009.5-9.5", "M16 6a7 7 0 00-9.5 9.5"], 18));
+  } else if (key === "USDC") {
+    wrap.className = "tok-icon usdc";
+    wrap.appendChild(makeSvg(["M12 6v12", "M14.8 9.2c0-1.1-1.2-1.9-2.8-1.9s-2.8.8-2.8 1.9c0 2.4 5.6 1.2 5.6 3.7 0 1.2-1.2 2-2.8 2s-2.8-.8-2.8-2", "M7.2 5.8a7.8 7.8 0 000 12.4", "M16.8 5.8a7.8 7.8 0 010 12.4"], 18));
+  } else if (key === "YLD") {
+    wrap.className = "tok-icon yld";
+    wrap.appendChild(makeSvg(["M5 16l5-5 3.5 3.5L19 9", "M15 9h4v4"], 17));
+  } else {
+    wrap.className = "tok-icon custom";
+    wrap.textContent = key.slice(0, 3) || "TOK";
+  }
+  return wrap;
+}
+
+function setSplitBalance(node, amount, sym) {
+  const [intPart, decPart] = Number(amount || 0).toFixed(2).split(".");
+  const iEl = document.createElement("span");
+  iEl.className = "bal-int";
+  iEl.textContent = Number(intPart).toLocaleString("en-US");
+  const dEl = document.createElement("span");
+  dEl.className = "bal-dec";
+  dEl.textContent = `.${decPart}`;
+  const sEl = document.createElement("span");
+  sEl.className = "bal-sym";
+  sEl.textContent = sym;
+  node.replaceChildren(iEl, dEl, sEl);
+}
+
+function makeSplitAmount(amount, sym) {
+  const span = document.createElement("span");
+  span.className = "tok-bal";
+  const [intPart, decPart] = Number(amount || 0).toFixed(2).split(".");
+  span.append(document.createTextNode(Number(intPart).toLocaleString("en-US")));
+  const dec = document.createElement("span");
+  dec.className = "tok-dec";
+  dec.textContent = `.${decPart} ${sym}`;
+  span.appendChild(dec);
+  return span;
+}
 
 const state = {
   accounts: [],
@@ -209,7 +273,11 @@ function updateButtons() {
   el("welcome-card").classList.toggle("hidden", Boolean(state.walletId));
   el("home-active").classList.toggle("hidden", !state.walletId);
   el("decoy-bar").classList.toggle("hidden", !state.decoyMode);
-  el("acc-name-label").textContent = state.walletId ? `${state.name} · ${state.walletId.slice(0, 4)}…` : "Bell Wallet";
+  el("acc-name-label").textContent = state.walletId ? (state.name || "Main Wallet") : "Bell Wallet";
+  const copyQuick = el("btn-copy-quick");
+  const qrQuick = el("btn-qr-quick");
+  if (copyQuick) copyQuick.disabled = !state.walletId;
+  if (qrQuick) qrQuick.disabled = !state.walletId;
 
   el("qa-send").disabled = !has || frozen;
   el("qa-recv").disabled = !state.walletId;
@@ -236,24 +304,39 @@ function renderTokens(st) {
   const usdc = Number(st?.balance_primary ?? st?.bal_primary ?? 0) / 1e7;
   const yld = Number(st?.yield_deployed ?? 0) / 1e7;
   const items = [
-    { sym: "XLM", name: "Stellar Lumens", bal: `${xlm.toFixed(2)} XLM`, sub: `≈ $${(xlm * state.oraclePrice).toFixed(2)} USD` },
-    { sym: "USDC", name: "Circle USD (SAC)", bal: `${usdc.toFixed(2)} USDC`, sub: `Peg: ${state.pegStatus}` },
-    { sym: "YLD", name: "Auto-Yield Pool (5.4% APY)", bal: `${yld.toFixed(2)} XLM`, sub: "Auto-unwinds on 100% Exit" },
-    ...state.customTokens.map((t) => ({ sym: t.symbol, name: t.contract.slice(0, 10) + "…", bal: "Tracked", sub: "Custom SEP-41" })),
+    { sym: "XLM", name: "Stellar Lumens", meta: "Native · Testnet", amount: xlm, sub: `≈ $${(xlm * state.oraclePrice).toFixed(2)}`, yieldTone: false },
+    { sym: "USDC", name: "USD Coin", meta: `Circle SAC · ${state.pegStatus}`, amount: usdc, sub: `≈ $${usdc.toFixed(2)}`, yieldTone: false },
+    { sym: "YLD", name: "Auto-Yield Vault", meta: "Auto-unwinds on Exit", amount: yld, sub: "+5.4% APY", yieldTone: true },
+    ...state.customTokens.map((t) => ({ sym: t.symbol, name: t.symbol, meta: `${t.contract.slice(0, 8)}…${t.contract.slice(-4)}`, amount: null, sub: "SEP-41", yieldTone: false })),
   ];
   for (const it of items) {
     const row = document.createElement("div");
     row.className = "token-row";
-    const left = document.createElement("div"); left.className = "tok-left";
-    const dot = document.createElement("div"); dot.className = "tok-dot"; dot.textContent = it.sym.slice(0, 4);
+    const left = document.createElement("div");
+    left.className = "tok-left";
+    const icon = makeTokenIcon(it.sym);
     const meta = document.createElement("div");
-    const stg = document.createElement("strong"); stg.textContent = it.name;
-    const sm = document.createElement("small"); sm.textContent = it.sym;
+    meta.className = "tok-meta";
+    const stg = document.createElement("strong");
+    stg.textContent = it.name;
+    const sm = document.createElement("small");
+    sm.textContent = it.meta;
     meta.append(stg, sm);
-    left.append(dot, meta);
-    const right = document.createElement("div"); right.className = "tok-right";
-    right.textContent = it.bal;
-    const rsm = document.createElement("small"); rsm.textContent = it.sub;
+    left.append(icon, meta);
+
+    const right = document.createElement("div");
+    right.className = "tok-right";
+    if (it.amount === null) {
+      const sp = document.createElement("span");
+      sp.className = "tok-bal";
+      sp.textContent = "Tracked";
+      right.appendChild(sp);
+    } else {
+      right.appendChild(makeSplitAmount(it.amount, it.sym === "YLD" ? "XLM" : it.sym));
+    }
+    const rsm = document.createElement("span");
+    rsm.className = it.yieldTone ? "tok-sub is-yield" : "tok-sub";
+    rsm.textContent = it.sub;
     right.appendChild(rsm);
     row.append(left, right);
     host.appendChild(row);
@@ -262,14 +345,19 @@ function renderTokens(st) {
 
 function renderStatus(st) {
   state.status = st;
+  const dot = el("mode-dot");
   if (state.decoyMode) {
-    el("bal-xlm").textContent = "12.50 XLM";
-    el("bal-usd").textContent = `≈ $${(12.5 * state.oraclePrice).toFixed(2)} USD · Standard Mode`;
+    setSplitBalance(el("bal-xlm"), 12.5, "XLM");
+    el("bal-usd").textContent = `≈ $${(12.5 * state.oraclePrice).toFixed(2)} USD`;
     el("mode-pill").textContent = "STANDARD";
     el("mode-pill").className = "pill";
+    if (dot) dot.className = "status-dot";
     el("phase-pill").textContent = "Active";
+    el("phase-pill").classList.add("hidden");
     el("limit-txt").textContent = te("limit_none");
     el("limit-bar").style.width = "0%";
+    const av = el("send-avail");
+    if (av) av.textContent = "12.50 XLM";
     renderTokens({ balance_xlm: 125_000_000n, balance_primary: 0n, yield_deployed: 0n });
     updateButtons();
     return;
@@ -281,12 +369,18 @@ function renderStatus(st) {
   const pill = el("mode-pill");
   pill.textContent = duress ? "DURESS" : frozen ? "FROZEN" : shield ? "PQ SHIELD" : "STANDARD";
   pill.className = `pill ${frozen ? "frozen" : shield ? "shield" : ""}`;
-  el("phase-pill").textContent = ["Active", "Veto", "Claimable", "Streaming"][Number(st.phase)] || "Active";
+  if (dot) dot.className = `status-dot ${frozen ? "frozen" : shield ? "shield" : ""}`;
+
+  const phaseName = ["Active", "Veto", "Claimable", "Streaming"][Number(st.phase)] || "Active";
+  el("phase-pill").textContent = phaseName;
+  el("phase-pill").classList.toggle("hidden", phaseName === "Active");
 
   const xlmRaw = st.balance_xlm ?? st.bal_xlm ?? 0;
   const xlm = Number(xlmRaw) / 1e7;
-  el("bal-xlm").textContent = fmtXlm(xlmRaw);
+  setSplitBalance(el("bal-xlm"), xlm, "XLM");
   el("bal-usd").textContent = `≈ $${(xlm * state.oraclePrice).toFixed(2)} USD · Oracle ${state.pegStatus}`;
+  const av = el("send-avail");
+  if (av) av.textContent = `${xlm.toFixed(2)} XLM`;
 
   const lim = Number(st.daily_limit || 0);
   const spent = Number(st.spent ?? st.spent_today ?? 0);
@@ -373,12 +467,30 @@ async function guard(fn) {
   try { await fn(); } catch (e) { toast(e.message || String(e)); }
 }
 
-// Persistent On-Chain Activity Feed (Horizon + Session TXs)
+function formatActivityLabel(it) {
+  if (it.amount) {
+    const kind = String(it.type || "Transfer").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    return `${kind} · ${Number(it.amount).toFixed(2)} ${it.asset || "XLM"}`;
+  }
+  const fn = String(it.fn || it.type || "Transaction");
+  if (/InvokeContract/i.test(fn)) return "Smart Wallet Call";
+  if (/UploadContractWasm/i.test(fn)) return "Upload Contract WASM";
+  if (/CreateContract/i.test(fn)) return "Deploy Smart Wallet";
+  const clean = fn.replace(/^(HostFunctionType)+/gi, "").replace(/_/g, " ").trim();
+  return clean ? clean.replace(/\b\w/g, (c) => c.toUpperCase()) : "On-Chain Action";
+}
+
+// Persistent On-Chain Activity Feed (Adena History Cards + Loading Skeleton)
 async function refreshActivity() {
   const ul = el("activity-list");
   ul.replaceChildren();
+  for (let i = 0; i < 2; i += 1) {
+    const sk = document.createElement("li");
+    sk.className = "skel skel-row";
+    ul.appendChild(sk);
+  }
   const rows = [];
-  for (const s of state.sessionTxs) rows.push({ title: s.label, hash: s.hash, ok: true, sub: "Session" });
+  for (const s of state.sessionTxs) rows.push({ title: s.label, hash: s.hash, ok: true, sub: "Just now · Session" });
   if (state.ownerPub && !state.decoyMode) {
     try {
       const r = await fetch(`${API_BASE}/api/history?account=${encodeURIComponent(state.ownerPub)}&limit=12`);
@@ -386,28 +498,45 @@ async function refreshActivity() {
       if (d.ok && Array.isArray(d.items)) {
         for (const it of d.items) {
           if (rows.some((x) => x.hash === it.hash)) continue;
-          const label = it.amount ? `${it.type} (${Number(it.amount).toFixed(2)} ${it.asset})` : (it.fn ? `contract:${it.fn}` : it.type);
-          rows.push({ title: label, hash: it.hash, ok: it.successful, sub: (it.createdAt || "").slice(0, 16).replace("T", " ") });
+          rows.push({ title: formatActivityLabel(it), hash: it.hash, ok: it.successful, sub: (it.createdAt || "").slice(0, 16).replace("T", " ") });
         }
       }
     } catch {}
   }
+  ul.replaceChildren();
   if (!rows.length) {
     const li = document.createElement("li");
-    const sp = document.createElement("span"); sp.className = "muted"; sp.textContent = te("act_empty");
-    li.appendChild(sp); ul.appendChild(li); return;
+    li.className = "empty-state";
+    const sp = document.createElement("span");
+    sp.className = "muted";
+    sp.textContent = te("act_empty");
+    li.appendChild(sp);
+    ul.appendChild(li);
+    return;
   }
   for (const item of rows.slice(0, 15)) {
     const li = document.createElement("li");
+    li.className = "act-item";
     const left = document.createElement("div");
-    const st = document.createElement("strong"); st.className = "list-title";
-    st.textContent = `${item.ok ? "OK" : "ERR"} · ${item.title}`;
-    const sm = document.createElement("small"); sm.className = "list-sub"; sm.textContent = item.sub;
-    left.append(st, sm);
+    left.className = "act-left";
+    const badge = document.createElement("div");
+    badge.className = `act-badge ${item.ok ? "ok" : "err"}`;
+    badge.appendChild(makeSvg(item.ok ? ["M5 13l4 4L19 7"] : ["M18 6L6 18", "M6 6l12 12"], 15));
+    const meta = document.createElement("div");
+    meta.className = "act-meta";
+    const st = document.createElement("strong");
+    st.textContent = item.title;
+    const sm = document.createElement("small");
+    sm.textContent = item.sub || "Stellar Testnet";
+    meta.append(st, sm);
+    left.append(badge, meta);
+
     const a = document.createElement("a");
+    a.className = "act-link";
     a.href = `${EXPERT_BASE}/tx/${encodeURIComponent(item.hash)}`;
-    a.target = "_blank"; a.rel = "noreferrer";
-    a.textContent = `${item.hash.slice(0, 7)}… ↗`;
+    a.target = "_blank";
+    a.rel = "noreferrer";
+    a.textContent = `${item.hash.slice(0, 6)}… ↗`;
     li.append(left, a);
     ul.appendChild(li);
   }
@@ -497,6 +626,19 @@ el("btn-start-onboarding").addEventListener("click", openOnboarding);
 el("btn-lock-onboard").addEventListener("click", openOnboarding);
 el("btn-add-account").addEventListener("click", openOnboarding);
 el("btn-acc-pill").addEventListener("click", () => showView(state.walletId ? "set-accounts" : "home"));
+el("btn-mode-jump")?.addEventListener("click", () => showView(state.walletId ? "set-shield" : "home"));
+el("btn-copy-quick")?.addEventListener("click", async () => {
+  if (!state.walletId) return;
+  await navigator.clipboard.writeText(state.walletId);
+  toast(te("copied"));
+});
+el("btn-qr-quick")?.addEventListener("click", () => { if (state.walletId) showView("recv"); });
+el("btn-send-max")?.addEventListener("click", () => {
+  const xlmRaw = state.status?.balance_xlm ?? state.status?.bal_xlm ?? 0;
+  const maxVal = Math.max(0, Math.floor((Number(xlmRaw) / 1e7) * 100) / 100);
+  el("send-amt").value = String(maxVal);
+  updatePreflight();
+});
 el("menu-open-full").addEventListener("click", () => chrome.tabs.create({ url: FULL_APP_URL }));
 
 el("qa-send").addEventListener("click", () => showView("send"));

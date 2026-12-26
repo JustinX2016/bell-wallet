@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-26  
 **Live URL:** https://bell.astroteam.site/wallet/privacy.html  
-**Applies to:** Bell Wallet Browser Extension (`v3.1.1`, Manifest V3 for Chrome / Brave / Edge), Bell Wallet Web App (`https://bell.astroteam.site/wallet/app/`), and Bell Wallet Mobile App (`site.astroteam.bellwallet` for Android & iOS).
+**Applies to:** Bell Wallet Browser Extension (`v3.2.0`, Manifest V3 for Chrome / Brave / Edge), Bell Wallet Web App (`https://bell.astroteam.site/wallet/app/`), and Bell Wallet Mobile App (`site.astroteam.bellwallet` for Android & iOS).
 
 ---
 

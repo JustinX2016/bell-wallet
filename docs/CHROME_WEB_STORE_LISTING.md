@@ -1,6 +1,6 @@
-# Bell Wallet v3.1.1 — Chrome Web Store Submission Guide (Copy-Paste Ready)
+# Bell Wallet v3.2.0 — Chrome Web Store Submission Guide (Copy-Paste Ready)
 
-> Upload package: **`dist/bell-wallet-extension-v3.1.1-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v3.1.1-cws.zip`).
+> Upload package: **`dist/bell-wallet-extension-v3.2.0-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v3.2.0-cws.zip`).
 > Graphic assets folder: **`store-assets/`** (all 24-bit RGB PNG, zero alpha on screenshots & promo tiles).
 
 ---
