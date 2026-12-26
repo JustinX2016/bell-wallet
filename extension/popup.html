@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Bell Wallet v4.1.1</title>
+  <title>Bell Wallet v4.2.0</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="popup.css">
 </head>
@@ -19,7 +19,7 @@
         <span id="net-dot" class="net-dot" aria-hidden="true"></span>
         <span id="net-label">Testnet</span>
       </button>
-      <button type="button" id="btn-copy-quick" class="icon-btn" title="Copy Checking Address (G…)" aria-label="Copy Checking Address">
+      <button type="button" id="btn-copy-quick" class="icon-btn" title="Copy Standard Address (G…)" aria-label="Copy Standard Address">
         <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 013 13.5v-9A1.5 1.5 0 014.5 3h9A1.5 1.5 0 0115 4.5V5"/></svg>
       </button>
       <button type="button" id="btn-qr-quick" class="icon-btn" title="Receive QR" aria-label="Receive QR">
@@ -55,7 +55,7 @@
           <img src="assets/icon-128.png" alt="" class="welcome-logo">
         </div>
         <h3 data-i18n="welcome_card_h">Welcome to Bell Wallet</h3>
-        <p class="muted" data-i18n="welcome_card_p">Instant Checking (G…) on Mainnet &amp; Testnet, plus an optional post-quantum ML-DSA-44 Vault (C…).</p>
+        <p class="muted" data-i18n="welcome_card_p">Instant Standard (G…) on Mainnet &amp; Testnet, plus an optional post-quantum ML-DSA-44 Vault (C…).</p>
         <div class="stack-sm full">
           <button type="button" id="btn-start-onboarding" class="btn primary pill-btn full" data-i18n="welcome_card_btn">Start Guided Setup</button>
           <button type="button" id="btn-import-quick" class="btn secondary pill-btn full" data-i18n="welcome_card_imp">Restore .bellkey.json</button>
@@ -69,7 +69,7 @@
           <div class="hero-badges">
             <button type="button" id="btn-mode-jump" class="status-chip" title="Quantum Shield & Limits">
               <span class="status-dot" id="mode-dot" aria-hidden="true"></span>
-              <span id="mode-pill" class="pill">CHECKING</span>
+              <span id="mode-pill" class="pill">STANDARD</span>
             </button>
             <button type="button" id="btn-pk-jump" class="status-chip pk-chip hidden" title="Optional 0-Gas Passkey">
               <svg class="ico ico-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg>
@@ -117,7 +117,7 @@
                   <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M3 10h18"/></svg>
                 </span>
                 <div>
-                  <strong class="bucket-name" data-i18n="bucket_checking">Checking</strong>
+                  <strong class="bucket-name" data-i18n="bucket_checking">Standard</strong>
                   <small id="chk-addr-short" class="mono bucket-addr">G…</small>
                 </div>
               </div>
@@ -178,7 +178,7 @@
 
             <!-- Mainnet Honest Preview Notice -->
             <div id="vault-mainnet-note" class="vault-notice hidden">
-              <p class="muted" data-i18n="vault_mainnet_p">Post-quantum ML-DSA-44 Vaults use Stellar Protocol 30 (CAP-87), currently live on Testnet. Your Mainnet Checking (G…) is fully active today.</p>
+              <p class="muted" data-i18n="vault_mainnet_p">Post-quantum ML-DSA-44 Vaults use Stellar Protocol 30 (CAP-87), currently live on Testnet. Your Mainnet Standard (G…) is fully active today.</p>
               <button type="button" id="btn-switch-testnet-preview" class="mini-pill mt-xs" data-i18n="btn_preview_testnet">Switch to Testnet Preview →</button>
             </div>
 
@@ -247,7 +247,7 @@
           <label data-i18n="send_from_lbl">From Account</label>
           <div class="seg-grid2" role="group" aria-label="Source Account">
             <button type="button" id="send-from-checking" class="seg-card active" data-send-from="checking">
-              <strong data-i18n="bucket_checking">Checking</strong>
+              <strong data-i18n="bucket_checking">Standard</strong>
               <small>G… Direct</small>
             </button>
             <button type="button" id="send-from-vault" class="seg-card" data-send-from="vault">
@@ -291,7 +291,7 @@
         <div class="pf-box">
           <div class="row-between pf-head-row">
             <strong id="pf-title" class="is-info" data-i18n="pf_ready">Pre-Flight Guard: Ready</strong>
-            <span id="send-route-badge" class="route-badge">Checking Direct</span>
+            <span id="send-route-badge" class="route-badge">Standard Direct</span>
           </div>
           <div id="pf-detail" class="muted" data-i18n="pf_hint">Enter a recipient to preview route and spending cap.</div>
         </div>
@@ -311,11 +311,11 @@
       </div>
 
       <div class="card center-card stagger-1">
-        <span class="bucket-badge is-hot mb-xs" data-i18n="recv_chk_badge">CHECKING ADDRESS (G…)</span>
+        <span class="bucket-badge is-hot mb-xs" data-i18n="recv_chk_badge">STANDARD ADDRESS (G…)</span>
         <div id="qr-box" class="qr-center"></div>
         <p id="recv-pub" class="mono muted cid-line">—</p>
         <p class="muted card-desc" data-i18n="recv_sub">Compatible with Binance, OKX, Coinbase, Lobstr &amp; dApps. QR generated offline.</p>
-        <button type="button" id="btn-copy-pub" class="btn primary pill-btn full" data-i18n="btn_copy_pub">Copy Checking Address (G…)</button>
+        <button type="button" id="btn-copy-pub" class="btn primary pill-btn full" data-i18n="btn_copy_pub">Copy Standard Address (G…)</button>
       </div>
 
       <details id="recv-vault-details" class="card recv-details stagger-2">
@@ -323,7 +323,7 @@
         <div class="recv-vault-body">
           <div class="rec-warn">
             <strong data-i18n="recv_cex_warn_h">Do not withdraw from exchanges</strong>
-            <p class="muted" data-i18n="recv_cex_warn_p">Centralized exchanges (Binance, OKX, Coinbase) only support G… addresses. Send only from Soroban wallets or your own Checking account.</p>
+            <p class="muted" data-i18n="recv_cex_warn_p">Centralized exchanges (Binance, OKX, Coinbase) only support G… addresses. Send only from Soroban wallets or your own Standard account.</p>
           </div>
           <div id="qr-vault-box" class="qr-center mt-sm"></div>
           <p id="recv-cid" class="mono muted cid-line">Not activated yet</p>
@@ -344,18 +344,40 @@
         </button>
       </div>
 
-      <!-- Helpful banner when funds sit in Vault instead of Checking -->
+      <!-- SWAP SOURCE: Standard (G…, owner-signed on Horizon) vs Quantum Vault (C…, no on-chain swap entry point yet) -->
+      <div class="swap-src stagger-1">
+        <span class="swap-src-lbl" data-i18n="swap_src_lbl">Swap from</span>
+        <div id="swap-account-seg" class="seg-acct" role="group" aria-label="Swap source account">
+          <button type="button" id="swap-acct-standard" class="seg-opt is-active" data-acct="standard" aria-pressed="true">
+            <span class="seg-opt-name" data-i18n="bucket_checking">Standard</span>
+            <span class="seg-opt-hint mono">G…</span>
+          </button>
+          <button type="button" id="swap-acct-vault" class="seg-opt" data-acct="vault" aria-pressed="false" aria-disabled="true" title="Quantum Vault: single-asset sends only — no on-chain swap entry point">
+            <span class="seg-opt-name" data-i18n="bucket_vault">Quantum Vault</span>
+            <span class="seg-opt-hint mono">C…</span>
+          </button>
+        </div>
+      </div>
+      <!-- Honest reason the Vault segment is unavailable; ext-logic reveals one [data-swap-note] child -->
+      <div id="swap-account-note" class="swap-note hidden" role="status">
+        <strong class="swap-note-h" data-i18n="swap_vault_off_h">Vault swap unavailable — no on-chain swap entry point</strong>
+        <p class="muted swap-note-p" data-swap-note="unavailable" data-i18n="swap_vault_off_p">The Quantum Vault can only move a single asset on-chain today, so it cannot trade one asset for another. Swap from Standard, then deposit the result back into the vault.</p>
+        <p class="muted swap-note-p hidden" data-swap-note="no-vault" data-i18n="swap_vault_none_p">No Quantum Vault in this wallet, so swaps always run from Standard (G…).</p>
+        <p class="muted swap-note-p hidden" data-swap-note="frozen" data-i18n="swap_vault_frozen_p">Your Quantum Vault is frozen (Panic Freeze), so swaps always run from Standard (G…).</p>
+      </div>
+
+      <!-- Helpful banner when funds sit in Vault instead of Standard -->
       <div id="swap-vault-banner" class="rec-warn swap-vault-banner hidden stagger-1">
-        <strong data-i18n="swap_vlt_note_h">Swaps settle in 1 TX on Checking (G…)</strong>
-        <p id="swap-vault-note-p" class="muted" data-i18n="swap_vlt_note_p">You have funds in your Quantum Vault. Withdraw to Checking first for an instant 1-TX swap.</p>
-        <button type="button" id="btn-swap-move-from-vault" class="btn secondary pill-btn xs mt-xs" data-i18n="btn_swap_move_vault">Withdraw from Vault to Checking →</button>
+        <strong data-i18n="swap_vlt_note_h">Swaps settle in 1 TX from Standard (G…)</strong>
+        <p id="swap-vault-note-p" class="muted" data-i18n="swap_vlt_note_p">Your funds sit in the Quantum Vault. Move them to Standard first, then swap in 1 TX.</p>
+        <button type="button" id="btn-swap-move-from-vault" class="btn secondary pill-btn xs mt-xs" data-i18n="btn_swap_move_vault">Move Vault funds to Standard →</button>
       </div>
 
       <div class="swap-stack stagger-2">
         <!-- YOU PAY PANEL -->
         <div class="swap-box">
           <div class="swap-box-top">
-            <span class="swap-lbl" data-i18n="swap_pay_lbl">You pay (Checking G…)</span>
+            <span class="swap-lbl" data-i18n="swap_pay_lbl">You pay</span>
             <div class="pct-chips">
               <button type="button" class="pct-chip" data-swap-pct="25">25%</button>
               <button type="button" class="pct-chip" data-swap-pct="50">50%</button>
@@ -442,76 +464,83 @@
         <h2 class="view-title" data-i18n="act_h">Activity</h2>
         <button type="button" id="btn-refresh-act" class="mini-pill" data-i18n="btn_refresh_act">Refresh</button>
       </div>
-      <p id="act-sub" class="muted view-sub stagger-1" data-i18n="act_sub">Direct on-chain history from Horizon &amp; Soroban RPC (Checking + Vault).</p>
-      <ul id="activity-list" class="act-list stagger-2">
-        <li class="empty-state"><span class="muted" data-i18n="act_empty">No on-chain transactions yet.</span></li>
-      </ul>
+      <p id="act-sub" class="muted view-sub stagger-1" data-i18n="act_sub">On-chain history from Horizon &amp; Soroban RPC.</p>
+      <div id="activity-filter" class="act-filter stagger-1" role="group" aria-label="Filter activity">
+        <button type="button" class="act-chip is-active" data-filter="all" aria-pressed="true" data-i18n="act_filter_all">All</button>
+        <button type="button" class="act-chip" data-filter="in" aria-pressed="false" data-i18n="act_filter_in">In</button>
+        <button type="button" class="act-chip" data-filter="out" aria-pressed="false" data-i18n="act_filter_out">Out</button>
+        <button type="button" class="act-chip" data-filter="vault" aria-pressed="false" data-i18n="act_filter_vault">Vault</button>
+      </div>
+      <ul id="activity-list" class="act-list stagger-2"></ul>
+      <div id="activity-empty" class="empty-state hidden" role="status">
+        <span class="empty-ico" aria-hidden="true">
+          <svg class="ico ico-lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </span>
+        <strong data-i18n="act_empty">No on-chain transactions yet.</strong>
+        <p class="muted" data-i18n="act_empty_p">Activity from Standard (G…) and the Quantum Vault will appear here.</p>
+      </div>
     </section>
 
-    <!-- 4. SETTINGS MENU (Decluttered v4.1) -->
+    <!-- 4. SETTINGS MENU (v4.2: compact grouped one-line rows; destructive actions sit last inside their sub-views) -->
     <section id="v-settings" class="view">
-      <h2 class="view-title stagger-1" data-i18n="set_h">Settings</h2>
-
-      <span class="menu-group-lbl" data-i18n="sec_accounts">Accounts &amp; Backup</span>
-      <div class="menu-group stagger-1">
-        <button type="button" class="menu-row" data-nav="set-accounts">
-          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0114 0"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_switch_acc">Accounts</strong><small data-i18n="menu_switch_sub">Switch wallets or start guided setup</small></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-        <button type="button" class="menu-row" id="menu-export">
-          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_backup">Export Encrypted Backup</strong><small data-i18n="menu_backup_sub">Download portable .bellkey.json file</small></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
+      <div class="view-head stagger-1">
+        <h2 class="view-title" data-i18n="set_h">Settings</h2>
       </div>
 
-      <span class="menu-group-lbl" data-i18n="sec_security">Security &amp; Vault</span>
-      <div class="menu-group stagger-2">
-        <button type="button" class="menu-row" data-nav="set-shield">
-          <span class="menu-ico is-accent"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_shield">Quantum Shield &amp; Limits</strong><small data-i18n="menu_shield_sub">Per-asset caps, Cold-PQ, Rotate &amp; Fast Exit</small></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-        <button type="button" class="menu-row" data-nav="set-passkey">
-          <span class="menu-ico is-ok-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_passkey">Passkey &amp; Mobile Auth</strong><small data-i18n="menu_passkey_sub">0-Gas daily spend &amp; check-in</small></div>
-          <span id="set-pk-badge" class="row-badge">Optional</span>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
+      <span class="menu-group-lbl" data-i18n="sec_security">Security</span>
+      <div class="menu-group stagger-1">
         <button type="button" class="menu-row" data-nav="set-passcode">
           <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_passcode">Browser Passcode</strong><small data-i18n="menu_passcode_sub">Local AES-256-GCM unlock passcode</small></div>
+          <div class="menu-copy"><strong data-i18n="menu_passcode">Browser Passcode</strong></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
         <button type="button" class="menu-row" data-nav="set-recovery">
           <span class="menu-ico is-warn-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 11-7.8 7.8 5.5 5.5 0 017.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_recovery">Recovery Phrase &amp; Keys</strong><small data-i18n="menu_recovery_sub">12-word BIP-39 seed &amp; on-chain key check</small></div>
+          <div class="menu-copy"><strong data-i18n="menu_recovery">Recovery Phrase</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <button type="button" class="menu-row" data-nav="set-passkey">
+          <span class="menu-ico is-ok-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_passkey">Passkey</strong></div>
+          <span id="set-pk-badge" class="row-badge">Optional</span>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
       </div>
 
-      <span class="menu-group-lbl" data-i18n="sec_network">Contacts &amp; Connections</span>
+      <span class="menu-group-lbl" data-i18n="sec_vault">Vault</span>
+      <div class="menu-group stagger-2">
+        <button type="button" class="menu-row" data-nav="set-shield">
+          <span class="menu-ico is-accent"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_shield">Quantum Shield &amp; Limits</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      <span class="menu-group-lbl" data-i18n="sec_accounts">Account</span>
+      <div class="menu-group stagger-2">
+        <button type="button" class="menu-row" data-nav="set-accounts">
+          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0114 0"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_switch_acc">Accounts</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      <span class="menu-group-lbl" data-i18n="sec_network">Network</span>
       <div class="menu-group stagger-3">
         <button type="button" class="menu-row" data-nav="set-contacts">
           <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_contacts">Address Book</strong><small data-i18n="menu_contacts_sub">Named contacts &amp; on-chain whitelist</small></div>
+          <div class="menu-copy"><strong data-i18n="menu_contacts">Address Book</strong></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
         <button type="button" class="menu-row" data-nav="set-dapps">
           <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_dapps">Connected Websites</strong><small data-i18n="menu_dapps_sub">Manage dApp permissions &amp; Explorer</small></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-        <button type="button" class="menu-row" id="menu-open-full">
-          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h5"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_full_app">Open Full Web Portal</strong><small data-i18n="menu_full_app_sub">2-of-3 Guardians, Inheritance &amp; Pro Console</small></div>
+          <div class="menu-copy"><strong data-i18n="menu_dapps">Connected Websites</strong></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
       </div>
 
-      <span class="menu-group-lbl" data-i18n="sec_prefs">Preferences</span>
-      <div class="menu-group pref-group stagger-3">
+      <span class="menu-group-lbl" data-i18n="sec_advanced">Advanced</span>
+      <div class="menu-group stagger-3">
         <div class="pref-row">
           <strong data-i18n="menu_lang">Language</strong>
           <div class="seg-toggle">
@@ -528,6 +557,11 @@
             <option value="60">60 min</option>
           </select>
         </div>
+        <button type="button" class="menu-row" id="menu-open-full">
+          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h5"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_full_app">Full Web Portal</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
       </div>
     </section>
 
@@ -580,6 +614,15 @@
           <button type="button" id="btn-add-account" class="btn primary pill-btn sm" data-i18n="btn_new_acc">+ New Setup</button>
           <button type="button" id="btn-import-acc" class="btn secondary pill-btn sm" data-i18n="btn_imp_acc">Import Key</button>
         </div>
+      </div>
+      <div class="card stagger-2">
+        <h3 data-i18n="set_export_h">Backup</h3>
+        <p class="muted card-desc" data-i18n="set_export_p">Encrypted .bellkey.json — portable across devices.</p>
+        <button type="button" class="menu-row is-solo" id="menu-export">
+          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_backup">Encrypted Backup</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
       </div>
     </section>
 
@@ -650,17 +693,21 @@
         <div class="stack-sm">
           <button type="button" id="btn-cold-pq-toggle" class="btn secondary pill-btn sm full" disabled data-i18n="btn_cold_pq_on">Enable Cold-PQ Mode (Remove PQ Key)</button>
           <button type="button" id="btn-rotate-mldsa" class="btn ghost pill-btn sm full" disabled data-i18n="btn_rotate_mldsa">Rotate ML-DSA-44 Key On-Chain</button>
-          <button type="button" id="btn-disable-shield" class="btn ghost pill-btn sm full" disabled data-i18n="btn_disable_sh">Disable Quantum Shield</button>
+        </div>
+        <!-- Destructive action: last in the card, visually separated by a danger hairline + label -->
+        <div class="danger-block">
+          <span class="danger-lbl" data-i18n="sec_danger">Danger Zone</span>
+          <button type="button" id="btn-disable-shield" class="btn danger pill-btn sm full" disabled data-i18n="btn_disable_sh">Disable Quantum Shield</button>
         </div>
       </div>
 
       <!-- Emergency Controls + Fast Exit (Moved off Home) -->
-      <div id="sh-emergency-card" class="card stagger-3">
+      <div id="sh-emergency-card" class="card is-emergency stagger-3">
         <h3 data-i18n="emg_h">Emergency &amp; Fast Exit (100%)</h3>
         <p class="muted card-desc" data-i18n="exit_sub">Sweeps 100% of Vault XLM &amp; USDC in 1 ledger (~5s) using Owner + ML-DSA-44 signature.</p>
         <div class="field">
           <label for="exit-to" data-i18n="exit_to_lbl">Safe Destination Address (G…)</label>
-          <input id="exit-to" type="text" placeholder="G… (defaults to your Checking)" spellcheck="false">
+          <input id="exit-to" type="text" placeholder="G… (defaults to your Standard)" spellcheck="false">
         </div>
         <div class="stack-sm">
           <button type="button" id="btn-exec-exit" class="btn primary pill-btn sm full" disabled data-i18n="btn_exec_exit">Fast Exit 100% (ML-DSA-44)</button>
@@ -712,7 +759,7 @@
       <div id="rec-revealed" class="hidden">
         <!-- On-Chain Seed Match / Divergence Banner -->
         <div id="rec-verify-banner" class="rec-warn hidden mb-sm">
-          <strong id="rec-verify-title">Checking on-chain key alignment…</strong>
+          <strong id="rec-verify-title">Verifying on-chain key alignment…</strong>
           <p id="rec-verify-desc" class="muted"></p>
         </div>
 
@@ -736,7 +783,7 @@
 
         <div class="card stagger-2">
           <div class="secret-kv">
-            <div class="row-between"><span class="muted">Stellar Checking Secret (S…)</span><button type="button" id="btn-rec-copy-sk" class="mini-pill" data-i18n="copy">Copy</button></div>
+            <div class="row-between"><span class="muted">Standard Secret Key (S…)</span><button type="button" id="btn-rec-copy-sk" class="mini-pill" data-i18n="copy">Copy</button></div>
             <code id="rec-owner-sk" class="secret-code">—</code>
           </div>
           <div class="secret-kv">
@@ -779,9 +826,9 @@
       </div>
       <div class="card stagger-2">
         <h3 data-i18n="dp_exp_h">Block Explorer</h3>
-        <p class="muted card-desc" data-i18n="dp_exp_p">Inspect your Checking account and Quantum Vault directly on Stellar Expert.</p>
+        <p class="muted card-desc" data-i18n="dp_exp_p">Inspect your Standard account and Quantum Vault directly on Stellar Expert.</p>
         <div class="stack-sm">
-          <a id="expert-link" class="btn secondary pill-btn sm full" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer" data-i18n="dp_exp_chk">Open Checking on Explorer ↗</a>
+          <a id="expert-link" class="btn secondary pill-btn sm full" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer" data-i18n="dp_exp_chk">Open Standard on Explorer ↗</a>
           <a id="expert-vault-link" class="btn ghost pill-btn sm full hidden" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer" data-i18n="dp_exp_vlt">Open Quantum Vault on Explorer ↗</a>
         </div>
       </div>

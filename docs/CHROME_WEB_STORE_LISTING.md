@@ -1,6 +1,6 @@
-# Bell Wallet v4.1.1 — Chrome Web Store Submission Guide (Copy-Paste Ready)
+# Bell Wallet v4.2.0 — Chrome Web Store Submission Guide (Copy-Paste Ready)
 
-> Upload package: **`dist/bell-wallet-extension-v4.1.1-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.1.1-cws.zip`, SHA-256 `84066B91EAC3D2C0AEBD8E7FD59AF600FFEA25EE983B5263708FDEC80A74CF91`).
+> Upload package: **`dist/bell-wallet-extension-v4.2.0-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.2.0-cws.zip`, SHA-256 `D52A7284EE74256B68B7E8EE71F23ACAEBDE0E7026E4E20C09C408D564145EAB`).
 > Graphic assets folder: **`store-assets/`** (all 24-bit RGB PNG, zero alpha on screenshots & promo tiles).
 
 ---
@@ -20,7 +20,7 @@
 ### Detailed Description (Copy-Paste into Chrome Web Store)
 
 ```text
-Bell Wallet v4.1.1 is an open-source, 100% self-custodial Guarded Stellar Wallet for Stellar Mainnet and Soroban Protocol 30 Testnet Preview.
+Bell Wallet v4.2.0 is an open-source, 100% self-custodial Guarded Stellar Wallet for Stellar Mainnet and Soroban Protocol 30 Testnet Preview.
 
 Combine fast everyday Checking (G…) on Mainnet & Testnet with an opt-in Quantum Vault (C…) enforcing NIST FIPS 204 ML-DSA-44 signatures and per-asset anti-phishing caps.
 
@@ -98,7 +98,7 @@ Bell Wallet is a self-custodial cryptocurrency wallet extension for managing Ste
 ## 4. Reviewer Test Instructions (Paste into "Test Instructions" / Notes for Reviewers)
 
 ```text
-No login credentials or real funds are required to test Bell Wallet v4.1.1 (supports Stellar Mainnet Checking and free Stellar Protocol 30 Testnet):
+No login credentials or real funds are required to test Bell Wallet v4.2.0 (supports Stellar Mainnet Checking and free Stellar Protocol 30 Testnet):
 
 1. After installing the extension, the Guided Onboarding tab (onboarding.html) opens automatically.
 2. Click "Create a New Wallet" -> view the generated 12-word BIP-39 recovery phrase -> confirm the 2-word backup verification quiz -> set any 6+ character local passcode (e.g., 123456) -> click "Create Bell Wallet".

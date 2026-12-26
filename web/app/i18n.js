@@ -102,7 +102,7 @@ export const APP_I18N = {
     btn_sc_2: "2. Trả Merchant duyệt (1 XLM)",
     btn_sc_3: "3. Thử Merchant lạ",
     btn_sc_4: "4. Kill-Switch",
-    dex_h3: "Oracle Guard, Swap DEX & Auto-Yield",
+    dex_h3: "Cầu nối liên chuỗi & Auto-Yield",
     dex_title: "Swap Stellar DEX (Chống trượt giá 1%)",
     btn_dex_q: "Lấy báo giá",
     btn_dex_s: "Swap DEX",
@@ -138,6 +138,52 @@ export const APP_I18N = {
     lbl_insp: "Kiểm tra Contract ID On-Chain",
     btn_insp: "Đọc Status()",
     vtx_h3: "Giao dịch Testnet đã xác minh",
+    tab_swap: "Hoán đổi",
+    tab_set: "Cài đặt",
+    net_eyebrow: "Tổng tài sản",
+    acct_standard_t: "Standard",
+    acct_standard_p: "Chi tiêu hằng ngày · Mainnet & Testnet",
+    acct_vault_t: "Quantum Vault",
+    acct_vault_p: "Tiết kiệm hậu lượng tử · Protocol 30",
+    acct_vault_note: "Được bảo vệ bằng ML-DSA-44 cùng hạn mức ngày và trần địa chỉ lạ theo từng tài sản khi bật Khiên.",
+    chip_addr_g: "G…",
+    chip_addr_c: "C…",
+    btn_vault_ctrl: "Quản lý Khiên",
+    btn_vault_yield: "Yield & Cầu nối",
+    act_sub: "Nhóm theo ngày · Lịch sử tài khoản Horizon và sự kiện hợp đồng Quantum Vault.",
+    act_f_all: "Tất cả",
+    act_f_in: "Nhận",
+    act_f_out: "Gửi",
+    act_f_vault: "Vault",
+    act_empty_t: "Chưa có hoạt động",
+    act_empty_p: "Tải lịch sử on-chain để xem giao dịch gửi, nhận và lời gọi Quantum Vault được nhóm theo ngày.",
+    act_empty_filter_p: "Không có hoạt động nào khớp bộ lọc này.",
+    swap_h: "Hoán đổi",
+    swap_net: "DEX Horizon · Testnet",
+    swap_src_lbl: "Hoán đổi từ",
+    swap_src_standard: "Standard",
+    swap_src_vault: "Quantum Vault",
+    swap_vault_note: "Hoán đổi từ Vault cần một entry point swap trong hợp đồng — hợp đồng hiện chỉ chuyển từng tài sản riêng lẻ on-chain. Hãy rút về Standard, hoán đổi tại đó, rồi nạp lại vào Vault.",
+    btn_open_swap: "Mở Hoán đổi",
+    dex_move_note: "Hoán đổi đã chuyển sang tab Hoán đổi, nơi bạn chọn được tài khoản Standard làm nguồn.",
+    set_g_prefs: "Tùy chọn",
+    set_lang_lbl: "Ngôn ngữ",
+    set_lang_help: "Áp dụng cho web app và bản mobile.",
+    set_ux_lbl: "Giao diện",
+    set_ux_help: "Chế độ Đơn giản ẩn công cụ khôi phục, thẻ phụ và kế thừa.",
+    set_ux_simple: "Đơn giản",
+    set_ux_pro: "Chuyên sâu",
+    set_net_lbl: "Mạng lưới",
+    set_net_val: "Stellar Testnet · Protocol 30",
+    set_g_security: "Bảo mật",
+    set_shield_help: "Hạn mức ngày, trần địa chỉ lạ và danh bạ tin cậy.",
+    set_rec_help: "Quorum guardian, xoay owner và Shamir / thẻ NFC.",
+    set_wd_help: "Cảnh báo Watchdog, tình trạng relayer và trạng thái on-chain.",
+    set_g_data: "Sao lưu & Khôi phục",
+    set_backup_help: "Xuất bản snapshot .bellkey.json đã mã hóa của ví này.",
+    set_restore_help: "Khôi phục từ snapshot — hộp chọn tệp nằm ở phần đầu ví.",
+    set_g_danger: "Vùng nguy hiểm",
+    set_danger_help: "Các thao tác này có hiệu lực on-chain ngay lập tức. Chỉ dùng khi bạn cho rằng ví đã bị xâm phạm.",
   },
   en: {
     page_title: "Bell Wallet App — Smart Wallet on Stellar Protocol 30",
@@ -239,7 +285,7 @@ export const APP_I18N = {
     btn_sc_2: "2. Pay Approved (1 XLM)",
     btn_sc_3: "3. Test Unapproved",
     btn_sc_4: "4. Kill-Switch",
-    dex_h3: "Oracle Guard, DEX Swap & Auto-Yield",
+    dex_h3: "Cross-Chain Bridge & Auto-Yield",
     dex_title: "Stellar DEX Swap (1% Slippage Guard)",
     btn_dex_q: "Refresh Quote",
     btn_dex_s: "Swap DEX",
@@ -275,6 +321,52 @@ export const APP_I18N = {
     lbl_insp: "Inspect On-Chain Contract ID",
     btn_insp: "Read Status()",
     vtx_h3: "Verified Testnet Transactions",
+    tab_swap: "Swap",
+    tab_set: "Settings",
+    net_eyebrow: "Net worth",
+    acct_standard_t: "Standard",
+    acct_standard_p: "Everyday spending · Mainnet & Testnet",
+    acct_vault_t: "Quantum Vault",
+    acct_vault_p: "Post-quantum savings · Protocol 30",
+    acct_vault_note: "Protected by ML-DSA-44 with per-asset daily and unknown-recipient caps when the Shield is on.",
+    chip_addr_g: "G…",
+    chip_addr_c: "C…",
+    btn_vault_ctrl: "Manage Shield",
+    btn_vault_yield: "Yield & Bridge",
+    act_sub: "Grouped by day · Horizon account history and Quantum Vault contract events.",
+    act_f_all: "All",
+    act_f_in: "Received",
+    act_f_out: "Sent",
+    act_f_vault: "Vault",
+    act_empty_t: "No activity yet",
+    act_empty_p: "Load on-chain history to see sends, receives and Quantum Vault calls grouped by day.",
+    act_empty_filter_p: "No activity matches this filter.",
+    swap_h: "Swap",
+    swap_net: "Horizon DEX · Testnet",
+    swap_src_lbl: "Swap from",
+    swap_src_standard: "Standard",
+    swap_src_vault: "Quantum Vault",
+    swap_vault_note: "Vault swaps need a contract swap entry point — this contract only moves single assets on-chain. Withdraw to Standard, swap there, then deposit back.",
+    btn_open_swap: "Open Swap",
+    dex_move_note: "Swaps now live in the Swap tab, where you can pick the Standard account as the source.",
+    set_g_prefs: "Preferences",
+    set_lang_lbl: "Language",
+    set_lang_help: "Applies to the web app and mobile build.",
+    set_ux_lbl: "Interface",
+    set_ux_help: "Simple hides recovery, sub-cards and inheritance tools.",
+    set_ux_simple: "Simple",
+    set_ux_pro: "Pro",
+    set_net_lbl: "Network",
+    set_net_val: "Stellar Testnet · Protocol 30",
+    set_g_security: "Security",
+    set_shield_help: "Daily caps, unknown-recipient limits and trusted addresses.",
+    set_rec_help: "Guardian quorum, owner rotation and Shamir / NFC cold card.",
+    set_wd_help: "Watchdog alerts, relayer health and on-chain status.",
+    set_g_data: "Backup & Recovery",
+    set_backup_help: "Export an encrypted .bellkey.json snapshot of this wallet.",
+    set_restore_help: "Restore from a snapshot — the file picker lives in the wallet header.",
+    set_g_danger: "Danger zone",
+    set_danger_help: "These actions take effect on-chain immediately. Use them only if you believe the wallet is compromised.",
   },
 };
 
@@ -303,3 +395,183 @@ document.querySelectorAll(".lang-btn").forEach((b) => {
   b.addEventListener("click", () => applyAppLanguage(b.dataset.lang));
 });
 applyAppLanguage(initial);
+
+/* ==========================================================================
+   v4.2 App view plumbing — presentation and state only.
+   No quoting, signing, submitting or network I/O happens here; `web/wallet.js`
+   stays the single owner of every transaction. These helpers only:
+     1. #swap-account-seg : keep the Standard / Quantum Vault source selection,
+        persist it under `bell_wallet_swap_from` and publish it on the
+        `bell:swap-source` event for wallet.js to branch on.
+     2. #activity-filter  : apply the active filter to a normalised feed
+        (`.act-item[data-dir][data-src]`), collapse empty day groups and drive
+        the #activity-empty state. Publishes `bell:activity-filter`.
+     3. .set-nav[data-goto]: chevron rows jump to the tab that owns the control.
+        .set-ux            : keep the in-page interface switch in sync.
+   ========================================================================== */
+
+const SWAP_FROM_KEY = "bell_wallet_swap_from";
+const SWAP_SOURCES = ["standard", "vault"];
+
+function emitAppEvent(name, detail) {
+  try {
+    document.dispatchEvent(new CustomEvent(name, { detail }));
+  } catch (e) {
+    /* CustomEvent unsupported — the persisted key below is the fallback. */
+  }
+}
+
+function wireSwapSource() {
+  const seg = document.getElementById("swap-account-seg");
+  if (!seg) return;
+  const buttons = Array.from(seg.querySelectorAll("[data-acct]"));
+  if (!buttons.length) return;
+
+  const apply = (from, silent) => {
+    const btn = buttons.find((b) => b.dataset.acct === from);
+    // A disabled source is refused, never silently swapped for Standard.
+    if (!btn || btn.disabled) return false;
+    buttons.forEach((b) => {
+      const on = b === btn;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    try { localStorage.setItem(SWAP_FROM_KEY, from); } catch (e) {}
+    if (!silent) emitAppEvent("bell:swap-source", { from });
+    return true;
+  };
+
+  buttons.forEach((b) => {
+    b.addEventListener("click", () => {
+      if (b.disabled || b.getAttribute("aria-disabled") === "true") return;
+      apply(b.dataset.acct, false);
+    });
+  });
+
+  let stored = "";
+  try { stored = localStorage.getItem(SWAP_FROM_KEY) || ""; } catch (e) {}
+  if (!apply(SWAP_SOURCES.includes(stored) ? stored : "standard", true)) apply("standard", true);
+}
+
+function wireActivity() {
+  const list = document.getElementById("activity-list");
+  const filters = document.getElementById("activity-filter");
+  const legacy = document.getElementById("wallet-log");
+  const empty = document.getElementById("activity-empty");
+  if (!list || !filters) return;
+
+  const rows = () => Array.from(list.querySelectorAll(".act-item")).concat(
+    Array.from(legacy ? legacy.children : []),
+  );
+
+  const matches = (row, filter) => {
+    if (filter === "all") return true;
+    const dir = row.dataset ? row.dataset.dir : "";
+    const src = row.dataset ? row.dataset.src : "";
+    if (filter === "in") return dir === "in" || dir === "self";
+    if (filter === "out") return dir === "out";
+    if (filter === "vault") return src === "vault";
+    return true;
+  };
+
+  const collapseDays = () => {
+    list.querySelectorAll(".act-day").forEach((day) => {
+      let sib = day.nextElementSibling;
+      let hasRow = false;
+      while (sib && !sib.classList.contains("act-day")) {
+        if (sib.classList.contains("act-item") && !sib.hidden) { hasRow = true; break; }
+        sib = sib.nextElementSibling;
+      }
+      day.hidden = !hasRow;
+    });
+  };
+
+  const apply = (filter) => {
+    list.dataset.actFilter = filter;
+    const all = rows();
+    all.forEach((row) => {
+      // Rows without the normalised model (legacy log lines) stay visible.
+      const classified = row.classList.contains("act-item");
+      row.hidden = classified ? !matches(row, filter) : false;
+    });
+    collapseDays();
+    if (empty) {
+      const visible = all.filter((r) => !r.hidden).length;
+      empty.hidden = visible > 0;
+      empty.classList.toggle("is-filtered", all.length > 0 && visible === 0);
+    }
+  };
+
+  filters.querySelectorAll("[data-filter]").forEach((chip) => {
+    chip.setAttribute("aria-pressed", chip.classList.contains("active") ? "true" : "false");
+    chip.addEventListener("click", () => {
+      filters.querySelectorAll("[data-filter]").forEach((c) => {
+        const on = c === chip;
+        c.classList.toggle("active", on);
+        c.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      apply(chip.dataset.filter || "all");
+      emitAppEvent("bell:activity-filter", { filter: chip.dataset.filter || "all" });
+    });
+  });
+
+  if (legacy && typeof MutationObserver === "function") {
+    new MutationObserver(() => apply(list.dataset.actFilter || "all"))
+      .observe(legacy, { childList: true });
+  }
+  apply("all");
+}
+
+function wireSettingsRows() {
+  // Chevron rows only make sense while the tab they point at is reachable
+  // (web/wallet.js hides the Pro tabs in Simple mode). Read the tab's own
+  // computed display: the whole dashboard may still be display:none on an
+  // empty wallet, which must not hide rows permanently.
+  const tabShown = (goto) => {
+    const tab = document.querySelector(`.tab[data-tab="${goto}"]`);
+    return !!tab && getComputedStyle(tab).display !== "none";
+  };
+
+  const syncGoto = () => {
+    document.querySelectorAll("[data-goto]").forEach((row) => {
+      row.hidden = !tabShown(row.dataset.goto);
+    });
+  };
+
+  document.querySelectorAll("[data-goto]").forEach((row) => {
+    row.addEventListener("click", () => {
+      if (row.hidden || !tabShown(row.dataset.goto)) return;
+      const tab = document.querySelector(`.tab[data-tab="${row.dataset.goto}"]`);
+      if (tab) tab.click();
+    });
+  });
+
+  const setUx = Array.from(document.querySelectorAll(".set-ux"));
+  if (!setUx.length) return;
+  const syncUx = (mode) => setUx.forEach((b) => b.classList.toggle("active", b.dataset.ux === mode));
+  setUx.forEach((b) => b.addEventListener("click", () => {
+    const target = document.getElementById(b.dataset.ux === "pro" ? "btn-ux-pro" : "btn-ux-simple");
+    if (target) target.click();
+    syncUx(b.dataset.ux);
+    syncGoto();
+  }));
+  ["btn-ux-simple", "btn-ux-pro"].forEach((id) => {
+    const b = document.getElementById(id);
+    if (b) b.addEventListener("click", () => {
+      syncUx(id === "btn-ux-pro" ? "pro" : "simple");
+      syncGoto();
+    });
+  });
+  let mode = "simple";
+  try { mode = localStorage.getItem("bell_wallet_ux_mode") || "simple"; } catch (e) {}
+  syncUx(mode === "pro" ? "pro" : "simple");
+  syncGoto();
+  // wallet.js applies the stored Simple/Pro mode on its own import, which runs
+  // after this module: re-sync once it has, and again after full load.
+  setTimeout(syncGoto, 0);
+  if (typeof window !== "undefined") window.addEventListener("load", syncGoto);
+}
+
+wireSwapSource();
+wireActivity();
+wireSettingsRows();

@@ -1,9 +1,9 @@
-# Bell Wallet (`v4.1.1`) — The Guarded Stellar Wallet
+# Bell Wallet (`v4.2.0`) — The Guarded Stellar Wallet
 
 **Open-source, non-custodial Stellar wallet combining everyday Mainnet & Testnet Checking (`G…`) with an opt-in Soroban Protocol 30 Quantum Vault (`C…`) — English Default + full EN/VI support — sibling product to [Bell Vault](https://github.com/JustinX2016/bell-vault).**
 
 - **Product Homepage**: https://bell.astroteam.site/wallet/
-- **Chrome / Brave / Edge Extension (`v4.1.1` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.1.1` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.1.1-cws.zip)
+- **Chrome / Brave / Edge Extension (`v4.2.0` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.2.0` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.2.0-cws.zip)
 - **Web App & Pro Vault Portal (Offline PWA)**: https://bell.astroteam.site/wallet/app/
 - **0-Gas Passkey Signer Bridge (FIDO2 P-256 + WebCrypto PoP)**: https://bell.astroteam.site/wallet/p.html
 - **Mobile Native (`mobile/`)**: *Frozen / Coming Soon — use the Chrome Extension MV3 or Offline Web PWA while shared native plugins are developed.*
@@ -53,7 +53,7 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 
 ---
 
-## What's New in `v4.1.1`
+## What's New in `v4.2.0`
 
 > **Client-only patch — no contract change.** The deployed wasm (`764807a1…`, `55,260 bytes`), the reference contract ID and every transaction hash below are byte-identical to the `v4.1.0` deployment: nothing was redeployed, re-initialized or migrated, and no vault needs migrating. Sections §1–§3 are the `v4.1.0` feature set, unchanged.
 
@@ -84,7 +84,7 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 
 ---
 
-## Live Testnet Reference Deployment (`v4.1.1` · 2026-12-26)
+## Live Testnet Reference Deployment (`v4.2.0` · 2026-12-26)
 
 - **Contract ID**: [`CDUC2GFLDAUHLWMJXWR5AQOO5W2EOWYXVT2Q5CJMAX37OLFJG4ABUPAJ`](https://stellar.expert/explorer/testnet/contract/CDUC2GFLDAUHLWMJXWR5AQOO5W2EOWYXVT2Q5CJMAX37OLFJG4ABUPAJ) (deterministic salt + 1-TX `init_shielded`)
 - **Wasm Hash (SHA-256)**: `764807a1e3c52ebd218023003838f8395beb35041950c00d45835d1d7fc47fd7` (`55,260 bytes`, spec-shaken by `stellar-cli 30.1.0`)
@@ -115,7 +115,7 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 # Run full Rust workspace security, per-asset cap, WebAuthn UV & fuzz test suite
 cargo test --workspace
 
-# Build Chrome Web Store MV3 Extension package (v4.1.1) & run automated regression tests
+# Build Chrome Web Store MV3 Extension package (v4.2.0) & run automated regression tests
 npm install
 node scripts/build-extension.mjs
 node scripts/test-extension.mjs
@@ -131,7 +131,7 @@ npm run deploy:v4
 ```text
 contracts/bell_wallet      Soroban Protocol 30 Quantum Vault contract (ML-DSA-44, per-asset caps, init_shielded)
 contracts/bell_yield_pool  Per-depositor locked yield adapter test contract (unused in consumer Extension UI)
-extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.1.1 (Checking G... + Quantum Vault C...)
+extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.2.0 (Checking G... + Quantum Vault C...)
 web/                       Product Homepage (/), Offline Web PWA (/app/), 0-Gas Passkey Signer (p.html), shared soroban-client.js & crypto-ux.js
 mobile/                    Capacitor Native Mobile wrapper (frozen / coming soon)
 docs/                      PRIVACY.md, CHROME_WEB_STORE_LISTING.md, SECURITY_AUDIT.md, DORAHACKS_SUBMISSION.md

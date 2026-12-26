@@ -5,12 +5,10 @@
 
 html { scroll-behavior: smooth; overflow-x: clip; }
 body {
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: 15.5px;
+  line-height: 1.62;
   overflow-x: clip;
-  background:
-    radial-gradient(900px 460px at 50% -110px, rgba(0, 89, 255, 0.28), transparent 64%),
-    var(--bg);
+  background: var(--bg);
 }
 
 .wrap { width: min(1120px, calc(100% - 48px)); margin: 0 auto; }
@@ -160,17 +158,17 @@ body {
 .nav-cta { height: 38px; padding: 0 18px; font-size: 13.5px; }
 
 /* ---------- Hero ---------- */
-.hero { padding: 156px 0 0; }
+.hero { padding: 148px 0 0; }
 .hero-inner { text-align: center; }
 
 .hero-kicker {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--text-2);
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 .live-dot {
   width: 7px;
@@ -182,20 +180,20 @@ body {
 }
 
 .hero h1 {
-  margin: 0 auto 20px;
-  max-width: 820px;
-  font-size: clamp(40px, 5.8vw, 72px);
+  margin: 0 auto 18px;
+  max-width: 720px;
+  font-size: clamp(33px, 4.3vw, 54px);
   font-weight: 600;
-  line-height: 1.04;
-  letter-spacing: -0.04em;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
   color: var(--text);
 }
 
 .hero-sub {
-  margin: 0 auto 32px;
-  max-width: 560px;
-  font-size: 16.5px;
-  line-height: 1.6;
+  margin: 0 auto 28px;
+  max-width: 540px;
+  font-size: 16px;
+  line-height: 1.62;
   color: var(--text-2);
 }
 
@@ -209,8 +207,8 @@ body {
 
 /* Totient Borderless Hairline Telemetry */
 .telemetry-row {
-  margin: 72px auto 0;
-  padding: 26px 0 44px;
+  margin: 64px auto 0;
+  padding: 22px 0 40px;
   border-top: 1px solid var(--border);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -220,7 +218,7 @@ body {
 .tel-item { min-width: 0; }
 .tel-lbl {
   display: block;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-3);
   margin-bottom: 6px;
 }
@@ -230,9 +228,9 @@ body {
   gap: 8px;
   flex-wrap: wrap;
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 500;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 .tel-status {
@@ -248,20 +246,20 @@ body {
   border-bottom: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.015);
   overflow: hidden;
-  padding: 13px 0;
+  padding: 11px 0;
   mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
 }
 .ticker-track {
   display: flex;
-  gap: 32px;
+  gap: 28px;
   width: max-content;
-  animation: ticker-scroll 44s linear infinite;
+  animation: ticker-scroll 64s linear infinite;
 }
 .tk-item {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-2);
   white-space: nowrap;
@@ -279,33 +277,33 @@ body {
 }
 
 /* ---------- Sections ---------- */
-.sec { padding: 116px 0 0; }
-.sec-stage { padding-top: 76px; }
+/* One shared vertical rhythm: every section starts at the same 96px gap. */
+.sec { padding: 96px 0 0; }
 
-.sec-head { max-width: 640px; margin-bottom: 44px; }
+.sec-head { max-width: 620px; margin-bottom: 36px; }
 .sec-head.center { margin-left: auto; margin-right: auto; text-align: center; }
 .eyebrow {
   display: block;
   font-family: var(--font-display);
-  font-size: 12.5px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--accent-hi);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 .sec-head h2 {
-  margin: 0 0 14px;
-  font-size: clamp(30px, 4vw, 44px);
+  margin: 0 0 12px;
+  font-size: clamp(26px, 3vw, 34px);
   font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.035em;
+  line-height: 1.16;
+  letter-spacing: -0.025em;
   color: var(--text);
 }
 .sec-lead {
   margin: 0;
-  font-size: 16px;
-  line-height: 1.6;
+  font-size: 15.5px;
+  line-height: 1.62;
   color: var(--text-2);
 }
 
@@ -322,7 +320,7 @@ body {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 18px 26px;
+  padding: 16px 22px;
   border-bottom: 1px solid var(--border);
 }
 .stage-brand {
@@ -365,7 +363,7 @@ body {
   grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
 }
 .device-frame {
-  padding: 28px;
+  padding: 24px;
   background: var(--slab);
   border-right: 1px solid var(--border);
   display: flex;
@@ -394,7 +392,7 @@ body {
 
 .wd-bal {
   font-family: var(--font-display);
-  font-size: 32px;
+  font-size: 26px;
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.1;
@@ -445,23 +443,23 @@ body {
 .tag-red, .st-bad { color: var(--danger); }
 
 .stage-detail {
-  padding: 32px;
+  padding: 26px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 28px;
+  gap: 24px;
 }
 .stage-detail h3 {
   margin: 0 0 10px;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.025em;
-  line-height: 1.25;
+  line-height: 1.3;
 }
 .stage-detail > p {
   margin: 0;
   color: var(--text-2);
-  font-size: 15px;
+  font-size: 14.5px;
   max-width: 58ch;
 }
 .spec-grid {
@@ -502,10 +500,10 @@ body {
 }
 .b-card {
   grid-column: span 6;
-  padding: 28px;
+  padding: 26px;
   border-radius: var(--r-xl);
   border: 1px solid var(--border);
-  background: linear-gradient(180deg, rgba(16, 25, 43, 0.55) 0%, var(--surface) 100%);
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   transition: border-color var(--dur) var(--ease);
@@ -518,12 +516,11 @@ body {
 .b-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 .b-ico {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
   background: var(--bg);
@@ -532,22 +529,17 @@ body {
   align-items: center;
   justify-content: center;
 }
-.b-num {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--text-3);
-}
 .b-card h3 {
   margin: 0 0 8px;
-  font-size: 20px;
+  font-size: 18.5px;
   font-weight: 600;
   letter-spacing: -0.025em;
-  line-height: 1.25;
+  line-height: 1.28;
 }
 .b-card p {
-  margin: 0 0 22px;
-  font-size: 14px;
-  line-height: 1.55;
+  margin: 0 0 20px;
+  font-size: 13.5px;
+  line-height: 1.58;
   color: var(--text-2);
 }
 .b-rows { margin-top: auto; }
@@ -583,7 +575,7 @@ body {
   border-radius: var(--r-xl);
   border: 1px solid var(--border);
   background: var(--slab);
-  min-height: 360px;
+  min-height: 340px;
 }
 .ring-circle {
   position: relative;
@@ -647,7 +639,7 @@ body {
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--border);
-  padding: 16px 14px;
+  padding: 14px 12px;
   color: var(--text);
   cursor: pointer;
   transition: background var(--dur) var(--ease);
@@ -677,7 +669,7 @@ body {
 
 /* ---------- Live Verification Lab (Totient Monolith Slab) ---------- */
 .lab-slab {
-  padding: 40px;
+  padding: 36px;
   border-radius: var(--r-xl);
   border: 1px solid var(--border);
   background: var(--slab);
@@ -709,7 +701,7 @@ body {
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--border);
-  padding: 15px 14px;
+  padding: 13px 12px;
   color: var(--text);
   cursor: pointer;
   display: flex;
@@ -759,7 +751,7 @@ body {
   gap: 10px;
   padding: 11px 16px;
   border-bottom: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-3);
 }
 .term-body {
@@ -792,7 +784,7 @@ body {
 .pillar strong {
   display: block;
   font-family: var(--font-display);
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   margin-bottom: 6px;
 }
@@ -811,7 +803,7 @@ body {
   align-items: start;
 }
 .dev-layout .sec-head { margin-bottom: 0; }
-.dev-actions { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+.dev-actions { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
 
 .ide-box {
   border-radius: var(--r-lg);
@@ -841,8 +833,8 @@ body {
 .ide-tab.active { background: rgba(255, 255, 255, 0.08); color: var(--text); }
 .ide-code {
   margin: 0;
-  padding: 20px;
-  font-size: 12.5px;
+  padding: 18px;
+  font-size: 12px;
   line-height: 1.65;
   color: #dbe4f3;
   overflow-x: auto;
@@ -855,14 +847,14 @@ body {
 .dl-row {
   display: grid;
   grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
-  gap: 36px;
-  padding: 36px 0;
+  gap: 32px;
+  padding: 32px 0;
   border-bottom: 1px solid var(--border);
   align-items: start;
 }
 .dl-meta h3 {
   margin: 0 0 8px;
-  font-size: 19px;
+  font-size: 17.5px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -930,7 +922,7 @@ body {
   gap: 14px;
 }
 .dl-tile {
-  padding: 22px;
+  padding: 20px;
   border-radius: var(--r-lg);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -938,14 +930,13 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 28px;
-  min-height: 142px;
-  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease), transform var(--dur) var(--ease);
+  gap: 24px;
+  min-height: 134px;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 .dl-tile:hover {
   border-color: var(--border-strong);
   background: var(--surface-2);
-  transform: translateY(-2px);
 }
 .dl-tile.primary-tile {
   border-color: rgba(20, 102, 255, 0.35);
@@ -974,10 +965,10 @@ body {
 
 /* ---------- FAQ & Resources ---------- */
 .faq-block {
-  margin-top: 72px;
+  margin-top: 64px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 48px;
+  gap: 40px;
 }
 .faq-block h3 {
   margin: 0 0 18px;
@@ -993,7 +984,7 @@ body {
 .faq-item summary {
   cursor: pointer;
   font-family: var(--font-display);
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--text);
   list-style: none;
@@ -1018,7 +1009,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 0;
+  padding: 13px 0;
   border-bottom: 1px solid var(--border);
   text-decoration: none;
   transition: opacity var(--dur) var(--ease);
@@ -1030,9 +1021,9 @@ body {
 
 /* ---------- Footer ---------- */
 .foot {
-  margin-top: 100px;
+  margin-top: 96px;
   border-top: 1px solid var(--border);
-  padding: 28px 0 40px;
+  padding: 24px 0 36px;
 }
 .foot-in {
   display: flex;
@@ -1078,18 +1069,17 @@ body {
   .nav-cta { height: 34px; padding: 0 13px; font-size: 12.5px; }
   .lang-btn { padding: 4px 7px; font-size: 11px; }
 
-  .hero { padding-top: 108px; }
-  .hero-kicker { font-size: 11.5px; line-height: 1.4; }
-  .hero h1 { font-size: 36px; line-height: 1.08; }
-  .hero-sub { font-size: 15px; }
+  .hero { padding-top: 104px; }
+  .hero-kicker { font-size: 12px; line-height: 1.4; }
+  .hero h1 { font-size: 30px; line-height: 1.16; }
+  .hero-sub { font-size: 14.5px; }
   .hero-ctas { flex-direction: column; width: 100%; }
   .hero-ctas .btn { width: 100%; }
 
-  .telemetry-row { margin-top: 48px; padding: 20px 0 32px; gap: 16px; }
-  .tel-val { font-size: 16.5px; }
+  .telemetry-row { margin-top: 44px; padding: 18px 0 30px; gap: 16px; }
+  .tel-val { font-size: 15.5px; }
 
-  .sec { padding-top: 76px; }
-  .sec-stage { padding-top: 48px; }
+  .sec { padding-top: 64px; }
   .stage-head { padding: 14px 16px; }
   .device-frame, .stage-detail { padding: 20px; }
   .spec-grid, .pillar-grid, .dl-tiles { grid-template-columns: 1fr; }
@@ -1109,72 +1099,56 @@ body {
    Disabled automatically under prefers-reduced-motion (see the end of file).
    ========================================================================== */
 
-/* --- Page ambiance: fixed multi-stop aurora + deep vignette --- */
+/* --- Page ambiance: ONE accent, no page-wide gradient stack --- */
+/* The only ambient glow on the page lives behind the hero headline (see
+   .hero::before below). The body stays flat so section surfaces read as depth
+   instead of competing colour washes. */
 html { background: var(--bg); }
 body {
-  background:
-    radial-gradient(1100px 560px at 14% -12%, rgba(20, 102, 255, 0.20), transparent 62%),
-    radial-gradient(900px 520px at 88% -4%, rgba(112, 92, 255, 0.14), transparent 60%),
-    radial-gradient(1200px 760px at 50% 108%, rgba(0, 69, 196, 0.13), transparent 64%),
-    var(--bg);
-  background-attachment: fixed, fixed, fixed, fixed;
+  background: var(--bg);
 }
 
-/* --- Hero: slow aurora bloom behind the headline --- */
+/* --- Hero: one slow, low-amplitude accent bloom (no violet second light) --- */
 .hero { position: relative; isolation: isolate; }
 .hero::before {
   content: "";
   position: absolute;
   inset: -180px -10% auto -10%;
-  height: 760px;
+  height: 720px;
   z-index: -1;
-  background:
-    radial-gradient(520px 300px at 50% 44%, rgba(43, 119, 255, 0.24), transparent 70%),
-    conic-gradient(from 200deg at 50% 42%, rgba(20, 102, 255, 0.13), transparent 20%, rgba(120, 90, 255, 0.11) 52%, transparent 80%);
-  filter: blur(4px);
-  animation: aurora-bloom 26s var(--ease) infinite alternate;
+  background: radial-gradient(560px 320px at 50% 46%, rgba(43, 119, 255, 0.20), transparent 72%);
+  filter: blur(2px);
+  animation: aurora-bloom 34s var(--ease) infinite alternate;
   pointer-events: none;
 }
 @keyframes aurora-bloom {
-  from { transform: translate3d(-2.5%, -1.5%, 0) scale(1.02); opacity: 0.82; }
-  to   { transform: translate3d(2.5%, 1.5%, 0) scale(1.08); opacity: 1; }
+  from { transform: translate3d(-1.2%, -0.8%, 0) scale(1.01); opacity: 0.86; }
+  to   { transform: translate3d(1.2%, 0.8%, 0) scale(1.03); opacity: 1; }
 }
 
-/* --- Headline: iridescent blue→violet gradient on the second line --- */
+/* --- Headline: single-accent gradient (accent-ink → accent-hi), no glow --- */
 .hero h1 span:last-of-type {
   display: inline-block;
-  background-image: linear-gradient(96deg, #8fb8ff 0%, #6f9dff 24%, #8e92ff 58%, #b9a8ff 82%, #cfc0ff 100%);
+  background-image: linear-gradient(96deg, #a9c8ff 0%, #93c5fd 34%, #7cabff 68%, #5f92ff 100%);
   background-size: 100% 100%;
   background-repeat: no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 2px 20px rgba(86, 140, 255, 0.28));
 }
 
 /* --- Nav: stronger glass once scrolled --- */
 .nav-wrap.scrolled .nav-pill {
-  backdrop-filter: blur(20px) saturate(1.25);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(20px) saturate(1.2);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
-.hero-kicker { backdrop-filter: blur(10px); }
 
-/* --- Primary CTA: hairline light sweep + lift --- */
-.btn.primary { position: relative; overflow: hidden; }
-.btn.primary::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(104deg, transparent 32%, rgba(255, 255, 255, 0.26) 48%, transparent 64%);
-  transform: translateX(-140%);
-  transition: transform 720ms var(--ease);
-  pointer-events: none;
-}
-.btn.primary:hover::after { transform: translateX(140%); }
+/* --- Primary CTA: the shipped package is still the loudest thing on the page,
+       but it earns it with colour, not a second light layer or a lift --- */
 .btn.primary:hover:not(:disabled) {
-  box-shadow: 0 12px 36px rgba(20, 102, 255, 0.42);
-  transform: translateY(-1px);
+  background: linear-gradient(180deg, #2472ff 0%, #1058e0 100%);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 /* --- Ticker: edge fade + hover pause --- */
@@ -1188,21 +1162,11 @@ body {
 .tel-item { border-radius: var(--r-md); transition: background var(--dur) var(--ease); }
 .tel-item:hover { background: rgba(255, 255, 255, 0.025); }
 
-/* --- Cards: lift + inner spotlight --- */
+/* --- Cards: one quiet state change (no lift, no corner light) --- */
 .b-card, .check-card, .pillar, .dl-row, .attack-btn {
-  transition: transform 220ms var(--ease), border-color 220ms var(--ease), background 220ms var(--ease);
+  transition: border-color 220ms var(--ease), background 220ms var(--ease);
 }
-.b-card:hover, .check-card:hover, .dl-row:hover { transform: translateY(-3px); }
-.lab-slab { position: relative; overflow: hidden; }
-.lab-slab::after {
-  content: "";
-  position: absolute;
-  inset: -180px -140px auto auto;
-  width: 520px;
-  height: 520px;
-  background: radial-gradient(circle, rgba(20, 102, 255, 0.15), transparent 64%);
-  pointer-events: none;
-}
+.lab-slab { position: relative; }
 
 /* --- On-chain trust strip under the hero CTAs --- */
 .hero-trust {
@@ -1241,6 +1205,7 @@ body {
 }
 
 /* Nicer headline/subtitle wrapping (avoid single-word orphan lines). */
+.hero h1 span { text-wrap: balance; }
 .hero-sub,
 .sec-lead,
 .sec-head h2 { text-wrap: pretty; }
@@ -1272,6 +1237,7 @@ body {
 #tel-ledger, #tel-oracle, #tel-sponsor, #tel-x402 { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
   .hero::before,
   .ticker-track { animation: none !important; }
   .js-reveal .sec-head,
@@ -1286,18 +1252,3 @@ body {
   .js-reveal .ring-layout,
   .js-reveal .dl-tiles { opacity: 1 !important; transform: none !important; }
 }
-/* --- Pointer spotlight inside feature cards (JS sets --mx/--my) --- */
-.b-card, .check-card { position: relative; overflow: hidden; }
-.b-card::after,
-.check-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 0%), rgba(20, 102, 255, 0.16), transparent 62%);
-  opacity: 0;
-  transition: opacity 260ms var(--ease);
-  pointer-events: none;
-}
-.b-card:hover::after,
-.check-card:hover::after { opacity: 1; }

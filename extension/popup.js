@@ -148,7 +148,14 @@ const state = {
   },
   sendFrom: "checking",
   sendAsset: "XLM",
-  sendRoute: { kind: "checking", blocked: false, label: "Checking Direct", btnLabel: "Send", btnClass: "primary" },
+  sendRoute: { kind: "checking", blocked: false, label: "Standard Direct", btnLabel: "Send", btnClass: "primary" },
+  // v4.2 swap source: "standard" (G… owner key) | "vault" (C… contract). Kept as a real state
+  // switch (never hard-coded) so a future contract-level swap entry point only has to unblock it.
+  swapFrom: "standard",
+  // v4.2 activity feed: one normalised event list + a filter the chips drive.
+  activityEvents: [],
+  activityFilter: "all",
+  activityState: "idle", // idle | loading | ok | empty | error
   xlmUsd: 0.28,
   usdcUsd: 1.0,
   priceSource: "",
@@ -326,7 +333,7 @@ async function ownerKeypair(passcode = "") {
     }
     pass = String(await openModal({
       title: "Unlock Signing Key",
-      desc: "Your Checking key is not in this popup's memory. Enter your Bell Wallet passcode to unlock it locally for this action.",
+      desc: "Your Standard key is not in this popup's memory. Enter your Bell Wallet passcode to unlock it locally for this action.",
       label1: "Bell Wallet Passcode / PIN",
       type1: "password",
       ph1: "Enter passcode…",
@@ -512,6 +519,9 @@ function updateButtons() {
   if (el("btn-unfreeze")) el("btn-unfreeze").disabled = !hasVault || !frozen || state.coldPqMode;
 
   renderShieldSettings();
+  // v4.2: keep the swap source segment honest on every refresh (it reflects state.walletId,
+  // state.status.frozen and the contract's lack of a swap entry point).
+  renderSwapSourceUi();
 }
 
 // v4.1.1 (fix 4): the deposit affordance stays on screen even when status() simulation fails.
@@ -520,7 +530,7 @@ function renderVaultDepositAvailability(online) {
   if (btn) {
     btn.disabled = !online;
     btn.title = online
-      ? "Move XLM from Checking into your Quantum Vault"
+      ? "Move XLM from Standard into your Quantum Vault"
       : "Vault status unavailable — check your connection and retry";
   }
   const host = el("vault-active-body");
@@ -562,7 +572,7 @@ function renderHomeBuckets() {
   const pill = el("mode-pill");
   const dot = el("mode-dot");
   if (!net.supportsQuantumVault) {
-    pill.textContent = "MAINNET CHECKING";
+    pill.textContent = "MAINNET · STANDARD";
     pill.className = "pill";
     if (dot) dot.className = "status-dot shield";
   } else if (frozen) {
@@ -578,7 +588,7 @@ function renderHomeBuckets() {
     pill.className = "pill";
     if (dot) dot.className = "status-dot";
   } else {
-    pill.textContent = "CHECKING ONLY";
+    pill.textContent = "STANDARD ONLY";
     pill.className = "pill";
     if (dot) dot.className = "status-dot";
   }
@@ -602,7 +612,7 @@ function renderHomeBuckets() {
   if (showProtect) {
     const spare = Math.max(5, Math.floor(chkXlm - 10));
     el("protect-cta-sub").textContent = state.walletId
-      ? `Deposit ${spare} XLM from Checking into your ML-DSA-44 Vault`
+      ? `Deposit ${spare} XLM from Standard into your ML-DSA-44 Vault`
       : `Activate Quantum Vault (1-TX) & shield excess XLM behind daily caps`;
   }
 
@@ -860,7 +870,7 @@ function updatePreflight() {
     setRoute({
       kind: state.sendFrom === "checking" ? "checking" : "vault_owner",
       blocked: true,
-      badgeText: state.sendFrom === "checking" ? "Checking Direct" : "Quantum Vault",
+      badgeText: state.sendFrom === "checking" ? "Standard Direct" : "Quantum Vault",
       titleText: te("pf_ready"),
       titleCls: "is-info",
       detailText: te("pf_hint"),
@@ -906,7 +916,7 @@ function updatePreflight() {
       blocked: true,
       badgeText: "Insufficient",
       badgeCls: "is-danger",
-      titleText: `Insufficient ${state.sendFrom === "checking" ? "Checking" : "Vault"} ${asset}`,
+      titleText: `Insufficient ${state.sendFrom === "checking" ? "Standard" : "Vault"} ${asset}`,
       titleCls: "is-danger",
       detailText: `Available: ${avail.toFixed(2)} ${asset}.`,
       btnText: `Insufficient ${asset}`,
@@ -922,12 +932,12 @@ function updatePreflight() {
       setRoute({
         kind: "checking_sac",
         blocked: false,
-        badgeText: "Checking → Contract",
+        badgeText: "Standard → Contract",
         badgeCls: "is-ok",
         titleText: `Transfer ${amt} ${asset} to Contract`,
         titleCls: "is-ok",
-        detailText: "Transfers via Soroban SAC from your Checking (G…) account.",
-        btnText: `Send ${amt} ${asset} (Checking)`,
+        detailText: "Transfers via Soroban SAC from your Standard (G…) account.",
+        btnText: `Send ${amt} ${asset} (Standard)`,
         btnCls: "primary",
       });
       return;
@@ -935,16 +945,16 @@ function updatePreflight() {
     setRoute({
       kind: isDepositToOwnVault ? "checking_deposit_vault" : "checking",
       blocked: false,
-      badgeText: isDepositToOwnVault ? "Deposit to Vault" : "Checking Direct",
+      badgeText: isDepositToOwnVault ? "Deposit to Vault" : "Standard Direct",
       badgeCls: "is-ok",
       titleText: isDepositToOwnVault
         ? `Move ${amt} ${asset} into Quantum Vault`
-        : `Checking Direct · ${amt} ${asset}${label ? ` to ${label}` : ""}`,
+        : `Standard Direct · ${amt} ${asset}${label ? ` to ${label}` : ""}`,
       titleCls: "is-ok",
       detailText: isDepositToOwnVault
         ? "Protects funds behind your ML-DSA-44 per-asset spending caps."
         : `Direct Stellar ${activeNet().label} payment (~0.00001 XLM fee).`,
-      btnText: isDepositToOwnVault ? `Deposit ${amt} ${asset} to Vault` : `Send ${amt} ${asset} (Checking Direct)`,
+      btnText: isDepositToOwnVault ? `Deposit ${amt} ${asset} to Vault` : `Send ${amt} ${asset} (Standard Direct)`,
       btnCls: "primary",
     });
     return;
@@ -960,7 +970,7 @@ function updatePreflight() {
       badgeCls: "is-warn",
       titleText: "Quantum Vault unavailable",
       titleCls: "is-warn",
-      detailText: "Switch to Checking (G…) or activate a Quantum Vault on Testnet.",
+      detailText: "Switch to Standard (G…) or activate a Quantum Vault on Testnet.",
       btnText: "Vault Unavailable",
       btnCls: "secondary",
     });
@@ -1406,12 +1416,12 @@ async function resumeCompletedBackgroundPasskey() {
 async function activateQuantumVaultFlow(initialDepositXlm = 0) {
   const net = activeNet();
   if (!net.supportsQuantumVault) throw new Error("Quantum Vault is currently a Stellar Protocol 30 Testnet Preview.");
-  if (!state.ownerPub) throw new Error("No Checking account in this popup — restore or add an account first.");
+  if (!state.ownerPub) throw new Error("No Standard account in this popup — restore or add an account first.");
 
   const chk = await getHorizonBalances(state.ownerPub, net);
   state.checking = chk;
   if (!chk.exists || chk.xlm < 2) {
-    throw new Error("Fund Testnet Checking first (click Testnet Faucet on Home) before activating Quantum Vault.");
+    throw new Error("Fund Testnet Standard first (click Testnet Faucet on Home) before activating Quantum Vault.");
   }
 
   const dailyDefault = Number(el("cfg-limit")?.value || 25);
@@ -1421,7 +1431,7 @@ async function activateQuantumVaultFlow(initialDepositXlm = 0) {
     badge: "ACTIVATE VAULT · ML-DSA-44",
     title: "Activate Quantum Vault (Deterministic)",
     rows: [
-      ["Checking Owner", shortAddr(state.ownerPub)],
+      ["Standard Owner", shortAddr(state.ownerPub)],
       ["XLM Daily / Unk Cap", `${dailyDefault} XLM / ${untrustedDefault} XLM`],
       ["Exit Cooldown", "24h (17,280 ledgers)"],
       ...(initialDepositXlm > 0 ? [["Initial Deposit", `${initialDepositXlm} XLM`]] : []),
@@ -1533,7 +1543,7 @@ async function activateQuantumVaultFlow(initialDepositXlm = 0) {
   await persistActiveVault("Save activated Quantum Vault into your encrypted vault.", null, passcode);
   await refreshAll();
   toast(initialDepositXlm > 0
-    ? `✓ Quantum Vault activated · deposited ${Number(initialDepositXlm).toFixed(2)} XLM from Checking`
+    ? `✓ Quantum Vault activated · deposited ${Number(initialDepositXlm).toFixed(2)} XLM from Standard`
     : "✓ Quantum Vault activated (empty vault — move XLM in with + Deposit)");
 }
 
@@ -1554,19 +1564,19 @@ async function depositToVaultFlow(suggestedXlm = 0) {
     const want = Number(suggestedXlm) > 0 ? Number(suggestedXlm) : Math.min(25, avail);
     const initial = Math.min(want, avail);
     if (initial < 1) {
-      throw new Error(`Quantum Vault is not activated yet, and Checking has only ${Number(state.checking.xlm || 0).toFixed(2)} XLM. Keep ${VAULT_DEPOSIT_RESERVE_XLM} XLM for fees and fund at least ${(VAULT_DEPOSIT_RESERVE_XLM + 1).toFixed(2)} XLM first.`);
+      throw new Error(`Quantum Vault is not activated yet, and Standard has only ${Number(state.checking.xlm || 0).toFixed(2)} XLM. Keep ${VAULT_DEPOSIT_RESERVE_XLM} XLM for fees and fund at least ${(VAULT_DEPOSIT_RESERVE_XLM + 1).toFixed(2)} XLM first.`);
     }
     await activateQuantumVaultFlow(Math.round(initial * 100) / 100);
     return;
   }
   const availXlm = spendableCheckingXlm();
   if (availXlm < 1) {
-    throw new Error(`Not enough spendable XLM in Checking — keep ${VAULT_DEPOSIT_RESERVE_XLM} XLM for Stellar fees (available: ${availXlm.toFixed(2)} XLM).`);
+    throw new Error(`Not enough spendable XLM in Standard — keep ${VAULT_DEPOSIT_RESERVE_XLM} XLM for Stellar fees (available: ${availXlm.toFixed(2)} XLM).`);
   }
   const prefill = Math.min(Math.max(Number(suggestedXlm) || 0, 1), availXlm);
   const valStr = await openModal({
     title: "Deposit XLM to Quantum Vault",
-    desc: `Move XLM from Checking (G…) into your ML-DSA-44 Vault (${shortAddr(state.walletId)}). Available to deposit: ${availXlm.toFixed(2)} XLM (${VAULT_DEPOSIT_RESERVE_XLM} XLM stays in Checking for fees).`,
+    desc: `Move XLM from Standard (G…) into your ML-DSA-44 Vault (${shortAddr(state.walletId)}). Available to deposit: ${availXlm.toFixed(2)} XLM (${VAULT_DEPOSIT_RESERVE_XLM} XLM stays in Standard for fees).`,
     label1: "Amount (XLM)",
     type1: "number",
     ph1: "e.g. 25",
@@ -1576,7 +1586,7 @@ async function depositToVaultFlow(suggestedXlm = 0) {
   if (valStr === null) return;
   const amt = Number(valStr);
   if (!Number.isFinite(amt) || amt <= 0) throw new Error("Enter a valid deposit amount > 0");
-  if (amt > availXlm) throw new Error(`Maximum deposit is ${availXlm.toFixed(2)} XLM — keep ${VAULT_DEPOSIT_RESERVE_XLM} XLM in Checking for Stellar fees.`);
+  if (amt > availXlm) throw new Error(`Maximum deposit is ${availXlm.toFixed(2)} XLM — keep ${VAULT_DEPOSIT_RESERVE_XLM} XLM in Standard for Stellar fees.`);
 
   const S = sdk();
   const net = activeNet();
@@ -1586,7 +1596,7 @@ async function depositToVaultFlow(suggestedXlm = 0) {
     badge: "DEPOSIT TO VAULT",
     title: `Deposit ${amt.toFixed(2)} XLM`,
     rows: [
-      ["From", `Checking (${shortAddr(state.ownerPub)})`],
+      ["From", `Standard (${shortAddr(state.ownerPub)})`],
       ["To Vault", shortAddr(state.walletId)],
       ["Amount", `${amt.toFixed(2)} XLM`],
       ["On-Chain Call", "deposit(from, asset=2, amount)"],
@@ -1607,10 +1617,363 @@ async function depositToVaultFlow(suggestedXlm = 0) {
   await refreshAll();
 }
 
-// ---------- Direct Activity Feed (Horizon + Soroban RPC Events) ----------
+// ---------- Activity: one normalised event model -> day-grouped, filtered feed ----------
+// v4.2: the feed has two differently-shaped sources (Horizon account operations, and Soroban
+// contract events from getDirectActivity). Both are normalised into ONE event shape here, deduped
+// by tx hash, grouped by LOCAL day, then rendered by a single function that owns no data. The
+// filter chips and Retry therefore re-render from state.activityEvents instead of re-fetching,
+// and an unreachable source renders an explicit error row instead of a blank list.
+const ACTIVITY_LIMIT = 40;
+
+function activityIsVi() {
+  try { return getExtLang() === "vi"; } catch { return false; }
+}
+
+function activityDayKey(ts) {
+  const d = new Date(Number(ts) || 0);
+  if (!Number.isFinite(d.getTime()) || d.getTime() <= 0) return "";
+  const p2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+}
+
+function activityDayLabel(dayKey) {
+  if (!dayKey) return "";
+  if (dayKey === activityDayKey(Date.now())) return activityIsVi() ? "Hôm nay" : "Today";
+  if (dayKey === activityDayKey(Date.now() - 86_400_000)) return activityIsVi() ? "Hôm qua" : "Yesterday";
+  const d = new Date(`${dayKey}T12:00:00`);
+  if (!Number.isFinite(d.getTime())) return dayKey;
+  return d.toLocaleDateString(activityIsVi() ? "vi-VN" : "en-US", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function activityTimeLabel(ts) {
+  const d = new Date(Number(ts) || 0);
+  if (!Number.isFinite(d.getTime()) || !Number(ts)) return "";
+  try {
+    return d.toLocaleTimeString(activityIsVi() ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+  } catch {
+    return "";
+  }
+}
+
+function activityAmountText(amount, asset) {
+  const raw = String(amount ?? "").trim();
+  if (!raw) return "";
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  const body = n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 7 });
+  return `${body} ${String(asset || "").trim()}`.trim();
+}
+
+// A named contact wins, then the short form; never a raw 56-char address inside a row title.
+function activityCounterpartyLabel(addr) {
+  const a = String(addr || "").trim();
+  if (!a) return "";
+  if (!/^[GC][A-Z2-7]{55}$/.test(a)) return a.slice(0, 64);
+  try {
+    const label = resolveLabelForAddress(a);
+    if (label) return label;
+  } catch { /* address book not hydrated yet — fall back to the short form */ }
+  return shortAddr(a);
+}
+
+// Contract-event topics that unambiguously move value in or out of the vault. A deposit into the
+// user's own vault is "self" (net-worth neutral internal move), not income.
+const ACTIVITY_VAULT_DIR = Object.freeze({
+  deposit: "self",
+  yield_deposit: "self",
+  claim: "in",
+  drip: "in",
+  withdraw_drip: "in",
+  send: "out",
+  send_pq: "out",
+  subcard_pay: "out",
+  exit: "out",
+  yield: "out",
+});
+
+function activityEventKind(type, direction, source) {
+  const t = String(type || "");
+  if (t === "swap" || /path_payment/.test(t)) return "swap";
+  if (t === "payment") return direction === "in" ? "receive" : "send";
+  if (t === "change_trust") return "trustline";
+  if (t === "create_account") return "create_account";
+  if (t === "deposit" || t === "yield_deposit") return "deposit";
+  if (Object.prototype.hasOwnProperty.call(ACTIVITY_VAULT_DIR, t)) return "vault_action";
+  if (source === "vault") return "vault_call";
+  return "other";
+}
+
+function normaliseActivityItem(it) {
+  if (!it || typeof it !== "object") return null;
+  const hash = String(it.hash || "").trim();
+  if (!hash || hash.length < 16) return null; // a row without a tx hash cannot be linked or deduped
+  const ts = Number(it.ts) || Date.parse(String(it.createdAt || "")) || 0;
+  if (!ts) return null; // undated rows cannot be grouped by local day
+  const source = it.source === "vault" ? "vault" : "standard";
+  const type = String(it.type || "");
+  const rawDir = String(it.direction || "");
+  const amountText = activityAmountText(it.amount, it.asset);
+
+  let direction = "self";
+  if (rawDir === "in") direction = "in";
+  else if (rawDir === "out" || rawDir === "swap") direction = "out";
+  else if (source === "vault") direction = ACTIVITY_VAULT_DIR[type] || "vault";
+
+  const kind = activityEventKind(type, direction, source);
+  const title = String(it.title || "").trim()
+    || (kind === "receive" ? "Received" : kind === "send" ? "Sent" : "Transaction");
+  // A swap debits one asset and credits another; the row shows the credited amount with "+" and
+  // the title carries both legs, rather than implying the received asset was spent.
+  const signed = amountText
+    ? `${kind === "swap" || direction === "in" ? "+" : direction === "out" ? "−" : ""}${amountText}`
+    : "";
+
+  return {
+    id: `${hash}:${type || "op"}`,
+    hash,
+    ts,
+    dayKey: activityDayKey(ts),
+    source,
+    direction,
+    kind,
+    type,
+    asset: String(it.asset || ""),
+    amountText,
+    signed,
+    title,
+    counterparty: activityCounterpartyLabel(it.counterparty),
+    ok: it.ok !== false,
+    session: false,
+  };
+}
+
+// The local echo of a tx this popup just submitted (recordSessionTx) — shown until the chain feed
+// catches up, then replaced by the richer on-chain row with the same hash.
+function normaliseSessionTx(s) {
+  const hash = String((s && s.hash) || "").trim();
+  const ts = Number(s && s.ts) || 0;
+  if (!hash || !ts) return null;
+  const title = String(s.label || "").trim() || "Transaction";
+  const isDeposit = /deposit/i.test(title);
+  const isVault = isDeposit || /vault|pq spend|0-gas|instant exit/i.test(title);
+  // A deposit into the user's own vault is an internal move: "self", never "in" (income).
+  const direction = isDeposit
+    ? "self"
+    : /send|sent|swap|transfer|pq spend|exit/i.test(title) ? "out" : "self";
+  const kind = isDeposit ? "deposit" : /swap/i.test(title) ? "swap" : direction === "out" ? "send" : "other";
+  // The echo has no chain data, so recover the amount from the label it was recorded with.
+  const amt = String(title).match(/(\d[\d,]*(?:\.\d+)?)\s+(XLM|USDC)\b/i);
+  const amountText = amt ? activityAmountText(String(amt[1]).replace(/,/g, ""), amt[2].toUpperCase()) : "";
+  return {
+    id: `${hash}:session`,
+    hash,
+    ts,
+    dayKey: activityDayKey(ts),
+    source: isVault ? "vault" : "standard",
+    direction,
+    kind,
+    type: "session",
+    asset: amt ? amt[2].toUpperCase() : "",
+    amountText,
+    signed: amountText
+      ? `${direction === "in" ? "+" : direction === "out" ? "−" : ""}${amountText}`
+      : "",
+    title,
+    counterparty: "",
+    ok: true,
+    session: true,
+  };
+}
+
+// One tx hash can appear in Horizon ops, Soroban contract events AND the session echo. Keep the
+// richest description, but never let the session echo win against on-chain truth.
+function activityScore(ev) {
+  let score = 0;
+  if (ev.amountText) score += 8;
+  if (ev.kind === "vault_call" || ev.kind === "other") score -= 3;
+  if (ev.counterparty) score += 2;
+  if (/quantum vault call/i.test(ev.title)) score -= 4;
+  if (ev.session) score -= 5;
+  return score;
+}
+
+function mergeActivityEvents(list) {
+  const byHash = new Map();
+  for (const ev of list) {
+    if (!ev) continue;
+    const prev = byHash.get(ev.hash);
+    if (!prev || activityScore(ev) > activityScore(prev)) byHash.set(ev.hash, ev);
+  }
+  return [...byHash.values()].sort((a, b) => (b.ts - a.ts) || (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
+}
+
+function groupActivityByDay(events) {
+  const groups = new Map();
+  for (const ev of events) {
+    const key = ev.dayKey || "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(ev);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => (b[0] > a[0] ? 1 : b[0] < a[0] ? -1 : 0)) // ISO day keys sort chronologically
+    .map(([dayKey, items]) => ({ dayKey, label: activityDayLabel(dayKey), items }));
+}
+
+function activityMatchesFilter(ev, filter) {
+  const f = filter === "in" || filter === "out" || filter === "vault" ? filter : "all";
+  if (f === "all") return true;
+  if (f === "vault") return ev.source === "vault" || ev.direction === "vault";
+  return ev.direction === f;
+}
+
+function activityRowIcon(ev) {
+  if (!ev.ok) return ["M18 6L6 18", "M6 6l12 12"];
+  if (ev.direction === "in") return ["M12 5v14", "M12 19l-6-6", "M12 19l6-6"];
+  if (ev.direction === "out") return ["M12 19V5", "M12 5l-6 6", "M12 5l6 6"];
+  return ["M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"];
+}
+
+function activityRowNode(ev, net) {
+  const li = document.createElement("li");
+  li.className = `act-item is-${ev.direction}${ev.ok ? "" : " is-err"}`;
+  li.dataset.hash = ev.hash;
+  li.dataset.source = ev.source;
+  li.dataset.kind = ev.kind;
+
+  const left = document.createElement("div");
+  left.className = "act-left";
+  const badge = document.createElement("div");
+  badge.className = `act-badge ${ev.ok ? "ok" : "err"}`;
+  badge.appendChild(makeSvg(activityRowIcon(ev), 14));
+
+  const meta = document.createElement("div");
+  meta.className = "act-meta";
+  const title = document.createElement("strong");
+  title.textContent = ev.title;
+  const sub = document.createElement("small");
+  const bits = [ev.source === "vault" ? "VAULT" : "STANDARD"];
+  if (ev.counterparty) bits.push(ev.counterparty);
+  const time = activityTimeLabel(ev.ts);
+  if (time) bits.push(time);
+  sub.textContent = bits.join(" · ");
+
+  // The anchor text IS the full 64-char hash (never sliced): it wraps inside the row, and the
+  // explorer URL carries the same hash so the user can always verify what they are opening.
+  const hashLink = document.createElement("a");
+  hashLink.className = "act-hash mono";
+  hashLink.href = `${net.explorer}/tx/${encodeURIComponent(ev.hash)}`;
+  hashLink.target = "_blank";
+  hashLink.rel = "noreferrer";
+  hashLink.title = ev.hash;
+  hashLink.textContent = ev.hash;
+  hashLink.style.wordBreak = "break-all"; // CSS fallback until .act-hash is styled
+  meta.append(title, sub, hashLink);
+
+  left.append(badge, meta);
+
+  const right = document.createElement("div");
+  right.className = "act-right";
+  const amt = document.createElement("span");
+  amt.className = `act-amt tabular${ev.signed ? "" : " is-muted"}`;
+  amt.textContent = ev.signed || "—";
+  right.appendChild(amt);
+
+  li.append(left, right);
+  return li;
+}
+
+function activityNoticeNode(text, withRetry) {
+  const li = document.createElement("li");
+  li.className = "act-item is-error";
+  const left = document.createElement("div");
+  left.className = "act-left";
+  const badge = document.createElement("div");
+  badge.className = "act-badge err";
+  badge.appendChild(makeSvg(["M12 9v4", "M12 17h.01", "M10.3 3.9L2.5 18a1.7 1.7 0 001.5 2.5h16a1.7 1.7 0 001.5-2.5l-7.8-14a1.7 1.7 0 00-2.9 0z"], 14));
+  const meta = document.createElement("div");
+  meta.className = "act-meta";
+  const strong = document.createElement("strong");
+  strong.textContent = text;
+  meta.appendChild(strong);
+  if (withRetry) {
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn secondary pill-btn xs mt-xs";
+    retry.textContent = activityIsVi() ? "Thử lại" : "Retry";
+    retry.addEventListener("click", () => { refreshActivity(); });
+    meta.appendChild(retry);
+  }
+  left.append(badge, meta);
+  li.appendChild(left);
+  return li;
+}
+
+function renderActivityFeed() {
+  const ul = el("activity-list");
+  if (!ul) return;
+  const emptyEl = el("activity-empty");
+  const events = Array.isArray(state.activityEvents) ? state.activityEvents : [];
+  const visible = events.filter((ev) => activityMatchesFilter(ev, state.activityFilter));
+  const groups = groupActivityByDay(visible);
+  const isError = state.activityState === "error";
+  // A filter that matches nothing is NOT "no on-chain activity" — the two states get different copy.
+  const noMatch = !visible.length && (events.length > 0 || state.activityFilter !== "all");
+
+  ul.replaceChildren();
+  if (emptyEl) emptyEl.classList.toggle("hidden", Boolean(visible.length) || isError || noMatch);
+
+  if (isError) {
+    ul.appendChild(activityNoticeNode(
+      activityIsVi() ? "Không tải được lịch sử — thử lại" : "Activity unavailable — retry",
+      true,
+    ));
+    if (!visible.length) return;
+  }
+  if (!visible.length) {
+    if (!emptyEl || noMatch) {
+      const li = document.createElement("li");
+      li.className = "empty-state";
+      const sp = document.createElement("span");
+      sp.className = "muted";
+      sp.textContent = noMatch
+        ? (activityIsVi() ? "Không có giao dịch nào khớp bộ lọc này." : "No transactions match this filter.")
+        : te("act_empty");
+      li.appendChild(sp);
+      ul.appendChild(li);
+    }
+    return;
+  }
+
+  const net = activeNet();
+  for (const group of groups) {
+    const head = document.createElement("li");
+    head.className = "act-day";
+    const label = document.createElement("span");
+    label.textContent = group.label || (activityIsVi() ? "Không rõ ngày" : "Undated");
+    const count = document.createElement("span");
+    count.className = "act-day-count";
+    count.textContent = String(group.items.length);
+    head.append(label, count);
+    ul.appendChild(head);
+    for (const ev of group.items) ul.appendChild(activityRowNode(ev, net));
+  }
+}
+
+async function activitySourcesUnreachable(net) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  try {
+    // Only a thrown/5xx probe counts as "unavailable": a 4xx still proves the path works.
+    const r = await fetch(`${net.horizon}/`, { signal: AbortSignal.timeout(4000) });
+    return r.status >= 500;
+  } catch {
+    return true;
+  }
+}
 
 async function refreshActivity() {
   const ul = el("activity-list");
+  if (!ul) return;
+  state.activityState = "loading";
   ul.replaceChildren();
   for (let i = 0; i < 2; i += 1) {
     const sk = document.createElement("li");
@@ -1619,72 +1982,215 @@ async function refreshActivity() {
   }
 
   const net = activeNet();
-  el("act-sub").textContent = `Direct on-chain history from Stellar ${net.label} Horizon & Soroban RPC (Checking + Vault).`;
+  if (el("act-sub")) el("act-sub").textContent = `${te("act_sub")} · Stellar ${net.label}`;
 
-  const rows = [];
-  for (const s of state.sessionTxs.filter((x) => x.network === net.id)) {
-    rows.push({ title: s.label, hash: s.hash, ok: true, sub: "Just now · Session", source: "session" });
+  const events = [];
+  for (const s of state.sessionTxs) {
+    if (s.network && s.network !== net.id) continue;
+    const ev = normaliseSessionTx(s);
+    if (ev) events.push(ev);
   }
+
+  let unavailable = false;
   if (state.ownerPub) {
     try {
-      const direct = await getDirectActivity(
-        state.ownerPub,
-        net.supportsQuantumVault ? state.walletId : "",
-        net,
-        15,
-      );
-      for (const it of direct) {
-        if (rows.some((x) => x.hash === it.hash)) continue;
-        const when = (it.createdAt || "").slice(0, 16).replace("T", " ");
-        const srcTag = it.source === "vault" ? "Vault" : "Checking";
-        rows.push({
-          title: it.title,
-          hash: it.hash,
-          ok: it.ok,
-          sub: `${srcTag}${when ? ` · ${when}` : ""}`,
-        });
+      const direct = await getDirectActivity(state.ownerPub, net.supportsQuantumVault ? state.walletId : "", net, 25);
+      for (const it of Array.isArray(direct) ? direct : []) {
+        const ev = normaliseActivityItem(it);
+        if (ev) events.push(ev);
       }
-    } catch {}
+    } catch {
+      unavailable = true;
+    }
+    if (!events.some((ev) => !ev.session)) unavailable = await activitySourcesUnreachable(net);
   }
 
-  ul.replaceChildren();
-  if (!rows.length) {
-    const li = document.createElement("li");
-    li.className = "empty-state";
-    const sp = document.createElement("span");
-    sp.className = "muted";
-    sp.textContent = te("act_empty");
-    li.appendChild(sp);
-    ul.appendChild(li);
-    return;
+  state.activityEvents = mergeActivityEvents(events).slice(0, ACTIVITY_LIMIT);
+  state.activityState = unavailable
+    ? "error"
+    : state.activityEvents.length ? "ok" : "empty";
+  syncActivityFilterChips();
+  renderActivityFeed();
+}
+
+function syncActivityFilterChips() {
+  document.querySelectorAll("#activity-filter [data-filter]").forEach((b) => {
+    const on = (b.dataset.filter || "all") === state.activityFilter;
+    b.classList.toggle("is-active", on);
+    b.classList.toggle("active", on); // both spellings so either CSS convention works
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function applyActivityFilter(filter) {
+  state.activityFilter = ["all", "in", "out", "vault"].includes(filter) ? filter : "all";
+  try { chrome.storage.local.set({ bellActivityFilter: state.activityFilter }).catch(() => {}); } catch { /* storage unavailable */ }
+  syncActivityFilterChips();
+  renderActivityFeed();
+}
+
+// ---------- Swap source: Standard (G… owner key) vs Quantum Vault (C… contract) ----------
+// Evidence (read, not assumed): contracts/bell_wallet/src/lib.rs has 53 `pub fn` and ZERO
+// swap / path-payment / DEX / router entry point. The only outbound calls are send, send_passkey_raw,
+// send_passkey_webauthn, send_pq, deposit, instant_exit_all(_webauthn), fast_exit, subcard_pay,
+// yield_deposit/yield_recall and withdraw_drip — none can exchange one asset for another. The only
+// pricing helper in extension/soroban-client.js is getHorizonDexQuote (Horizon classic
+// path-payment, signed by the G… key). So a vault-side swap cannot be executed without a contract
+// change, and the Vault segment stays visible but blocked with a specific reason — never a silent
+// fallback to Standard, never a fake fill.
+const SWAP_VAULT_ID = "Quantum Vault";
+const SWAP_STANDARD_ID = "Standard";
+// Flip this to true only together with a contract-side swap entry point (and client args for it).
+const SWAP_VAULT_USABLE = false;
+
+function swapCopy(en, vi) {
+  return activityIsVi() ? vi : en;
+}
+
+function swapSourceLabel(kind = state.swapFrom) {
+  return kind === "vault" ? SWAP_VAULT_ID : SWAP_STANDARD_ID;
+}
+
+function swapSourceAddress(kind = state.swapFrom) {
+  return kind === "vault" ? (state.walletId || "") : (state.ownerPub || "");
+}
+
+function swapVaultState() {
+  const net = activeNet();
+  if (!net.supportsQuantumVault) {
+    return {
+      usable: false,
+      kind: "unavailable",
+      reason: swapCopy(
+        `Quantum Vault is Testnet-only — on ${net.label} swaps run from Standard.`,
+        `Quantum Vault chỉ có trên Testnet — trên ${net.label} swap chạy từ Standard.`,
+      ),
+    };
+  }
+  if (!state.walletId) {
+    return {
+      usable: false,
+      kind: "no-vault",
+      reason: swapCopy(
+        "No Quantum Vault in this wallet yet — activate one on Home first. Swaps run from Standard.",
+        "Ví chưa có Quantum Vault — hãy kích hoạt ở Home trước. Swap chạy từ Standard.",
+      ),
+    };
+  }
+  if (!state.status) {
+    return {
+      usable: false,
+      kind: "unavailable",
+      reason: swapCopy(
+        "Vault status unavailable right now — refresh and retry. Swaps run from Standard.",
+        "Không đọc được trạng thái Vault — hãy làm mới. Swap chạy từ Standard.",
+      ),
+    };
+  }
+  if (state.status.frozen) {
+    return {
+      usable: false,
+      kind: "frozen",
+      reason: swapCopy(
+        "Vault is frozen (panic freeze) — unfreeze in Settings → Quantum Shield. Swaps run from Standard.",
+        "Vault đang bị đóng băng (panic freeze) — mở khoá ở Settings → Quantum Shield. Swap chạy từ Standard.",
+      ),
+    };
+  }
+  if (!SWAP_VAULT_USABLE) {
+    return {
+      usable: false,
+      kind: "unavailable",
+      reason: swapCopy(
+        "The Quantum Vault contract has no swap/DEX entry point yet — it can only move a single asset on-chain (send / send_pq / instant exit). Swap from Standard, then deposit back into the vault.",
+        "Hợp đồng Quantum Vault chưa có entry point swap/DEX — chỉ chuyển được một loại tài sản on-chain (send / send_pq / instant exit). Hãy swap từ Standard, rồi deposit lại vào vault.",
+      ),
+    };
+  }
+  return { usable: true, reason: "" };
+}
+
+// ext-shell owns #swap-account-seg / #swap-acct-standard / #swap-acct-vault; the note line is
+// created here only when it is absent, so the wiring also works against today's HTML.
+function ensureSwapSourceNote() {
+  let note = el("swap-account-note");
+  if (note) return note;
+  const seg = el("swap-account-seg");
+  if (!seg || !seg.parentElement) return null;
+  note = document.createElement("p");
+  note.id = "swap-account-note";
+  note.className = "muted swap-src-note";
+  note.style.marginTop = "6px";
+  if (seg.nextSibling) seg.parentElement.insertBefore(note, seg.nextSibling);
+  else seg.parentElement.appendChild(note);
+  return note;
+}
+
+function renderSwapSourceUi() {
+  const vault = swapVaultState();
+  const seg = el("swap-account-seg");
+  if (seg) {
+    seg.dataset.source = state.swapFrom;
+    seg.querySelectorAll("[data-acct]").forEach((btn) => {
+      const kind = btn.dataset.acct === "vault" ? "vault" : "standard";
+      const on = state.swapFrom === kind;
+      const blocked = kind === "vault" && !vault.usable;
+      btn.classList.toggle("is-active", on);
+      btn.classList.toggle("active", on); // both spellings so either CSS convention works
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.disabled = blocked;
+      btn.setAttribute("aria-disabled", blocked ? "true" : "false");
+      if (blocked) btn.title = vault.reason;
+      else btn.removeAttribute("title");
+    });
   }
 
-  for (const item of rows.slice(0, 15)) {
-    const li = document.createElement("li");
-    li.className = "act-item";
-    const left = document.createElement("div");
-    left.className = "act-left";
-    const badge = document.createElement("div");
-    badge.className = `act-badge ${item.ok ? "ok" : "err"}`;
-    badge.appendChild(makeSvg(item.ok ? ["M5 13l4 4L19 7"] : ["M18 6L6 18", "M6 6l12 12"], 14));
-    const meta = document.createElement("div");
-    meta.className = "act-meta";
-    const st = document.createElement("strong");
-    st.textContent = item.title;
-    const sm = document.createElement("small");
-    sm.textContent = item.sub || `Stellar ${net.label}`;
-    meta.append(st, sm);
-    left.append(badge, meta);
-
-    const a = document.createElement("a");
-    a.className = "act-link";
-    a.href = `${net.explorer}/tx/${encodeURIComponent(item.hash)}`;
-    a.target = "_blank";
-    a.rel = "noreferrer";
-    a.textContent = `${item.hash.slice(0, 6)}… ↗`;
-    li.append(left, a);
-    ul.appendChild(li);
+  // ext-shell's #swap-account-note holds one [data-swap-note] paragraph per case
+  // (unavailable | no-vault | frozen) with translated copy; reveal exactly one of them.
+  const note = ensureSwapSourceNote();
+  if (note) {
+    note.classList.toggle("hidden", vault.usable);
+    const panels = note.querySelectorAll("[data-swap-note]");
+    if (panels.length) {
+      const head = note.querySelector(".swap-note-h");
+      if (head) head.classList.toggle("hidden", (vault.kind || "unavailable") !== "unavailable");
+      panels.forEach((p) => {
+        p.classList.toggle("hidden", vault.usable || (p.dataset.swapNote || "") !== (vault.kind || "unavailable"));
+      });
+    } else {
+      note.textContent = vault.usable ? "" : vault.reason;
+    }
   }
+
+  const exec = el("btn-swap-exec");
+  if (exec) {
+    const poolOk = !state.lastQuote || Boolean(state.lastQuote.poolAvailable);
+    const sourceOk = state.swapFrom !== "vault" || vault.usable;
+    exec.disabled = !state.ownerPub || !poolOk || !sourceOk;
+    if (sourceOk) exec.removeAttribute("title");
+    else exec.title = vault.reason;
+  }
+}
+
+function setSwapSource(kind) {
+  const next = kind === "vault" ? "vault" : "standard";
+  if (next === "vault") {
+    const vault = swapVaultState();
+    if (!vault.usable) {
+      // Explicit refusal: explain, keep the actual source unchanged (no silent fallback).
+      const headline = te("swap_vault_off_h");
+      toast(headline && headline !== "swap_vault_off_h" ? headline : vault.reason);
+      renderSwapSourceUi();
+      return false;
+    }
+  }
+  state.swapFrom = next;
+  try {
+    chrome.storage.local.set({ bellSwapFrom: state.swapFrom }).catch(() => {});
+  } catch { /* storage unavailable — the choice stays in memory for this session */ }
+  renderSwapSourceUi();
+  refreshSwapQuote();
+  return true;
 }
 
 // ---------- Fast 1-TX Direct Horizon DEX Swap (XLM <-> USDC ONLY) ----------
@@ -1700,27 +2206,66 @@ function syncSwapMetaUi() {
     ? (from === "USDC" ? Number(state.status.balance_primary ?? 0) / 1e7 : Number(state.status.balance_xlm ?? 0) / 1e7)
     : 0;
 
-  if (el("swap-from-bal")) el("swap-from-bal").textContent = `Checking: ${chkBal.toFixed(2)} ${from}`;
+  // The balance line names the source that will actually be debited.
+  if (el("swap-from-bal")) {
+    const src = state.swapFrom === "vault" ? SWAP_VAULT_ID : SWAP_STANDARD_ID;
+    el("swap-from-bal").textContent = `${src}: ${(state.swapFrom === "vault" ? vltBal : chkBal).toFixed(2)} ${from}`;
+  }
   const amt = Number(el("swap-amt")?.value || 0);
   const px = from === "USDC" ? state.usdcUsd : state.xlmUsd;
   if (el("swap-pay-usd")) el("swap-pay-usd").textContent = `≈ $${(amt * px).toFixed(2)}`;
 
-  // Show helpful Vault-to-Checking banner when user has funds in Vault and not enough in Checking
+  // Show the (honest) Standard-side hint only while swapping from Standard: it opens Send
+  // prefilled to move funds out of the Vault — it does not withdraw anything by itself.
   const banner = el("swap-vault-banner");
   if (banner) {
-    const needVaultWithdraw = activeNet().supportsQuantumVault && vltBal > 0.1 && (chkBal < amt || chkBal < 0.1);
+    const needVaultWithdraw = state.swapFrom !== "vault"
+      && activeNet().supportsQuantumVault
+      && vltBal > 0.1
+      && (chkBal < amt || chkBal < 0.1);
     banner.classList.toggle("hidden", !needVaultWithdraw);
     if (needVaultWithdraw) {
-      el("swap-vault-note-p").textContent = `Checking has ${chkBal.toFixed(2)} ${from}, while Quantum Vault holds ${vltBal.toFixed(2)} ${from}. Withdraw to Checking first for an instant 1-TX swap.`;
+      const note = el("swap-vault-note-p");
+      if (note) {
+        note.textContent = swapCopy(
+          `${SWAP_STANDARD_ID} has ${chkBal.toFixed(2)} ${from}, while Quantum Vault holds ${vltBal.toFixed(2)} ${from}. The button below opens Send, prefilled to move ${from} from the Vault to ${SWAP_STANDARD_ID} — then swap in 1 TX.`,
+          `${SWAP_STANDARD_ID} có ${chkBal.toFixed(2)} ${from}, trong khi Quantum Vault giữ ${vltBal.toFixed(2)} ${from}. Nút bên dưới mở Send, điền sẵn để chuyển ${from} từ Vault về ${SWAP_STANDARD_ID} — rồi swap trong 1 TX.`,
+        );
+      }
     }
   }
 }
 
 async function refreshSwapQuote() {
+  renderSwapSourceUi();
   syncSwapMetaUi();
   const from = el("swap-from")?.value || "XLM";
   const to = el("swap-to")?.value || "USDC";
   if (from === to) return;
+
+  const vault = swapVaultState();
+  if (state.swapFrom === "vault" && !vault.usable) {
+    // No vault-side quote exists (no contract swap entry point): say so instead of displaying a
+    // Standard Horizon quote as if it were a Vault quote.
+    state.lastQuote = null;
+    if (el("swap-out-num")) el("swap-out-num").textContent = "—";
+    if (el("swap-recv-usd")) el("swap-recv-usd").textContent = "—";
+    if (el("swap-min-out")) el("swap-min-out").textContent = swapCopy("Vault swap unavailable", "Vault chưa swap được");
+    if (el("swap-quote-title")) el("swap-quote-title").textContent = swapCopy("Vault swap unavailable", "Vault chưa swap được");
+    const det = el("swap-quote-detail");
+    if (det) {
+      det.textContent = vault.reason;
+      det.className = "is-warn";
+    }
+    if (el("swap-dex-pill")) {
+      el("swap-dex-pill").textContent = swapCopy("Vault — no swap route", "Vault — chưa có route swap");
+      el("swap-dex-pill").className = "dex-pill is-warn";
+    }
+    if (el("swap-route-tag")) el("swap-route-tag").textContent = swapCopy("Standard only", "Chỉ Standard");
+    updateButtons();
+    return;
+  }
+
   const amt = Math.max(0.1, Number(el("swap-amt")?.value || 10));
   const net = activeNet();
   try {
@@ -1734,7 +2279,7 @@ async function refreshSwapQuote() {
       el("swap-quote-title").textContent = `1 ${q.from} ≈ ${Number(q.rate).toFixed(4)} ${q.to}`;
       const det = el("swap-quote-detail");
       det.textContent = q.poolAvailable
-        ? `1-TX Direct · Fee ${q.networkFeeXlm} XLM`
+        ? `1-TX Direct · Standard (G…) · Fee ${q.networkFeeXlm} XLM`
         : `No ${net.label} Horizon pool for amount`;
       det.className = q.poolAvailable ? "is-ok" : "is-warn";
       const dexPill = el("swap-dex-pill");
@@ -1828,7 +2373,7 @@ function renderSendContactChips() {
     const selfBtn = document.createElement("button");
     selfBtn.type = "button";
     selfBtn.className = "btn ghost xs";
-    selfBtn.textContent = "My Checking (G…)";
+    selfBtn.textContent = "My Standard (G…)";
     selfBtn.addEventListener("click", () => { el("send-to").value = state.ownerPub; updatePreflight(); });
     host.appendChild(selfBtn);
   } else if (state.sendFrom === "checking" && state.walletId && activeNet().supportsQuantumVault) {
@@ -1871,7 +2416,7 @@ function renderAccountsList() {
     st.textContent = `${acc.name || "Wallet"}${isActive ? " (Active)" : ""}`;
     const sm = document.createElement("small");
     sm.className = "mono list-sub";
-    sm.textContent = acc.walletId ? `${shortAddr(acc.ownerPub)} · ${shortAddr(acc.walletId)}` : `${shortAddr(acc.ownerPub)} · Checking`;
+    sm.textContent = acc.walletId ? `${shortAddr(acc.ownerPub)} · ${shortAddr(acc.walletId)}` : `${shortAddr(acc.ownerPub)} · Standard`;
     left.append(st, sm);
     const btn = document.createElement("button");
     btn.type = "button";
@@ -1970,7 +2515,7 @@ async function revealRecoverySecretsUi(account) {
       } else {
         banner.className = "rec-warn is-ok-box mb-sm";
         bTitle.textContent = "Verified · Matches On-Chain Owner & ML-DSA-44 Key";
-        bDesc.textContent = "This 12-word phrase recovers both your Checking (G…) and your Quantum Vault (C…).";
+        bDesc.textContent = "This 12-word phrase recovers both your Standard (G…) and your Quantum Vault (C…).";
       }
     } catch {
       banner.classList.add("hidden");
@@ -2009,7 +2554,7 @@ el("btn-pk-jump").addEventListener("click", () => showView(state.ownerPub ? "set
 el("btn-copy-quick").addEventListener("click", async () => {
   if (!state.ownerPub) return;
   await navigator.clipboard.writeText(state.ownerPub);
-  toast("Copied Checking (G…)");
+  toast("Copied Standard (G…)");
 });
 el("btn-qr-quick").addEventListener("click", () => { if (state.ownerPub) showView("recv"); });
 
@@ -2043,7 +2588,7 @@ el("btn-testnet-faucet").addEventListener("click", () => guard(async () => {
   toast("Requesting 10,000 Testnet XLM via Friendbot…");
   try {
     await fundTestnetAccount(state.ownerPub, NETWORKS.testnet);
-    toast("✓ Funded Testnet Checking (+10,000 XLM)!");
+    toast("✓ Funded Testnet Standard (+10,000 XLM)!");
     await refreshAll();
   } finally {
     btn.disabled = false;
@@ -2118,10 +2663,10 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
 
   if (kind === "checking") {
     await authorizeTx({
-      badge: "CHECKING DIRECT",
+      badge: "STANDARD DIRECT",
       title: `Send ${amtNum.toFixed(2)} ${asset}`,
       rows: [
-        ["From", `Checking (${shortAddr(state.ownerPub)})`],
+        ["From", `Standard (${shortAddr(state.ownerPub)})`],
         ["Recipient", label ? `${label} (${shortAddr(to)})` : shortAddr(to)],
         ["Amount", `${amtNum.toFixed(2)} ${asset}`],
         ["Network Fee", "~0.00001 XLM"],
@@ -2140,7 +2685,7 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
     }
     const kp = await ownerKeypair();
     const { hash } = await submitClassicHorizonTx(S, kp, ops, `Send ${amtNum.toFixed(2)} ${asset}`, net);
-    recordSessionTx(`Send ${amtNum.toFixed(2)} ${asset} (Checking)`, hash);
+    recordSessionTx(`Send ${amtNum.toFixed(2)} ${asset} (Standard)`, hash);
     toast(`✓ Sent ${amtNum.toFixed(2)} ${asset}!`);
   } else if (kind === "checking_deposit_vault") {
     await hydrateOwnerSecretSilently();
@@ -2148,7 +2693,7 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
       badge: "DEPOSIT TO VAULT",
       title: `Deposit ${amtNum.toFixed(2)} ${asset}`,
       rows: [
-        ["From", `Checking (${shortAddr(state.ownerPub)})`],
+        ["From", `Standard (${shortAddr(state.ownerPub)})`],
         ["To Vault", shortAddr(state.walletId)],
         ["Amount", `${amtNum.toFixed(2)} ${asset}`],
       ],
@@ -2167,10 +2712,10 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
     toast(`✓ Deposited ${amtNum.toFixed(2)} ${asset} into Quantum Vault!`);
   } else if (kind === "checking_sac") {
     await authorizeTx({
-      badge: "CHECKING → CONTRACT",
+      badge: "STANDARD → CONTRACT",
       title: `Transfer ${amtNum.toFixed(2)} ${asset}`,
       rows: [
-        ["From", `Checking (${shortAddr(state.ownerPub)})`],
+        ["From", `Standard (${shortAddr(state.ownerPub)})`],
         ["To Contract", shortAddr(to)],
         ["Amount", `${amtNum.toFixed(2)} ${asset}`],
       ],
@@ -2325,7 +2870,29 @@ document.querySelectorAll("[data-slip]").forEach((b) => {
 });
 el("swap-amt").addEventListener("input", refreshSwapQuote);
 
+// v4.2 — SWAP SOURCE (#swap-account-seg, owned by ext-shell). Delegated from the document so it
+// binds even when the segment is added to popup.html after this script loads.
+document.addEventListener("click", (e) => {
+  const btn = e.target && e.target.closest ? e.target.closest("[data-acct]") : null;
+  if (!btn || !btn.closest("#swap-account-seg")) return;
+  e.preventDefault();
+  setSwapSource(btn.dataset.acct === "vault" ? "vault" : "standard");
+});
+
+// v4.2 — ACTIVITY FILTER (#activity-filter chips, owned by ext-shell). Filtering never refetches:
+// it re-renders the already-normalised event list, so the chips can never disagree with the rows.
+document.addEventListener("click", (e) => {
+  const chip = e.target && e.target.closest ? e.target.closest("[data-filter]") : null;
+  if (!chip || !chip.closest("#activity-filter")) return;
+  e.preventDefault();
+  applyActivityFilter(String(chip.dataset.filter || "all"));
+});
+
 el("btn-swap-move-from-vault").addEventListener("click", () => {
+  // This does NOT withdraw anything: it opens Send, prefilled to move the asset from the Quantum
+  // Vault to Standard. The user still completes that review + signature before funds move, and
+  // only then can the 1-TX Standard swap run.
+  state.swapFrom = "standard";
   state.sendFrom = "vault";
   state.sendAsset = el("swap-from").value === "USDC" ? "USDC" : "XLM";
   el("send-to").value = state.ownerPub;
@@ -2334,6 +2901,12 @@ el("btn-swap-move-from-vault").addEventListener("click", () => {
 });
 
 el("btn-swap-exec").addEventListener("click", () => guard(async () => {
+  // v4.2: the source is never guessed. A blocked vault source stops here with its own reason
+  // instead of quietly executing the Standard route.
+  if (state.swapFrom === "vault") {
+    const vault = swapVaultState();
+    throw new Error(vault.usable ? "Vault-side swap is not available in this build." : vault.reason);
+  }
   const from = el("swap-from").value;
   const to = el("swap-to").value;
   const amt = Number(el("swap-amt").value || 0);
@@ -2348,7 +2921,7 @@ el("btn-swap-exec").addEventListener("click", () => guard(async () => {
   const avail = from === "USDC" ? chk.usdc : Math.max(0, chk.xlm - 1.5);
   if (amt > avail + 1e-7) {
     syncSwapMetaUi();
-    throw new Error(`Insufficient Checking ${from} (${avail.toFixed(2)} ${from} spendable). Withdraw from Vault first if needed.`);
+    throw new Error(`Insufficient Standard ${from} (${avail.toFixed(2)} ${from} spendable). Move ${from} from the Vault first if needed.`);
   }
 
   const q = await getHorizonDexQuote(from, to, amt, state.swapSlippageBps, net);
@@ -2356,10 +2929,10 @@ el("btn-swap-exec").addEventListener("click", () => guard(async () => {
 
   const autoTrust = to === "USDC" && !chk.hasUsdcTrust;
   await authorizeTx({
-    badge: `1-TX HORIZON SWAP · ${net.label.toUpperCase()}`,
+    badge: `1-TX SWAP · ${swapSourceLabel().toUpperCase()} · ${net.label.toUpperCase()}`,
     title: `Swap ${amt} ${from} → ${to}`,
     rows: [
-      ["Account", `Checking (${shortAddr(state.ownerPub)})`],
+      ["Source", `Swap from ${swapSourceLabel()} (${shortAddr(swapSourceAddress())})`],
       ["You Pay", `-${amt.toFixed(2)} ${from}`],
       ["Est. Receive", `~${Number(q.estimatedOut).toFixed(4)} ${to}`],
       ["Min Receive", `${q.minOut} ${to} (${(state.swapSlippageBps / 100).toFixed(1)}% slip)`],
@@ -2402,7 +2975,7 @@ el("btn-swap-exec").addEventListener("click", () => guard(async () => {
 
     const { hash } = await submitClassicHorizonTx(S, kp, ops, `1-TX Swap ${amt} ${from} → ${to}`, net);
     recordSessionTx(`Swap ${amt} ${from} → ${to}`, hash);
-    toast(`✓ Swapped ${amt} ${from} → ${to} in 1 TX!`);
+    toast(`✓ Swapped ${amt} ${from} → ${to} in 1 TX (Standard)`);
     await refreshAll();
     await refreshSwapQuote();
   } finally {
@@ -2886,7 +3459,7 @@ el("btn-rec-copy-seed").addEventListener("click", async () => {
 el("btn-rec-copy-sk").addEventListener("click", async () => {
   if (!tempRevealedSecrets.ownerSecret) return;
   await navigator.clipboard.writeText(tempRevealedSecrets.ownerSecret);
-  toast("Copied Stellar Checking Secret (S…)");
+  toast("Copied Stellar Standard Secret (S…)");
 });
 el("btn-rec-copy-cid").addEventListener("click", async () => {
   if (!state.walletId) return;
@@ -3157,9 +3730,17 @@ async function boot() {
   document.querySelectorAll(".lang-opt").forEach((x) => x.classList.toggle("primary", x.dataset.lang === code));
   await hydrateAddressBook();
 
-  const loc = await chrome.storage.local.get(["autoLockMinutes", "bellNetwork"]);
+  const loc = await chrome.storage.local.get(["autoLockMinutes", "bellNetwork", "bellSwapFrom", "bellActivityFilter"]);
   if (loc.autoLockMinutes) el("pref-autolock").value = String(loc.autoLockMinutes);
   state.networkId = loc.bellNetwork === "mainnet" ? "mainnet" : "testnet";
+  // v4.2 preferences: swap source + activity filter survive a popup close (same local-storage
+  // pattern as autoLockMinutes / bellNetwork). A persisted "vault" source is dropped only when it
+  // is blocked at load time — nothing silently changes source in the middle of a flow.
+  state.swapFrom = loc.bellSwapFrom === "vault" ? "vault" : "standard";
+  if (state.swapFrom === "vault" && !swapVaultState().usable) state.swapFrom = "standard";
+  state.activityFilter = ["all", "in", "out", "vault"].includes(loc.bellActivityFilter) ? loc.bellActivityFilter : "all";
+  syncActivityFilterChips();
+  renderSwapSourceUi();
   renderNetworkPill();
 
   const sess = await chrome.storage.session.get(["activeWallet", "sessionAccounts"]);

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bell Wallet App — Smart Wallet on Stellar Protocol 30</title>
-  <meta name="description" content="Bell Wallet v4.1.1 — Non-custodial smart wallet on Stellar Protocol 30 with Passkey spending, post-quantum ML-DSA-44 Shield, live Yield Pool, DEX Swap, x402 AI Agents & NFC Shamir.">
+  <meta name="description" content="Bell Wallet v4.2.0 — Non-custodial smart wallet on Stellar Protocol 30 with Passkey spending, post-quantum ML-DSA-44 Shield, live Yield Pool, DEX Swap, x402 AI Agents & NFC Shamir.">
   <meta name="theme-color" content="#06090f">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
-  <link rel="stylesheet" href="../tokens.css?v=4.1.3">
-  <link rel="stylesheet" href="../styles.css?v=4.1.3">
+  <link rel="stylesheet" href="../tokens.css?v=4.2.0">
+  <link rel="stylesheet" href="../styles.css?v=4.2.0">
 </head>
 <body>
   <header class="topbar">
@@ -21,7 +21,7 @@
       <a class="brand" href="../">
         <img src="../assets/logo.svg" alt="Bell Wallet" width="28" height="28">
         <span>Bell <b>Wallet</b></span>
-        <span class="ver-tag">v4.1.1</span>
+        <span class="ver-tag">v4.2.0</span>
       </a>
 
       <div class="top-links">
@@ -70,7 +70,6 @@
         <button type="button" class="btn primary" id="btn-create" data-i18n="btn_create">Create Wallet (30 XLM)</button>
         <button type="button" class="btn secondary sm" id="btn-pin-unlock" style="display:none;" data-i18n="btn_pin_unlock">Unlock Passcode / PIN</button>
         <button type="button" class="btn ghost sm" id="btn-import" data-i18n="btn_import">Restore .bellkey.json</button>
-        <button type="button" class="btn ghost sm only-when-wallet" id="btn-export" disabled data-i18n="btn_export">Backup Key</button>
         <input type="file" id="file-import" accept=".json,.bellkey.json" hidden>
       </div>
       <div class="empty-pillars">
@@ -82,39 +81,58 @@
 
     <!-- Wallet Dashboard (hidden in Simple Empty State until wallet exists or Pro Mode is selected) -->
     <div class="dashboard-shell">
+      <nav class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="home" data-i18n="tab_home">Overview</button>
+        <button type="button" class="tab" data-tab="swap" data-i18n="tab_swap">Swap</button>
+        <button type="button" class="tab" data-tab="shield" data-i18n="tab_shield">Shield &amp; Fast Exit</button>
+        <button type="button" class="tab" data-tab="recovery" data-i18n="tab_rec">Recovery &amp; NFC</button>
+        <button type="button" class="tab" data-tab="subcards" data-i18n="tab_sub">Sub-Cards &amp; DEX</button>
+        <button type="button" class="tab" data-tab="inherit" data-i18n="tab_inh">Inheritance &amp; Watchdog</button>
+        <button type="button" class="tab" data-tab="settings" data-i18n="tab_set">Settings</button>
+      </nav>
+
+      <!-- Hairline account-context row (mode · passkey · inheritance) -->
       <section class="meta-grid" aria-label="Account overview">
-        <div class="meta-box"><span data-i18n="m_lbl1">Wallet Contract</span><strong id="m-wallet">—</strong></div>
         <div class="meta-box"><span data-i18n="m_lbl2">Mode &amp; Quorum</span><strong id="m-mode">STANDARD</strong></div>
         <div class="meta-box"><span data-i18n="m_lbl3">Passkey &amp; PIN</span><strong id="m-passkey">—</strong></div>
         <div class="meta-box"><span data-i18n="m_lbl4">Inheritance / Yield</span><strong id="m-checkin">—</strong></div>
       </section>
 
-      <nav class="tabs" role="tablist">
-        <button type="button" class="tab active" data-tab="home" data-i18n="tab_home">Overview</button>
-        <button type="button" class="tab" data-tab="shield" data-i18n="tab_shield">Shield &amp; Fast Exit</button>
-        <button type="button" class="tab" data-tab="recovery" data-i18n="tab_rec">Recovery &amp; NFC</button>
-        <button type="button" class="tab" data-tab="subcards" data-i18n="tab_sub">Sub-Cards &amp; DEX</button>
-        <button type="button" class="tab" data-tab="inherit" data-i18n="tab_inh">Inheritance &amp; Watchdog</button>
-      </nav>
-
-      <!-- TAB 1: OVERVIEW -->
+      <!-- TAB: OVERVIEW -->
       <section id="pane-home" class="pane active">
-        <div class="grid-2 section-gap">
-          <div class="card">
-            <div class="row-between">
-              <h3 data-i18n="p1_h3">Balance &amp; Receive</h3>
-              <span id="phase-badge" class="badge">Active</span>
+        <!-- Net worth hero -->
+        <section class="card net-card" aria-label="Net worth">
+          <div class="net-head">
+            <div class="net-main">
+              <span class="net-eyebrow" data-i18n="net_eyebrow">Net worth</span>
+              <div class="balance-big tabular" id="bal-xlm">— XLM</div>
+              <p class="muted tabular" id="bal-primary">Primary/USDC: — · Yield: — · 0 extra tokens</p>
             </div>
-            <div class="balance-big tabular" id="bal-xlm">— XLM</div>
-            <p class="muted" id="bal-primary">Primary/USDC: — · Yield: — · 0 extra tokens</p>
+            <span id="phase-badge" class="badge">Active</span>
+          </div>
 
-            <div class="limit-block">
-              <div class="row-between limit-meta">
-                <span class="muted" data-i18n="lim_lbl">Today's spending allowance</span>
-                <strong id="limit-txt" class="mono">Unrestricted</strong>
+          <div class="limit-block">
+            <div class="row-between limit-meta">
+              <span class="muted" data-i18n="lim_lbl">Today's spending allowance</span>
+              <strong id="limit-txt" class="mono">Unrestricted</strong>
+            </div>
+            <div class="meter" id="limit-meter"><span id="limit-bar"></span></div>
+            <p class="muted sub-note" id="limit-sub" data-i18n="lim_sub">Enable Quantum Shield to enforce daily and unknown-address caps.</p>
+          </div>
+        </section>
+
+        <!-- Two accounts: Standard (G…) receiving wallet · Quantum Vault (C…) contract -->
+        <div class="acct-grid section-gap">
+          <article class="card acct-card" data-acct="standard">
+            <div class="acct-head">
+              <div class="acct-id">
+                <span class="acct-mark" aria-hidden="true">G</span>
+                <div>
+                  <strong class="acct-title" data-i18n="acct_standard_t">Standard</strong>
+                  <span class="acct-sub" data-i18n="acct_standard_p">Everyday spending · Mainnet &amp; Testnet</span>
+                </div>
               </div>
-              <div class="meter" id="limit-meter"><span id="limit-bar"></span></div>
-              <p class="muted sub-note" id="limit-sub" data-i18n="lim_sub">Enable Quantum Shield to enforce daily and unknown-address caps.</p>
+              <span class="chip" data-i18n="chip_addr_g">G…</span>
             </div>
 
             <div class="qr-panel">
@@ -125,80 +143,156 @@
                 <strong data-i18n="qr_title">Stellar SEP-7 Receive QR</strong>
                 <p class="muted mono qr-addr-txt" id="qr-addr">Create a wallet to generate QR</p>
                 <div class="action-row">
-                  <button type="button" class="btn secondary sm" id="btn-copy-addr" disabled data-i18n="btn_copy_addr">Copy Address</button>
-                  <button type="button" class="btn ghost sm" id="btn-deposit" disabled data-i18n="btn_deposit">+ Deposit 10 XLM</button>
+                  <button type="button" class="btn ghost xs" id="btn-copy-addr" disabled data-i18n="btn_copy_addr">Copy Address</button>
+                  <button type="button" class="btn ghost xs" id="btn-deposit" disabled data-i18n="btn_deposit">+ Deposit 10 XLM</button>
                 </div>
               </div>
             </div>
+          </article>
 
-            <div class="divider-block">
-              <span class="sub-label" data-i18n="emg_lbl">Emergency Controls</span>
-              <div class="action-row">
-                <button type="button" class="btn danger sm" id="btn-panic" disabled data-i18n="btn_panic">Panic Freeze</button>
-                <button type="button" class="btn danger sm" id="btn-duress" disabled data-i18n="btn_duress">Duress Lock</button>
-                <button type="button" class="btn ok sm" id="btn-unfreeze" disabled data-i18n="btn_unfreeze">Unfreeze (ML-DSA-44)</button>
+          <article class="card acct-card" data-acct="vault">
+            <div class="acct-head">
+              <div class="acct-id">
+                <span class="acct-mark is-vault" aria-hidden="true">C</span>
+                <div>
+                  <strong class="acct-title" data-i18n="acct_vault_t">Quantum Vault</strong>
+                  <span class="acct-sub" data-i18n="acct_vault_p">Post-quantum savings · Protocol 30</span>
+                </div>
               </div>
+              <span class="chip" data-i18n="chip_addr_c">C…</span>
             </div>
+
+            <div class="acct-contract">
+              <span class="acct-k" data-i18n="m_lbl1">Wallet Contract</span>
+              <strong id="m-wallet" class="mono">—</strong>
+            </div>
+            <p class="muted sub-note" data-i18n="acct_vault_note">Protected by ML-DSA-44 with per-asset daily and unknown-recipient caps when the Shield is on.</p>
+            <div class="action-row">
+              <button type="button" class="btn ghost xs" data-goto="shield" data-i18n="btn_vault_ctrl">Manage Shield</button>
+              <button type="button" class="btn ghost xs" data-goto="subcards" data-i18n="btn_vault_yield">Yield &amp; Bridge</button>
+            </div>
+          </article>
+        </div>
+
+        <!-- Send -->
+        <section class="card section-gap" aria-label="Send">
+          <div class="row-between">
+            <h3 data-i18n="p2_h3">Send &amp; Pre-Flight Guard</h3>
+            <button type="button" class="btn ghost xs" id="btn-scan-qr">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"/></svg>
+              <span data-i18n="btn_scan_qr">Scan QR</span>
+            </button>
           </div>
 
-          <div class="card">
-            <h3 data-i18n="p2_h3">Send &amp; Pre-Flight Guard</h3>
-            <div class="field">
-              <div class="row-between">
+          <div class="send-grid">
+            <div>
+              <div class="field">
                 <label for="send-to" data-i18n="lbl_send_to">Recipient (G… or C…)</label>
-                <button type="button" class="btn ghost xs" id="btn-scan-qr">
-                  <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"/></svg>
-                  <span data-i18n="btn_scan_qr">Scan QR</span>
-                </button>
+                <input id="send-to" type="text" placeholder="G… or C…" spellcheck="false">
               </div>
-              <input id="send-to" type="text" placeholder="G… or C…" spellcheck="false">
-            </div>
-            <div class="field">
-              <label for="send-amt" data-i18n="lbl_send_amt">Amount (XLM)</label>
-              <input id="send-amt" type="number" step="0.5" min="0.5" value="2">
+              <div class="field">
+                <label for="send-amt" data-i18n="lbl_send_amt">Amount (XLM)</label>
+                <input id="send-amt" type="number" step="0.5" min="0.5" value="2">
+              </div>
             </div>
 
             <div id="preflight-box" class="callout">
               <strong id="pf-title" class="is-info">Pre-Flight Guard</strong>
               <div id="pf-detail" class="muted">Enter a recipient to simulate trust and budget rules.</div>
             </div>
-
-            <div class="action-row section-gap-sm">
-              <button type="button" class="btn primary sm" id="btn-send-owner" disabled data-i18n="btn_send_owner">Send (Owner)</button>
-              <button type="button" class="btn ok sm" id="btn-send-passkey" disabled data-i18n="btn_send_passkey">Send Passkey (0 Gas)</button>
-              <button type="button" class="btn secondary sm" id="btn-send-pq" disabled data-i18n="btn_send_pq">PQ Vault Spend</button>
-            </div>
-
-            <div class="divider-block">
-              <strong class="sub-heading" data-i18n="pin_title">Local Passcode / PIN &amp; Duress Vault</strong>
-              <p class="muted sub-note" data-i18n="pin_desc">Encrypted locally with Memory-Hard 4MB + 600k PBKDF2-SHA256 &amp; AES-256-GCM. Optional Duress PIN opens a 12.5 XLM decoy.</p>
-              <div class="grid-2 compact-gap">
-                <input id="pin-main" type="text" inputmode="numeric" maxlength="6" placeholder="Main PIN (6 digits)" data-i18n-ph="ph_pin_main">
-                <input id="pin-duress" type="text" inputmode="numeric" maxlength="6" placeholder="Duress PIN (optional)" data-i18n-ph="ph_pin_duress">
-              </div>
-              <div class="action-row">
-                <button type="button" class="btn secondary sm" id="btn-save-pin" disabled data-i18n="btn_save_pin">Save Local PIN</button>
-                <button type="button" class="btn ghost sm" id="btn-test-pin" data-i18n="btn_test_pin">Test Unlock</button>
-              </div>
-            </div>
           </div>
-        </div>
 
-        <div class="card">
-          <div class="row-between section-gap-xs">
-            <h3 data-i18n="log_h3">On-Chain Activity</h3>
+          <div class="action-row">
+            <button type="button" class="btn primary sm" id="btn-send-owner" disabled data-i18n="btn_send_owner">Send (Owner)</button>
+            <button type="button" class="btn ok sm" id="btn-send-passkey" disabled data-i18n="btn_send_passkey">Send Passkey (0 Gas)</button>
+            <button type="button" class="btn secondary sm" id="btn-send-pq" disabled data-i18n="btn_send_pq">PQ Vault Spend</button>
+          </div>
+        </section>
+
+        <!-- Activity: date-grouped feed (day headers + normalised rows are rendered by wallet.js) -->
+        <section class="card act-card" aria-label="Activity">
+          <div class="act-head">
+            <div>
+              <h3 data-i18n="log_h3">On-Chain Activity</h3>
+              <p class="muted act-sub" data-i18n="act_sub">Grouped by day · Horizon account history and Quantum Vault contract events.</p>
+            </div>
             <button type="button" class="btn ghost xs" id="btn-load-history">
               <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 11-2.6-6.4L21 8m0-5v5h-5"/></svg>
               <span data-i18n="btn_load_hist">Load Horizon History</span>
             </button>
           </div>
-          <ul id="wallet-log" class="log-list">
-            <li class="log-info"><span>Bell Wallet v4.1.1 · Stellar Protocol 30 Testnet ready.</span></li>
-          </ul>
-        </div>
+
+          <div class="act-toolbar">
+            <div id="activity-filter" class="act-filters" role="group" aria-label="Filter activity">
+              <button type="button" class="act-chip active" data-filter="all" data-i18n="act_f_all">All</button>
+              <button type="button" class="act-chip" data-filter="in" data-i18n="act_f_in">Received</button>
+              <button type="button" class="act-chip" data-filter="out" data-i18n="act_f_out">Sent</button>
+              <button type="button" class="act-chip" data-filter="vault" data-i18n="act_f_vault">Vault</button>
+            </div>
+          </div>
+
+          <div id="activity-list" class="act-list" data-act-filter="all">
+            <ul id="wallet-log" class="log-list act-legacy"></ul>
+            <div id="activity-empty" class="act-empty">
+              <div class="act-empty-base">
+                <strong data-i18n="act_empty_t">No activity yet</strong>
+                <p class="muted" data-i18n="act_empty_p">Load on-chain history to see sends, receives and Quantum Vault calls grouped by day.</p>
+              </div>
+              <p class="muted act-empty-filter" data-i18n="act_empty_filter_p">No activity matches this filter.</p>
+            </div>
+          </div>
+        </section>
       </section>
 
-      <!-- TAB 2: QUANTUM SHIELD & FAST EXIT -->
+      <!-- TAB: SWAP (source selector + Horizon DEX path payment) -->
+      <section id="pane-swap" class="pane">
+        <section class="card" aria-label="Swap">
+          <div class="row-between">
+            <h3 data-i18n="swap_h">Swap</h3>
+            <span class="badge" data-i18n="swap_net">Horizon DEX · Testnet</span>
+          </div>
+
+          <div class="swap-seg-wrap">
+            <span class="acct-k" id="swap-seg-lbl" data-i18n="swap_src_lbl">Swap from</span>
+            <div id="swap-account-seg" class="swap-seg" role="group" aria-labelledby="swap-seg-lbl">
+              <button type="button" id="swap-acct-standard" class="swap-acct active" data-acct="standard" aria-pressed="true">
+                <strong data-i18n="swap_src_standard">Standard</strong>
+                <span class="swap-acct-sub mono">G…</span>
+              </button>
+              <button type="button" id="swap-acct-vault" class="swap-acct" data-acct="vault" aria-pressed="false" aria-disabled="true" disabled>
+                <strong data-i18n="swap_src_vault">Quantum Vault</strong>
+                <span class="swap-acct-sub mono">C…</span>
+              </button>
+            </div>
+          </div>
+
+          <p class="swap-note" id="swap-account-note" data-i18n="swap_vault_note">Vault swaps need a contract swap entry point — this contract only moves single assets on-chain. Withdraw to Standard, swap there, then deposit back.</p>
+
+          <div class="divider-block">
+            <div id="oracle-guard-box" class="callout">
+              <strong id="oracle-title" class="is-ok">Oracle Price Guard…</strong>
+              <div id="oracle-detail" class="muted">Stellar Horizon XLM/USDC · Peg Guard.</div>
+            </div>
+
+            <strong class="sub-heading" data-i18n="dex_title">Stellar DEX Swap (1% Slippage Guard)</strong>
+            <div class="grid-2 compact-gap">
+              <select id="dex-pair">
+                <option value="XLM:USDC">XLM → USDC</option>
+                <option value="USDC:XLM">USDC → XLM</option>
+                <option value="XLM:EURC">XLM → EURC</option>
+              </select>
+              <input id="dex-amt" type="number" min="1" step="1" value="10" placeholder="10">
+            </div>
+            <p class="muted mono sub-note tabular" id="dex-quote-out">—</p>
+            <div class="action-row">
+              <button type="button" class="btn ghost sm" id="btn-dex-quote" data-i18n="btn_dex_q">Refresh Quote</button>
+              <button type="button" class="btn ok sm" id="btn-dex-swap" disabled data-i18n="btn_dex_s">Swap DEX</button>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- TAB: QUANTUM SHIELD & FAST EXIT -->
       <section id="pane-shield" class="pane">
         <div class="grid-2 section-gap">
           <div class="card">
@@ -272,7 +366,7 @@
         </div>
       </section>
 
-      <!-- TAB 3: RECOVERY & NFC (PRO) -->
+      <!-- TAB: RECOVERY & NFC (PRO) -->
       <section id="pane-recovery" class="pane">
         <div class="grid-2 section-gap">
           <div class="card">
@@ -301,7 +395,7 @@
         </div>
       </section>
 
-      <!-- TAB 4: SUB-CARDS, X402, DEX & YIELD (PRO) -->
+      <!-- TAB: SUB-CARDS, X402, BRIDGE & YIELD (PRO) -->
       <section id="pane-subcards" class="pane">
         <div class="grid-2 section-gap">
           <div class="card">
@@ -318,27 +412,10 @@
           </div>
 
           <div class="card">
-            <h3 data-i18n="dex_h3">Oracle Guard, DEX Swap &amp; Auto-Yield</h3>
-            <div id="oracle-guard-box" class="callout section-gap-sm">
-              <strong id="oracle-title" class="is-ok">Oracle Price Guard…</strong>
-              <div id="oracle-detail" class="muted">Stellar Horizon XLM/USDC · Peg Guard.</div>
-            </div>
-
-            <div class="divider-block">
-              <strong class="sub-heading" data-i18n="dex_title">Stellar DEX Swap (1% Slippage Guard)</strong>
-              <div class="grid-2 compact-gap">
-                <select id="dex-pair">
-                  <option value="XLM:USDC">XLM → USDC</option>
-                  <option value="USDC:XLM">USDC → XLM</option>
-                  <option value="XLM:EURC">XLM → EURC</option>
-                </select>
-                <input id="dex-amt" type="number" min="1" step="1" value="10" placeholder="10">
-              </div>
-              <p class="muted mono sub-note" id="dex-quote-out">—</p>
-              <div class="action-row">
-                <button type="button" class="btn ghost sm" id="btn-dex-quote" data-i18n="btn_dex_q">Refresh Quote</button>
-                <button type="button" class="btn ok sm" id="btn-dex-swap" disabled data-i18n="btn_dex_s">Swap DEX</button>
-              </div>
+            <h3 data-i18n="dex_h3">Cross-Chain Bridge &amp; Auto-Yield</h3>
+            <p class="muted section-gap-sm" data-i18n="dex_move_note">Swaps now live in the Swap tab, where you can pick the Standard account as the source.</p>
+            <div class="action-row section-gap-sm">
+              <button type="button" class="btn secondary sm" data-goto="swap" data-i18n="btn_open_swap">Open Swap</button>
             </div>
 
             <div class="divider-block">
@@ -363,7 +440,7 @@
         </div>
       </section>
 
-      <!-- TAB 5: INHERITANCE & WATCHDOG (PRO) -->
+      <!-- TAB: INHERITANCE & WATCHDOG (PRO) -->
       <section id="pane-inherit" class="pane">
         <div class="grid-2 section-gap">
           <div class="card">
@@ -426,10 +503,118 @@
           </div>
         </div>
       </section>
+
+      <!-- TAB: SETTINGS (grouped rows · chevrons · destructive last) -->
+      <section id="pane-settings" class="pane">
+        <div class="set-group">
+          <h4 class="set-h" data-i18n="set_g_prefs">Preferences</h4>
+          <div class="set-list">
+            <div class="set-row">
+              <div class="set-row-main">
+                <span class="set-lbl" data-i18n="set_lang_lbl">Language</span>
+                <span class="set-help" data-i18n="set_lang_help">Applies to the web app and mobile build.</span>
+              </div>
+              <div class="seg-group" role="group" aria-label="Language">
+                <button type="button" class="lang-btn active" data-lang="en">EN</button>
+                <button type="button" class="lang-btn" data-lang="vi">VI</button>
+              </div>
+            </div>
+            <div class="set-row">
+              <div class="set-row-main">
+                <span class="set-lbl" data-i18n="set_ux_lbl">Interface</span>
+                <span class="set-help" data-i18n="set_ux_help">Simple hides recovery, sub-cards and inheritance tools.</span>
+              </div>
+              <div class="seg-group" role="group" aria-label="Interface Mode">
+                <button type="button" class="seg-btn set-ux active" data-ux="simple" data-i18n="set_ux_simple">Simple</button>
+                <button type="button" class="seg-btn set-ux" data-ux="pro" data-i18n="set_ux_pro">Pro</button>
+              </div>
+            </div>
+            <div class="set-row">
+              <div class="set-row-main">
+                <span class="set-lbl" data-i18n="set_net_lbl">Network</span>
+                <span class="set-help" data-i18n="set_net_val">Stellar Testnet · Protocol 30</span>
+              </div>
+              <span class="set-val mono">v4.2.0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="set-group">
+          <h4 class="set-h" data-i18n="set_g_security">Security</h4>
+          <div class="set-list">
+            <div class="set-row-block">
+              <div class="set-row-main">
+                <span class="set-lbl" data-i18n="pin_title">Local Passcode / PIN &amp; Duress Vault</span>
+                <span class="set-help" data-i18n="pin_desc">Encrypted locally with Memory-Hard 4MB + 600k PBKDF2-SHA256 &amp; AES-256-GCM. Optional Duress PIN opens a 12.5 XLM decoy.</span>
+              </div>
+              <div class="grid-2 compact-gap set-fields">
+                <input id="pin-main" type="text" inputmode="numeric" maxlength="6" placeholder="Main PIN (6 digits)" data-i18n-ph="ph_pin_main">
+                <input id="pin-duress" type="text" inputmode="numeric" maxlength="6" placeholder="Duress PIN (optional)" data-i18n-ph="ph_pin_duress">
+              </div>
+              <div class="action-row">
+                <button type="button" class="btn secondary sm" id="btn-save-pin" disabled data-i18n="btn_save_pin">Save Local PIN</button>
+                <button type="button" class="btn ghost sm" id="btn-test-pin" data-i18n="btn_test_pin">Test Unlock</button>
+              </div>
+            </div>
+
+            <button type="button" class="set-row set-nav" data-goto="shield">
+              <div class="set-row-main">
+                <span class="set-lbl" data-i18n="s1_h3">Quantum Shield &amp; Trusted Contacts</span>
+                <span class="set-help" data-i18n="set_shield_help">Daily caps, unknown-recipient limits and trusted addresses.</span>
+              </div>
+              <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="set-row set-nav" data-goto="recovery">
+              <div class="set-row-main">
+                <span class="set-lbl" data-i18n="r1_h3">2-of-3 Social Recovery Guardians</span>
+                <span class="set-help" data-i18n="set_rec_help">Guardian quorum, owner rotation and Shamir / NFC cold card.</span>
+              </div>
+              <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="set-row set-nav" data-goto="inherit">
+              <div class="set-row-main">
+                <span class="set-lbl" data-i18n="i2_h3">24/7 Watchdog &amp; Contract Inspector</span>
+                <span class="set-help" data-i18n="set_wd_help">Watchdog alerts, relayer health and on-chain status.</span>
+              </div>
+              <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="set-group">
+          <h4 class="set-h" data-i18n="set_g_data">Backup &amp; Recovery</h4>
+          <div class="set-list">
+            <button type="button" class="set-row set-nav only-when-wallet" id="btn-export" disabled>
+              <div class="set-row-main">
+                <span class="set-lbl" data-i18n="btn_export">Backup Key</span>
+                <span class="set-help" data-i18n="set_backup_help">Export an encrypted .bellkey.json snapshot of this wallet.</span>
+              </div>
+              <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="set-row set-nav">
+              <div class="set-row-main">
+                <span class="set-lbl" data-i18n="btn_import">Restore .bellkey.json</span>
+                <span class="set-help" data-i18n="set_restore_help">Restore from a snapshot — the file picker lives in the wallet header.</span>
+              </div>
+              <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="set-group is-danger">
+          <h4 class="set-h" data-i18n="set_g_danger">Danger zone</h4>
+          <p class="set-help" data-i18n="set_danger_help">These actions take effect on-chain immediately. Use them only if you believe the wallet is compromised.</p>
+          <div class="action-row section-gap-xs">
+            <button type="button" class="btn danger sm" id="btn-panic" disabled data-i18n="btn_panic">Panic Freeze</button>
+            <button type="button" class="btn danger sm" id="btn-duress" disabled data-i18n="btn_duress">Duress Lock</button>
+            <button type="button" class="btn ok sm" id="btn-unfreeze" disabled data-i18n="btn_unfreeze">Unfreeze (ML-DSA-44)</button>
+          </div>
+        </div>
+      </section>
     </div>
 
     <footer class="app-foot">
-      <span>Bell Wallet v4.1.1 · Stellar Protocol 30</span>
+      <span>Bell Wallet v4.2.0 · Stellar Protocol 30</span>
       <div class="app-foot-links">
         <a href="../" data-i18n="back_home">Homepage</a>
         <a href="/">Bell Vault Pro</a>
@@ -440,8 +625,8 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite">OK</div>
   <script src="../vendor/stellar-sdk.min.js"></script>
-  <script type="module" src="./i18n.js?v=4.1.3"></script>
-  <script type="module" src="./native-bridge.js?v=4.1.3"></script>
-  <script type="module" src="../wallet.js?v=4.1.3"></script>
+  <script type="module" src="./i18n.js?v=4.2.0"></script>
+  <script type="module" src="./native-bridge.js?v=4.2.0"></script>
+  <script type="module" src="../wallet.js?v=4.2.0"></script>
 </body>
 </html>

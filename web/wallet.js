@@ -1,5 +1,5 @@
 import { ml_dsa44 } from "./vendor/pq-bundle.js";
-import { WALLET_CONFIG } from "./config.js?v=4.1.3";
+import { WALLET_CONFIG } from "./config.js?v=4.2.0";
 import {
   decryptPayload,
   encryptPayload,
@@ -14,7 +14,7 @@ import {
   shamirSplit2of3,
   toHex,
   unlockPinVault,
-} from "./crypto-ux.js?v=4.1.3";
+} from "./crypto-ux.js?v=4.2.0";
 
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
 const CONTEXT_BYTES = new TextEncoder().encode("bell-wallet-v2");
@@ -1204,15 +1204,30 @@ async function refreshOracleAndDex() {
 el("btn-dex-quote")?.addEventListener("click", refreshOracleAndDex);
 el("dex-pair")?.addEventListener("change", refreshOracleAndDex);
 el("dex-amt")?.addEventListener("input", refreshOracleAndDex);
+// v4.2: swap source state (Standard G… only; Quantum Vault has no on-chain swap entry point)
+let webSwapFrom = "standard";
+try { webSwapFrom = localStorage.getItem("bell_wallet_swap_from") === "vault" ? "vault" : "standard"; } catch {}
+if (typeof document !== "undefined") {
+  document.addEventListener("bell:swap-source", (ev) => {
+    const next = ev?.detail?.from === "vault" ? "vault" : "standard";
+    if (next === "vault") return;
+    webSwapFrom = next;
+  });
+}
+
 el("btn-dex-swap")?.addEventListener("click", () => guard(async () => {
+  if (webSwapFrom === "vault") {
+    throw new Error("Vault swaps require a contract swap entry point — swap from Standard (G…), then deposit back.");
+  }
+  const srcShort = state.ownerKp ? `Standard (${state.ownerKp.publicKey().slice(0, 6)}…)` : "Standard (G…)";
   const pair = (el("dex-pair").value || "XLM:USDC").split(":");
   const amt = Number(el("dex-amt").value || 10);
   const q = await (await fetch(`${API_BASE}/api/dex/quote?from=${encodeURIComponent(pair[0])}&to=${encodeURIComponent(pair[1])}&amount=${encodeURIComponent(amt)}`)).json();
   if (!q.ok) throw new Error(q.error || "Không lấy được tỷ giá DEX");
   if (q.pegStatus !== "HEALTHY") throw new Error("Oracle Price Guard đang bật cảnh báo lệch peg — đã chặn Swap!");
   if (!q.testnetPoolAvailable) {
-    log(`✓ Pre-Flight DEX Swap: ${q.amountIn} ${q.from} → ${q.estimatedOut} ${q.to} (Min ${q.minOut} · Slippage 1%)`);
-    toast(`Pre-Flight Swap hợp lệ: ${q.amountIn} ${q.from} ≈ ${q.estimatedOut} ${q.to}`);
+    log(`✓ Pre-Flight DEX Swap [${srcShort}]: ${q.amountIn} ${q.from} → ${q.estimatedOut} ${q.to} (Min ${q.minOut} · Slippage 1%)`);
+    toast(`Pre-Flight Swap (${srcShort}): ${q.amountIn} ${q.from} ≈ ${q.estimatedOut} ${q.to}`);
     return;
   }
   const sdk = getSdk();
@@ -1227,8 +1242,8 @@ el("btn-dex-swap")?.addEventListener("click", () => guard(async () => {
       destMin: q.minOut.toFixed(7),
       path: [],
     }),
-  ], `Stellar DEX Swap ${amt} XLM → USDC`);
-  toast(`Swap thành công ${amt} XLM → USDC!`);
+  ], `Stellar DEX Swap [${srcShort}] ${amt} XLM → USDC`);
+  toast(`Swap thành công (${srcShort}): ${amt} XLM → USDC!`);
 }));
 refreshOracleAndDex();
 
@@ -1256,17 +1271,118 @@ el("btn-ux-simple")?.addEventListener("click", () => applyUxMode("simple"));
 el("btn-ux-pro")?.addEventListener("click", () => applyUxMode("pro"));
 applyUxMode((typeof localStorage !== "undefined" && localStorage.getItem("bell_wallet_ux_mode")) || "simple");
 
-// v3.0: Live Persistent On-Chain History from Stellar Horizon (/api/history)
+// v3.0 + v4.2: Live Persistent On-Chain History rendered into normalised #activity-list
+function renderWebActivityList(items, acct) {
+  const list = el("activity-list");
+  if (!list) return false;
+  const seen = new Set();
+  const rows = [];
+  for (const it of items) {
+    const hash = String(it.hash || "");
+    if (hash && seen.has(hash)) continue;
+    if (hash) seen.add(hash);
+    const ts = Date.parse(it.createdAt || it.ts || "") || Date.now();
+    const d = new Date(ts);
+    const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const isVault = Boolean(it.contractId || (it.fn && /vault|shield|deposit|yield|subcard|exit/i.test(String(it.fn))));
+    const isOut = Boolean(it.from && acct && it.from === acct && (!it.to || it.to !== acct));
+    const isIn = Boolean(it.to && acct && it.to === acct && (!it.from || it.from !== acct));
+    const dir = isVault && it.fn === "deposit" ? "self" : isOut ? "out" : isIn ? "in" : "self";
+    const src = isVault ? "vault" : "standard";
+    const ok = it.successful !== false && it.ok !== false;
+    const amtNum = it.amount != null ? Number(it.amount) : NaN;
+    const amtText = Number.isFinite(amtNum)
+      ? `${dir === "out" ? "−" : dir === "in" ? "+" : ""}${amtNum.toFixed(2)} ${it.asset || "XLM"}`
+      : "—";
+    const timeText = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    rows.push({ hash, ts, dayKey, dir, src, ok, title: it.fn || it.type || "Transaction", amtText, timeText, cp: it.to && it.to !== acct ? it.to : (it.from && it.from !== acct ? it.from : "") });
+  }
+  rows.sort((a, b) => b.ts - a.ts);
+  list.replaceChildren();
+  const today = new Date();
+  const yest = new Date(today.getTime() - 86400000);
+  const fmtKey = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  const todayKey = fmtKey(today);
+  const yestKey = fmtKey(yest);
+  const groups = new Map();
+  for (const r of rows) {
+    if (!groups.has(r.dayKey)) groups.set(r.dayKey, []);
+    groups.get(r.dayKey).push(r);
+  }
+  for (const [dayKey, g] of groups) {
+    const dayLi = document.createElement("li");
+    dayLi.className = "act-day";
+    const lbl = document.createElement("span");
+    lbl.textContent = dayKey === todayKey ? "Today" : dayKey === yestKey ? "Yesterday" : dayKey;
+    const cnt = document.createElement("span");
+    cnt.className = "act-day-count";
+    cnt.textContent = String(g.length);
+    dayLi.append(lbl, cnt);
+    list.appendChild(dayLi);
+    for (const r of g) {
+      const li = document.createElement("li");
+      li.className = `act-item is-${r.dir}${r.src === "vault" ? " is-vault" : ""}${r.ok ? "" : " is-err"}`;
+      li.dataset.dir = r.dir;
+      li.dataset.src = r.src;
+      const left = document.createElement("div");
+      left.className = "act-left";
+      const badge = document.createElement("div");
+      badge.className = `act-badge ${r.ok ? "ok" : "err"}`;
+      badge.textContent = r.ok ? (r.dir === "in" ? "↓" : r.dir === "out" ? "↑" : "•") : "!";
+      const meta = document.createElement("div");
+      meta.className = "act-meta";
+      const strong = document.createElement("strong");
+      strong.textContent = r.title;
+      const small = document.createElement("small");
+      const srcTag = r.src === "vault" ? "VAULT" : "STANDARD";
+      small.textContent = `${srcTag}${r.cp ? ` · ${r.cp.slice(0, 6)}…${r.cp.slice(-4)}` : ""} · ${r.timeText}`;
+      meta.append(strong, small);
+      if (r.hash) {
+        const a = document.createElement("a");
+        a.className = "act-hash mono";
+        a.href = `${EXPERT_BASE}/tx/${encodeURIComponent(r.hash)}`;
+        a.target = "_blank";
+        a.rel = "noreferrer";
+        a.title = r.hash;
+        a.textContent = r.hash;
+        meta.appendChild(a);
+      }
+      left.append(badge, meta);
+      const right = document.createElement("div");
+      right.className = "act-right";
+      const amt = document.createElement("span");
+      amt.className = `act-amt tabular${r.amtText === "—" ? " is-muted" : ""}`;
+      amt.textContent = r.amtText;
+      right.appendChild(amt);
+      li.append(left, right);
+      list.appendChild(li);
+    }
+  }
+  const activeChip = document.querySelector("#activity-filter [data-filter].active");
+  if (activeChip) activeChip.click();
+  else {
+    const empty = el("activity-empty");
+    if (empty) empty.hidden = rows.length > 0;
+  }
+  return true;
+}
+
 el("btn-load-history")?.addEventListener("click", () => guard(async () => {
   const acct = state.ownerKp?.publicKey();
   if (!acct) throw new Error("Create or restore a wallet first to query its on-chain history");
   const r = await fetch(`${API_BASE}/api/history?account=${encodeURIComponent(acct)}&limit=15`);
   const d = await r.json();
   if (!r.ok || !d.ok) throw new Error(d.error || "History fetch failed");
-  if (!d.items.length) { toast("No on-chain operations yet"); return; }
-  for (const it of d.items.reverse()) {
-    const lbl = it.amount ? `[Horizon] ${it.type} (${Number(it.amount).toFixed(2)} ${it.asset})` : `[Horizon] ${it.fn || it.type}`;
-    log(lbl, it.hash);
+  if (!d.items.length) {
+    renderWebActivityList([], acct);
+    toast("No on-chain operations yet");
+    return;
+  }
+  if (!renderWebActivityList(d.items, acct)) {
+    for (const it of d.items.reverse()) {
+      const lbl = it.amount ? `[Horizon] ${it.type} (${Number(it.amount).toFixed(2)} ${it.asset})` : `[Horizon] ${it.fn || it.type}`;
+      log(lbl, it.hash);
+    }
   }
   toast(`Loaded ${d.items.length} persistent on-chain operations!`);
 }));
