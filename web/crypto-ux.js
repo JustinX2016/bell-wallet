@@ -1,12 +1,45 @@
-// Bell Wallet v3.0.0 — Offline Hardened Crypto UX Utilities (Zero CDN)
-// * Hardened KDF v3: Memory-Hard 4 MB ROMix + PBKDF2-SHA256 (600,000 iter) + AES-256-GCM (backward-compatible v1/v2!)
-// * Supports Strong Passphrases & 6-Digit PINs + Password Strength Estimator + Multi-Account IndexedDB Vault + Duress PIN
-// * Encrypted Local Address Book (Friendly Labels) + GF(256) Shamir 2-of-3 + Web NFC + Offline ISO/IEC 18004 QR SVG
+// Bell Wallet v3.2.1 — Offline Hardened Crypto UX & Zero-Data-Loss Vault Storage (Zero CDN)
+// * Hardened KDF v3: Memory-Hard 4 MB ROMix + PBKDF2-SHA256 (600,000 iter) + AES-256-GCM (backward-compatible v1/v2/v3!)
+// * Chrome Extension durable SSOT: chrome.storage.local (with automatic legacy IndexedDB migration + 3-slot Copy-on-Write encrypted backups)
+// * Multi-Account Safe Merge + Duress PIN preservation + Durable Address Book + GF(256) Shamir 2-of-3 + Web NFC + Offline QR SVG
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const DB_NAME = "bell_wallet_secure_v2";
 const STORE_NAME = "vaults";
+export const VAULT_SCHEMA_VERSION = 3;
+export const VAULT_STORAGE_KEY = "bell_vault_active";
+export const VAULT_BACKUPS_KEY = "bell_vault_backups";
+export const BOOK_STORAGE_KEY = "bell_address_book_v3";
+const MAX_VAULT_BACKUPS = 3;
+
+function hasChromeLocal() {
+  return typeof globalThis !== "undefined"
+    && typeof globalThis.chrome !== "undefined"
+    && Boolean(globalThis.chrome?.storage?.local?.get && globalThis.chrome?.storage?.local?.set);
+}
+
+function chromeLocalGet(keys) {
+  return new Promise((resolve) => {
+    try {
+      const p = globalThis.chrome.storage.local.get(keys, (res) => resolve(res || {}));
+      if (p && typeof p.then === "function") p.then((r) => resolve(r || {})).catch(() => resolve({}));
+    } catch {
+      resolve({});
+    }
+  });
+}
+
+function chromeLocalSet(obj) {
+  return new Promise((resolve, reject) => {
+    try {
+      const p = globalThis.chrome.storage.local.set(obj, () => resolve());
+      if (p && typeof p.then === "function") p.then(() => resolve()).catch(reject);
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
 
 export function toHex(b) {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -127,9 +160,83 @@ export async function decryptPayload(bundle, passphrase) {
   return JSON.parse(dec.decode(plain));
 }
 
-// ---------- IndexedDB Encrypted PIN Vault + Duress PIN ----------
+// ---------- Durable Multi-Account Snapshot Normalization & Safe Merge ----------
+
+function sanitizeAccount(raw) {
+  if (!raw || typeof raw !== "object" || !raw.walletId) return null;
+  return {
+    name: String(raw.name || "Main Wallet").slice(0, 40),
+    walletId: String(raw.walletId).trim(),
+    ownerSecret: String(raw.ownerSecret || ""),
+    ownerPub: String(raw.ownerPub || ""),
+    pqPkHex: String(raw.pqPkHex || ""),
+    pqSkHex: String(raw.pqSkHex || ""),
+    pqSeedHex: String(raw.pqSeedHex || ""),
+    mode: Number(raw.mode ?? (raw.pqSkHex ? 1 : 0)),
+    frozen: Boolean(raw.frozen),
+    duress: Boolean(raw.duress),
+  };
+}
+
+/**
+ * Merges incoming account(s) into an existing accounts list without EVER dropping
+ * existing wallets or blanking already-saved post-quantum keys.
+ */
+export function mergeVaultAccounts(existingList = [], incoming = []) {
+  const byId = new Map();
+  const order = [];
+  const ingest = (item, preferIncoming = false) => {
+    const acc = sanitizeAccount(item);
+    if (!acc) return;
+    if (!byId.has(acc.walletId)) {
+      order.push(acc.walletId);
+      byId.set(acc.walletId, acc);
+      return;
+    }
+    const prev = byId.get(acc.walletId);
+    const merged = {
+      name: (preferIncoming && acc.name) ? acc.name : (prev.name || acc.name),
+      walletId: prev.walletId,
+      ownerSecret: acc.ownerSecret || prev.ownerSecret,
+      ownerPub: acc.ownerPub || prev.ownerPub,
+      pqPkHex: acc.pqPkHex || prev.pqPkHex,
+      pqSkHex: acc.pqSkHex || prev.pqSkHex,
+      pqSeedHex: acc.pqSeedHex || prev.pqSeedHex,
+      mode: Math.max(Number(prev.mode || 0), Number(acc.mode || 0), (acc.pqSkHex || prev.pqSkHex) ? 1 : 0),
+      frozen: preferIncoming ? Boolean(acc.frozen) : Boolean(prev.frozen),
+      duress: preferIncoming ? Boolean(acc.duress) : Boolean(prev.duress),
+    };
+    byId.set(acc.walletId, merged);
+  };
+  for (const a of (Array.isArray(existingList) ? existingList : [existingList])) ingest(a, false);
+  for (const a of (Array.isArray(incoming) ? incoming : [incoming])) ingest(a, true);
+  return order.map((id) => byId.get(id));
+}
+
+/** Upgrades any v1/v2/v3 decrypted snapshot into a consistent multi-account v3 shape. */
+export function normalizeVaultSnapshot(raw) {
+  if (!raw || typeof raw !== "object") throw new Error("Empty vault snapshot");
+  const baseList = Array.isArray(raw.accounts) && raw.accounts.length ? raw.accounts : [];
+  const topAcc = raw.walletId ? [raw] : [];
+  const accounts = mergeVaultAccounts(baseList, topAcc);
+  if (!accounts.length) throw new Error("Vault snapshot contains no valid accounts");
+  const activeWalletId = accounts.some((a) => a.walletId === raw.activeWalletId)
+    ? raw.activeWalletId
+    : (accounts.some((a) => a.walletId === raw.walletId) ? raw.walletId : accounts[0].walletId);
+  const active = accounts.find((a) => a.walletId === activeWalletId) || accounts[0];
+  return {
+    schemaVersion: VAULT_SCHEMA_VERSION,
+    version: VAULT_SCHEMA_VERSION,
+    activeWalletId: active.walletId,
+    accounts,
+    ...active,
+  };
+}
+
+// ---------- Durable Encrypted PIN Vault (chrome.storage.local SSOT + IndexedDB Fallback + 3-Slot CoW Backups) ----------
 
 function openDb() {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => {
@@ -142,31 +249,130 @@ function openDb() {
   });
 }
 
-export async function savePinVault(snapshot, pin, duressPin = "") {
+async function idbGet(key) {
+  try {
+    const db = await openDb();
+    if (!db) return null;
+    return await new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const req = tx.objectStore(STORE_NAME).get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function idbPut(key, val) {
+  try {
+    const db = await openDb();
+    if (!db) return;
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).put(val, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    /* non-fatal mirror error when chrome.storage.local already persisted */
+  }
+}
+
+async function readVaultRecord() {
+  if (hasChromeLocal()) {
+    const bag = await chromeLocalGet([VAULT_STORAGE_KEY]);
+    if (bag[VAULT_STORAGE_KEY]) return bag[VAULT_STORAGE_KEY];
+    // Seamless 1-way migration from legacy IndexedDB (v3.0 - v3.2.0) into chrome.storage.local
+    const legacy = await idbGet("active");
+    if (legacy && legacy.encrypted) {
+      const migrated = { schemaVersion: VAULT_SCHEMA_VERSION, ...legacy, migratedFromIdbAt: new Date().toISOString() };
+      try { await chromeLocalSet({ [VAULT_STORAGE_KEY]: migrated }); } catch {}
+      return migrated;
+    }
+    return null;
+  }
+  return idbGet("active");
+}
+
+async function pushEncryptedBackup(prevRecord) {
+  if (!prevRecord || !prevRecord.encrypted) return;
+  const entry = {
+    backedUpAt: new Date().toISOString(),
+    schemaVersion: prevRecord.schemaVersion || 2,
+    walletId: prevRecord.walletId || "",
+    record: prevRecord,
+  };
+  if (hasChromeLocal()) {
+    const bag = await chromeLocalGet([VAULT_BACKUPS_KEY]);
+    const existing = Array.isArray(bag[VAULT_BACKUPS_KEY]) ? bag[VAULT_BACKUPS_KEY] : [];
+    const dedup = existing.filter((b) => b?.record?.updatedAt !== prevRecord.updatedAt);
+    dedup.unshift(entry);
+    await chromeLocalSet({ [VAULT_BACKUPS_KEY]: dedup.slice(0, MAX_VAULT_BACKUPS) });
+    return;
+  }
+  const existing = (await idbGet("backups")) || [];
+  const dedup = Array.isArray(existing) ? existing.filter((b) => b?.record?.updatedAt !== prevRecord.updatedAt) : [];
+  dedup.unshift(entry);
+  await idbPut("backups", dedup.slice(0, MAX_VAULT_BACKUPS));
+}
+
+export async function listVaultBackups() {
+  if (hasChromeLocal()) {
+    const bag = await chromeLocalGet([VAULT_BACKUPS_KEY]);
+    return Array.isArray(bag[VAULT_BACKUPS_KEY]) ? bag[VAULT_BACKUPS_KEY] : [];
+  }
+  const list = await idbGet("backups");
+  return Array.isArray(list) ? list : [];
+}
+
+export async function savePinVault(snapshot, pin, duressPin = "", opts = {}) {
   const cleanPin = String(pin || "").trim();
   const cleanDuress = String(duressPin || "").trim();
   if (cleanPin.length < 6) throw new Error("Passcode / PIN must be at least 6 characters");
   if (cleanDuress && (cleanDuress.length < 6 || cleanDuress === cleanPin)) {
     throw new Error("Duress PIN must be at least 6 characters and different from main passcode");
   }
-  const encrypted = await encryptPayload(snapshot, cleanPin);
+
+  const prevRecord = await readVaultRecord();
+  const normalized = normalizeVaultSnapshot(snapshot);
+  const encrypted = await encryptPayload(normalized, cleanPin);
+
   let duressSalt = "";
   let duressHash = "";
+  let duressKdf = "v3";
   if (cleanDuress) {
     const ds = crypto.getRandomValues(new Uint8Array(16));
     duressSalt = toHex(ds);
     const mixed = await memoryHardMix(enc.encode(cleanDuress), ds);
     duressHash = toHex(mixed);
+  } else if (opts.preserveDuress && prevRecord?.duressHash && prevRecord?.duressSalt) {
+    duressSalt = prevRecord.duressSalt;
+    duressHash = prevRecord.duressHash;
+    duressKdf = prevRecord.duressKdf || "v3";
   }
+
   const record = {
-    walletId: snapshot.walletId || "",
+    schemaVersion: VAULT_SCHEMA_VERSION,
+    walletId: normalized.activeWalletId || "",
+    accountCount: normalized.accounts.length,
     encrypted,
     duressSalt,
     duressHash,
-    duressKdf: "v3",
+    duressKdf,
     updatedAt: new Date().toISOString(),
   };
+
+  // Copy-on-Write: preserve previous encrypted snapshot before replacing active record
+  if (prevRecord) await pushEncryptedBackup(prevRecord);
+
+  if (hasChromeLocal()) {
+    await chromeLocalSet({ [VAULT_STORAGE_KEY]: record });
+    await idbPut("active", record);
+    return record;
+  }
   const db = await openDb();
+  if (!db) throw new Error("No durable local storage available");
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
     tx.objectStore(STORE_NAME).put(record, "active");
@@ -177,26 +383,14 @@ export async function savePinVault(snapshot, pin, duressPin = "") {
 
 export async function hasPinVault() {
   try {
-    const db = await openDb();
-    return new Promise((resolve) => {
-      const tx = db.transaction(STORE_NAME, "readonly");
-      const req = tx.objectStore(STORE_NAME).get("active");
-      req.onsuccess = () => resolve(Boolean(req.result));
-      req.onerror = () => resolve(false);
-    });
+    return Boolean(await readVaultRecord());
   } catch {
     return false;
   }
 }
 
 export async function unlockPinVault(enteredPin) {
-  const db = await openDb();
-  const rec = await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readonly");
-    const req = tx.objectStore(STORE_NAME).get("active");
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+  const rec = await readVaultRecord();
   if (!rec) throw new Error("No local PIN/Passcode vault saved on this device");
 
   if (rec.duressHash && rec.duressSalt) {
@@ -214,15 +408,34 @@ export async function unlockPinVault(enteredPin) {
       return { mode: "duress", walletId: rec.walletId };
     }
   }
-  const snapshot = await decryptPayload(rec.encrypted, enteredPin);
+  const raw = await decryptPayload(rec.encrypted, enteredPin);
+  const snapshot = normalizeVaultSnapshot(raw);
   return { mode: "normal", snapshot, payload: snapshot };
 }
 
-// ---------- Local Named Address Book (Friendly Labels for Trusted Contacts) ----------
+// ---------- Local Named Address Book (Mirrored to chrome.storage.local + localStorage) ----------
 const BOOK_KEY = "bell_wallet_address_book_v3";
+
+export async function hydrateAddressBook() {
+  if (!hasChromeLocal()) return loadAddressBook();
+  const bag = await chromeLocalGet([BOOK_STORAGE_KEY]);
+  const stored = Array.isArray(bag[BOOK_STORAGE_KEY]) ? bag[BOOK_STORAGE_KEY] : [];
+  const local = loadAddressBook();
+  const byAddr = new Map();
+  for (const c of [...stored, ...local]) {
+    if (c && c.address && !byAddr.has(c.address)) byAddr.set(c.address, c);
+  }
+  const merged = [...byAddr.values()].slice(0, 50);
+  try { if (typeof localStorage !== "undefined") localStorage.setItem(BOOK_KEY, JSON.stringify(merged)); } catch {}
+  if (merged.length !== stored.length) {
+    try { await chromeLocalSet({ [BOOK_STORAGE_KEY]: merged }); } catch {}
+  }
+  return merged;
+}
 
 export function loadAddressBook() {
   try {
+    if (typeof localStorage === "undefined") return [];
     const raw = localStorage.getItem(BOOK_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
@@ -237,13 +450,16 @@ export function saveAddressBookEntry(label, address, trusted = true) {
   if (!/^[GC][A-Z2-7]{55}$/.test(cleanAddr)) throw new Error("Invalid Stellar address (must start with G or C)");
   const list = loadAddressBook().filter((x) => x.address !== cleanAddr);
   list.unshift({ label: cleanLabel, address: cleanAddr, trusted: Boolean(trusted), updatedAt: new Date().toISOString() });
-  try { localStorage.setItem(BOOK_KEY, JSON.stringify(list.slice(0, 50))); } catch {}
-  return list;
+  const trimmed = list.slice(0, 50);
+  try { if (typeof localStorage !== "undefined") localStorage.setItem(BOOK_KEY, JSON.stringify(trimmed)); } catch {}
+  if (hasChromeLocal()) { chromeLocalSet({ [BOOK_STORAGE_KEY]: trimmed }).catch(() => {}); }
+  return trimmed;
 }
 
 export function removeAddressBookEntry(address) {
   const list = loadAddressBook().filter((x) => x.address !== address);
-  try { localStorage.setItem(BOOK_KEY, JSON.stringify(list)); } catch {}
+  try { if (typeof localStorage !== "undefined") localStorage.setItem(BOOK_KEY, JSON.stringify(list)); } catch {}
+  if (hasChromeLocal()) { chromeLocalSet({ [BOOK_STORAGE_KEY]: list }).catch(() => {}); }
   return list;
 }
 

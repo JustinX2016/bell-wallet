@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Bell Wallet — Post-Quantum Stellar Wallet",
   "short_name": "Bell Wallet",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "description": "Non-custodial Stellar smart wallet with Passkey spending, post-quantum ML-DSA-44 vault protection, daily caps & DEX swap.",
   "author": "Bell Protocol",
   "homepage_url": "https://bell.astroteam.site/wallet/",

@@ -43,7 +43,7 @@
 
   const provider = Object.freeze({
     isBellWallet: true,
-    version: "3.2.0",
+    version: "3.2.1",
     protocol: "stellar-protocol-30",
     isConnected: () => request("isConnected"),
     isAllowed: async () => Boolean((await request("isConnected")).connected),
@@ -88,5 +88,5 @@
     });
   }
 
-  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "3.2.0" } }));
+  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "3.2.1" } }));
 })();

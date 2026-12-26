@@ -5,8 +5,12 @@ import {
   encryptPayload,
   estimatePasscodeStrength,
   fromHex,
+  hasPinVault,
+  mergeVaultAccounts,
+  normalizeVaultSnapshot,
   savePinVault,
   toHex,
+  unlockPinVault,
 } from "./crypto-ux.js";
 import { getExtLang, setExtLang } from "./ext-i18n.js";
 
@@ -98,16 +102,42 @@ async function submitTx(kp, ops, label, logFn) {
   throw new Error(`${label} timeout`);
 }
 
-async function persistAccountAndSession(account, passcode, duress) {
-  const existing = (await chrome.storage.local.get(["bellAccountsMeta"])).bellAccountsMeta || [];
-  const meta = existing.filter((a) => a.walletId !== account.walletId);
-  meta.unshift({ name: account.name, walletId: account.walletId, ownerPub: account.ownerPub, mode: account.mode });
-  await chrome.storage.local.set({ bellAccountsMeta: meta, activeWalletId: account.walletId });
+async function persistAccountAndSession(account, passcode, duress, extraAccounts = []) {
+  // 1. Preserve every previously added wallet from both active unlocked session & existing encrypted vault
+  let existingAccounts = [];
+  try {
+    const sess = await chrome.storage.session.get(["sessionAccounts", "activeWallet"]);
+    if (Array.isArray(sess.sessionAccounts)) existingAccounts = mergeVaultAccounts(existingAccounts, sess.sessionAccounts);
+    if (sess.activeWallet) existingAccounts = mergeVaultAccounts(existingAccounts, [sess.activeWallet]);
+  } catch {}
+  if (passcode && await hasPinVault()) {
+    try {
+      const unlocked = await unlockPinVault(passcode);
+      if (unlocked.mode === "normal" && Array.isArray(unlocked.snapshot?.accounts)) {
+        existingAccounts = mergeVaultAccounts(existingAccounts, unlocked.snapshot.accounts);
+      }
+    } catch {
+      /* Different passcode entered while vault locked: CoW backup in savePinVault still preserves the prior encrypted vault */
+    }
+  }
+  const mergedAccounts = mergeVaultAccounts(existingAccounts, [account, ...extraAccounts]);
+
+  const existingMeta = (await chrome.storage.local.get(["bellAccountsMeta"])).bellAccountsMeta || [];
+  const metaById = new Map((Array.isArray(existingMeta) ? existingMeta : []).filter((a) => a?.walletId).map((a) => [a.walletId, a]));
+  for (const a of mergedAccounts) {
+    metaById.set(a.walletId, { name: a.name, walletId: a.walletId, ownerPub: a.ownerPub, mode: a.mode });
+  }
+  await chrome.storage.local.set({ bellAccountsMeta: [...metaById.values()], activeWalletId: account.walletId });
 
   if (passcode) {
-    await savePinVault({ accounts: [account], activeWalletId: account.walletId, ...account }, passcode, duress);
+    await savePinVault(
+      { accounts: mergedAccounts, activeWalletId: account.walletId, ...account },
+      passcode,
+      duress,
+      { preserveDuress: !duress },
+    );
   }
-  await chrome.runtime.sendMessage({ type: "EXT_SET_SESSION", wallet: account, decoyMode: false });
+  await chrome.runtime.sendMessage({ type: "EXT_SET_SESSION", wallet: account, accounts: mergedAccounts, decoyMode: false });
 }
 
 // Language toggle
@@ -151,27 +181,17 @@ el("btn-ob-restore-go").addEventListener("click", async () => {
   errBox.classList.add("hidden");
   if (!pass) { errBox.classList.remove("hidden"); errBox.textContent = "Please enter your backup password."; return; }
   try {
-    const snap = await decryptPayload(pendingRestoreBundle, pass);
-    const acc = {
-      name: snap.name || "Restored Wallet",
-      walletId: snap.walletId || "",
-      ownerSecret: snap.ownerSecret || "",
-      ownerPub: snap.ownerPub || "",
-      pqPkHex: snap.pqPkHex || "",
-      pqSkHex: snap.pqSkHex || "",
-      pqSeedHex: snap.pqSeedHex || "",
-      mode: snap.pqSkHex ? 1 : 0,
-      frozen: false,
-      duress: false,
-    };
-    if (!acc.walletId || !acc.ownerSecret) throw new Error("Backup file missing walletId or ownerSecret");
+    const rawSnap = await decryptPayload(pendingRestoreBundle, pass);
+    const norm = normalizeVaultSnapshot(rawSnap);
+    const acc = norm.accounts.find((a) => a.walletId === norm.activeWalletId) || norm.accounts[0];
+    if (!acc || !acc.walletId || !acc.ownerSecret) throw new Error("Backup file missing walletId or ownerSecret");
     createdAccount = acc;
     chosenPasscode = pass;
     pendingRestoreBundle = null;
     el("ob-restore-pass").value = "";
     el("ob-restore-panel").classList.add("hidden");
-    await persistAccountAndSession(acc, pass, "");
-    el("ob-summary").textContent = `Account: ${acc.name}\nWallet Contract: ${acc.walletId}\nOwner: ${acc.ownerPub}\nProtection: ${acc.pqSkHex ? "Quantum Shield (ML-DSA-44)" : "Standard Mode"}`;
+    await persistAccountAndSession(acc, pass, "", norm.accounts);
+    el("ob-summary").textContent = `Account: ${acc.name} (${norm.accounts.length} wallet${norm.accounts.length > 1 ? "s" : ""} restored)\nWallet Contract: ${acc.walletId}\nOwner: ${acc.ownerPub}\nProtection: ${acc.pqSkHex ? "Quantum Shield (ML-DSA-44)" : "Standard Mode"}`;
     setStep(4);
   } catch (e) {
     errBox.classList.remove("hidden");

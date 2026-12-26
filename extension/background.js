@@ -1,7 +1,8 @@
-// Bell Wallet MV3 Background Service Worker v3.0.0
-// Opens guided Welcome Onboarding on first install, manages multi-account session, auto-lock, and dApp approvals.
+// Bell Wallet MV3 Background Service Worker v3.2.1
+// Zero-Data-Loss upgrade migrations, first-install onboarding, multi-account session, auto-lock & dApp approvals.
 
 const AUTO_LOCK_ALARM = "bell_wallet_autolock";
+const STORAGE_SCHEMA_VERSION = 3;
 const NETWORK_INFO = {
   network: "TESTNET",
   networkPassphrase: "Test SDF Network ; September 2015",
@@ -11,8 +12,45 @@ const NETWORK_INFO = {
 
 const pendingApprovals = new Map();
 
-// Automatically launch full-tab guided Welcome & Onboarding wizard on first install!
+// Additive-only, idempotent storage migration on extension install/update.
+// NEVER overwrites or deletes existing encrypted vaults, backups, accounts, contacts, tokens, or origins.
+async function runExtensionMigrations(details) {
+  try {
+    const manifestVer = chrome.runtime.getManifest?.().version || "3.2.1";
+    const cur = await chrome.storage.local.get([
+      "bellExtensionMeta",
+      "bellAccountsMeta",
+      "customTokens",
+      "approvedOrigins",
+      "autoLockMinutes",
+    ]);
+    const patch = {
+      bellExtensionMeta: {
+        schemaVersion: STORAGE_SCHEMA_VERSION,
+        currentVersion: manifestVer,
+        previousVersion: details?.previousVersion || cur.bellExtensionMeta?.currentVersion || null,
+        lastReason: details?.reason || "unknown",
+        lastMigratedAt: new Date().toISOString(),
+      },
+    };
+    if (cur.bellAccountsMeta !== undefined && !Array.isArray(cur.bellAccountsMeta)) patch.bellAccountsMeta = [];
+    if (cur.customTokens !== undefined && !Array.isArray(cur.customTokens)) patch.customTokens = [];
+    if (cur.approvedOrigins !== undefined && (typeof cur.approvedOrigins !== "object" || cur.approvedOrigins === null || Array.isArray(cur.approvedOrigins))) {
+      patch.approvedOrigins = {};
+    }
+    if (cur.autoLockMinutes !== undefined) {
+      const m = Number(cur.autoLockMinutes);
+      if (!Number.isFinite(m) || m < 1 || m > 120) patch.autoLockMinutes = 15;
+    }
+    await chrome.storage.local.set(patch);
+  } catch {
+    /* keep existing storage untouched on transient error */
+  }
+}
+
+// Launch guided Welcome & Onboarding wizard ONLY on fresh install — never interrupt users on extension update!
 chrome.runtime.onInstalled.addListener((details) => {
+  runExtensionMigrations(details);
   if (details.reason === "install") {
     chrome.tabs.create({ url: chrome.runtime.getURL("onboarding.html") }).catch(() => {});
   }
@@ -74,7 +112,7 @@ function updateBadge(wallet, decoyMode) {
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === AUTO_LOCK_ALARM) {
-    await chrome.storage.session.remove(["activeWallet", "decoyMode"]);
+    await chrome.storage.session.remove(["activeWallet", "sessionAccounts", "decoyMode"]);
     updateBadge(null, false);
   }
 });
@@ -106,7 +144,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || typeof msg !== "object") { sendResponse({ ok: false, error: "Invalid message" }); return; }
 
     if (msg.type === "EXT_SET_SESSION") {
-      await chrome.storage.session.set({ activeWallet: msg.wallet || null, decoyMode: Boolean(msg.decoyMode) });
+      const sessionAccounts = Array.isArray(msg.accounts) && msg.accounts.length
+        ? msg.accounts
+        : (msg.wallet ? [msg.wallet] : []);
+      await chrome.storage.session.set({
+        activeWallet: msg.wallet || null,
+        sessionAccounts,
+        decoyMode: Boolean(msg.decoyMode),
+      });
       updateBadge(msg.wallet || null, Boolean(msg.decoyMode));
       if (msg.wallet) await resetAutoLock();
       sendResponse({ ok: true });
@@ -114,7 +159,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     }
 
     if (msg.type === "EXT_LOCK_SESSION") {
-      await chrome.storage.session.remove(["activeWallet", "decoyMode"]);
+      await chrome.storage.session.remove(["activeWallet", "sessionAccounts", "decoyMode"]);
       updateBadge(null, false);
       sendResponse({ ok: true });
       return;

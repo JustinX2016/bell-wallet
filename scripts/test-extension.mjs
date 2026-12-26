@@ -5,7 +5,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { parseStellarQr } from "../web/app/native-bridge.js";
-import { encryptPayload, decryptPayload, estimatePasscodeStrength, shamirSplit2of3, shamirCombine2of3, toHex } from "../web/crypto-ux.js";
+import {
+  encryptPayload,
+  decryptPayload,
+  estimatePasscodeStrength,
+  hasPinVault,
+  listVaultBackups,
+  mergeVaultAccounts,
+  normalizeVaultSnapshot,
+  savePinVault,
+  shamirSplit2of3,
+  shamirCombine2of3,
+  toHex,
+  unlockPinVault,
+} from "../web/crypto-ux.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const extDir = path.join(root, "extension");
@@ -194,6 +207,97 @@ const seed = new Uint8Array(32).map((_, i) => (i * 17 + 3) & 0xff);
 const shares = shamirSplit2of3(seed);
 assert.equal(toHex(shamirCombine2of3(shares[0], shares[2])), toHex(seed));
 console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf} shamir=OK`);
+
+// 9. Zero-Data-Loss Extension Upgrade, Multi-Account Merge & CoW Backup Regression Tests
+{
+  // 9a. Legacy v1 (100k PBKDF2) & v2 (200k PBKDF2) backward decryption compatibility
+  const te = new TextEncoder();
+  async function encryptLegacy(obj, pass, format, iter) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+    const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, te.encode(JSON.stringify(obj))));
+    return { format, salt: toHex(salt), iv: toHex(iv), ciphertext: toHex(cipher) };
+  }
+  const w1 = { name: "Vault One", walletId: "CDXMGXEIYA5BE6HV7SFZ33IYBQCXQ4WKCELCLJQW4EWWC3D4TYEJEXV7", ownerSecret: "SSECRET_WALLET_ONE_TEST_KEY_1", ownerPub: "GDGJZJMI36MZQ4VW6XSRJNMJVECBFEZIVOPXKYO6OUHJZH537GDBHA2J", mode: 0 };
+  const w2 = { name: "Vault Two", walletId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4", ownerSecret: "SSECRET_WALLET_TWO_TEST_KEY_2", ownerPub: "GA33FSL743NKN7A2HDVHMX6PJYIEVLKHDMTZIQ4GNWHIYEAU5ZQ5ILYE", pqSkHex: "deadbeef".repeat(8), pqSeedHex: "11223344".repeat(8), mode: 1 };
+
+  const legV1 = await encryptLegacy(w1, "LegacyPass#1", "bell-wallet-key-v1", 100_000);
+  const decV1 = normalizeVaultSnapshot(await decryptPayload(legV1, "LegacyPass#1"));
+  assert.equal(decV1.schemaVersion, 3);
+  assert.equal(decV1.accounts.length, 1);
+  assert.equal(decV1.accounts[0].walletId, w1.walletId);
+
+  const legV2 = await encryptLegacy(w1, "LegacyPass#2", "bell-wallet-key-v2", 200_000);
+  const decV2 = normalizeVaultSnapshot(await decryptPayload(legV2, "LegacyPass#2"));
+  assert.equal(decV2.accounts[0].ownerSecret, w1.ownerSecret);
+
+  // 9b. Multi-account additive merge never drops Wallet #1 or wipes PQ keys
+  const merged2 = mergeVaultAccounts([w1], [w2]);
+  assert.equal(merged2.length, 2, "Adding Wallet #2 must preserve Wallet #1");
+  const upgradedW1 = mergeVaultAccounts(merged2, [{ ...w1, pqSkHex: "abcd".repeat(16), pqSeedHex: "ef01".repeat(8), mode: 1 }]);
+  assert.equal(upgradedW1.length, 2);
+  assert.equal(upgradedW1[0].pqSkHex, "abcd".repeat(16), "Enabling PQ Shield must preserve and update Wallet #1 PQ keys");
+  assert.equal(upgradedW1[1].walletId, w2.walletId, "Updating Wallet #1 must keep Wallet #2 intact");
+
+  // 9c. Simulate chrome.storage.local durable persistence across extension upgrade + Duress PIN preservation + CoW backup
+  const memStore = {};
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = {
+    storage: {
+      local: {
+        get: (keys, cb) => {
+          const list = Array.isArray(keys) ? keys : [keys];
+          const res = {};
+          for (const k of list) if (k in memStore) res[k] = structuredClone(memStore[k]);
+          if (cb) cb(res);
+          return Promise.resolve(res);
+        },
+        set: (obj, cb) => {
+          for (const [k, v] of Object.entries(obj)) memStore[k] = structuredClone(v);
+          if (cb) cb();
+          return Promise.resolve();
+        },
+      },
+    },
+  };
+  try {
+    await savePinVault({ accounts: [w1], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026", "998877");
+    assert.equal(await hasPinVault(), true);
+    // Simulate adding Wallet #2 with preserveDuress: true (like onboarding / import / enable PQ Shield)
+    await savePinVault({ accounts: [w1, w2], activeWalletId: w2.walletId, ...w2 }, "MainPass#2026", "", { preserveDuress: true });
+
+    // Assert zero plaintext secret keys in raw chrome.storage.local
+    const rawDump = JSON.stringify(memStore);
+    assert.ok(!rawDump.includes("SSECRET_WALLET_ONE_TEST_KEY_1"), "Wallet #1 secret leaked in plaintext storage!");
+    assert.ok(!rawDump.includes("SSECRET_WALLET_TWO_TEST_KEY_2"), "Wallet #2 secret leaked in plaintext storage!");
+    assert.ok(!rawDump.includes("deadbeefdeadbeef"), "ML-DSA-44 secret leaked in plaintext storage!");
+
+    // Assert both wallets unlock intact
+    const unlocked = await unlockPinVault("MainPass#2026");
+    assert.equal(unlocked.mode, "normal");
+    assert.equal(unlocked.snapshot.accounts.length, 2, "Both wallets must survive upgrade save");
+    assert.equal(unlocked.snapshot.accounts[0].ownerSecret, w1.ownerSecret);
+    assert.equal(unlocked.snapshot.accounts[1].pqSkHex, w2.pqSkHex);
+
+    // Assert Duress PIN survived preserveDuress upgrade
+    const dur = await unlockPinVault("998877");
+    assert.equal(dur.mode, "duress", "Duress PIN must survive vault updates");
+
+    // Assert Copy-on-Write encrypted backup saved previous snapshot
+    const backups = await listVaultBackups();
+    assert.ok(backups.length >= 1 && backups[0].record?.encrypted?.format === "bell-wallet-key-v3", "CoW encrypted backup missing");
+  } finally {
+    globalThis.chrome = prevChrome;
+  }
+
+  // 9d. Verify background.js runs migrations and NEVER opens onboarding on extension update
+  const bgSrc = readFileSync(path.join(extDir, "background.js"), "utf8");
+  assert.ok(bgSrc.includes("runExtensionMigrations"), "background.js missing runExtensionMigrations");
+  assert.ok(/if\s*\(\s*details\.reason\s*===\s*["']install["']\s*\)/.test(bgSrc), "background.js must only launch onboarding on fresh install");
+  console.log("UPGRADE_ZERO_DATA_LOSS_OK v1/v2/v3=OK multiAccountMerge=OK preserveDuress=OK cowBackups=OK");
+}
 
 // 8. Verify Chrome Web Store Store Assets (PNG IHDR dimensions + 24-bit RGB no-alpha) & Documentation
 {

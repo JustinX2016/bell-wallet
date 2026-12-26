@@ -6,7 +6,10 @@ import {
   estimatePasscodeStrength,
   fromHex,
   hasPinVault,
+  hydrateAddressBook,
   loadAddressBook,
+  mergeVaultAccounts,
+  normalizeVaultSnapshot,
   removeAddressBookEntry,
   renderQrSvg,
   resolveLabelForAddress,
@@ -119,6 +122,9 @@ const state = {
   trustedCache: new Set(),
 };
 
+// Short-lived in-memory unlock passcode (never written to storage; cleared on lock/popup close)
+let sessionPasscode = "";
+
 let toastTimer;
 function toast(msg) {
   const t = el("toast");
@@ -202,14 +208,58 @@ function applyAccount(acc) {
   state.pqPkHex = acc.pqPkHex || "";
   state.pqSkHex = acc.pqSkHex || "";
   state.pqSeedHex = acc.pqSeedHex || "";
-  if (state.walletId && !state.accounts.some((a) => a.walletId === state.walletId)) {
-    state.accounts.unshift({ ...acc });
+  if (state.walletId) {
+    state.accounts = mergeVaultAccounts(state.accounts, [{ ...acc, name: state.name, walletId: state.walletId }]);
   }
 }
 
 async function syncBackgroundSession() {
   const wallet = activeAccountObj();
-  await chrome.runtime.sendMessage({ type: "EXT_SET_SESSION", wallet, decoyMode: state.decoyMode });
+  if (wallet) state.accounts = mergeVaultAccounts(state.accounts, [wallet]);
+  await chrome.runtime.sendMessage({ type: "EXT_SET_SESSION", wallet, accounts: state.accounts, decoyMode: state.decoyMode });
+  if (wallet && !state.decoyMode) {
+    try {
+      const meta = state.accounts.map((a) => ({ name: a.name, walletId: a.walletId, ownerPub: a.ownerPub, mode: a.mode }));
+      await chrome.storage.local.set({ bellAccountsMeta: meta, activeWalletId: wallet.walletId });
+    } catch {}
+  }
+}
+
+async function persistActiveVault(reasonText = "Save wallet changes securely") {
+  const active = activeAccountObj();
+  if (!active || state.decoyMode) return false;
+  state.accounts = mergeVaultAccounts(state.accounts, [active]);
+  let pass = sessionPasscode;
+  const vaultExists = await hasPinVault();
+  if (!pass) {
+    const entered = await openModal({
+      title: vaultExists ? "Confirm Wallet Passcode" : "Set Browser Passcode",
+      desc: reasonText,
+      label1: vaultExists ? "Your Bell Wallet Passcode / PIN" : "Create Passcode or 6-Digit PIN",
+      type1: "password",
+      ph1: "Enter passcode…",
+      okLabel: "Save to Vault",
+    });
+    if (!entered || entered.length < 6) return false;
+    pass = entered.trim();
+  }
+  let merged = state.accounts;
+  if (vaultExists) {
+    try {
+      const existing = await unlockPinVault(pass);
+      if (existing.mode === "normal" && Array.isArray(existing.snapshot?.accounts)) {
+        merged = mergeVaultAccounts(existing.snapshot.accounts, state.accounts);
+        state.accounts = merged;
+      }
+    } catch {
+      toast("Wrong passcode — changes kept in session only");
+      return false;
+    }
+  }
+  await savePinVault({ accounts: merged, activeWalletId: active.walletId, ...active }, pass, "", { preserveDuress: true });
+  sessionPasscode = pass;
+  await syncBackgroundSession();
+  return true;
 }
 
 async function simRead(walletId, method, args = []) {
@@ -782,6 +832,7 @@ el("btn-enable-shield").addEventListener("click", () => guard(async () => {
     await submitTx(kp, [c.call("set_untrusted_limit", scI128(untrusted), scBytes(sig))], "Set Unknown Cap");
     await refreshStatus();
   }
+  await persistActiveVault("Encrypt & save your new ML-DSA-44 post-quantum key into your local vault.");
 }));
 
 el("btn-panic").addEventListener("click", () => guard(async () => {
@@ -825,8 +876,10 @@ el("btn-save-pin").addEventListener("click", () => guard(async () => {
   const p = el("pin-main").value.trim();
   const d = el("pin-duress").value.trim();
   const active = activeAccountObj();
-  const list = state.accounts.length ? state.accounts : [active];
-  await savePinVault({ accounts: list, activeWalletId: active.walletId, ...active }, p, d);
+  const list = mergeVaultAccounts(state.accounts, [active]);
+  state.accounts = list;
+  await savePinVault({ accounts: list, activeWalletId: active.walletId, ...active }, p, d, { preserveDuress: !d });
+  sessionPasscode = p;
   el("pin-main").value = ""; el("pin-duress").value = "";
   toast("Saved hardened KDF v3 vault locally!");
 }));
@@ -851,7 +904,8 @@ el("menu-export").addEventListener("click", () => guard(async () => {
   });
   if (pass === null) return;
   if (pass.length < 6) throw new Error("Password must be at least 6 characters");
-  const bundle = await encryptPayload({ version: 3, ...active }, pass);
+  const allAccounts = mergeVaultAccounts(state.accounts, [active]);
+  const bundle = await encryptPayload({ version: 3, schemaVersion: 3, activeWalletId: active.walletId, accounts: allAccounts, ...active }, pass);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" }));
   a.download = `bell-wallet-${active.walletId.slice(0, 6)}.bellkey.json`;
@@ -873,12 +927,17 @@ el("file-import").addEventListener("change", () => guard(async () => {
     okLabel: "Decrypt & Restore",
   });
   if (!pass) return;
-  const snap = await decryptPayload(JSON.parse(rawText), pass);
-  applyAccount({ ...snap, name: snap.name || "Restored Wallet" });
+  const rawSnap = await decryptPayload(JSON.parse(rawText), pass);
+  const norm = normalizeVaultSnapshot(rawSnap);
+  state.accounts = mergeVaultAccounts(state.accounts, norm.accounts);
+  const chosen = norm.accounts.find((a) => a.walletId === norm.activeWalletId) || norm.accounts[0];
+  applyAccount({ ...chosen, name: chosen.name || "Restored Wallet" });
   state.decoyMode = false;
   await refreshStatus();
+  if (!await hasPinVault() && pass.length >= 6) sessionPasscode = pass;
+  const saved = await persistActiveVault("Save imported wallet permanently into your encrypted Bell Wallet vault.");
   showView("home");
-  toast("Wallet restored!");
+  toast(saved ? `Restored & saved (${state.accounts.length} wallet${state.accounts.length > 1 ? "s" : ""})` : "Wallet restored to session!");
 }));
 
 // Lock / Unlock
@@ -892,6 +951,7 @@ el("btn-unlock-go").addEventListener("click", () => guard(async () => {
     el("view-main").classList.remove("hidden");
     el("bottom-dock").classList.remove("hidden");
     if (res.mode === "duress") {
+      sessionPasscode = "";
       state.decoyMode = true;
       state.walletId = state.walletId || WALLET_CONFIG.walletId;
       state.ownerPub = state.ownerPub || "GDECOYSTANDARDWALLETBELLV3";
@@ -900,14 +960,11 @@ el("btn-unlock-go").addEventListener("click", () => guard(async () => {
       showView("home");
       return;
     }
-    const snap = res.snapshot || res.payload;
-    if (Array.isArray(snap.accounts) && snap.accounts.length) {
-      state.accounts = snap.accounts;
-      const chosen = snap.accounts.find((a) => a.walletId === snap.activeWalletId) || snap.accounts[0];
-      applyAccount(chosen);
-    } else {
-      applyAccount(snap);
-    }
+    sessionPasscode = pin;
+    const snap = normalizeVaultSnapshot(res.snapshot || res.payload);
+    state.accounts = snap.accounts;
+    const chosen = snap.accounts.find((a) => a.walletId === snap.activeWalletId) || snap.accounts[0];
+    applyAccount(chosen);
     state.decoyMode = false;
     await refreshStatus();
     showView("home");
@@ -917,6 +974,7 @@ el("btn-unlock-go").addEventListener("click", () => guard(async () => {
 }));
 
 async function lockWallet() {
+  sessionPasscode = "";
   state.decoyMode = false;
   await chrome.runtime.sendMessage({ type: "EXT_LOCK_SESSION" });
   if (await hasPinVault()) {
@@ -992,11 +1050,15 @@ el("pref-autolock").addEventListener("change", async () => {
 async function boot() {
   const code = setExtLang(getExtLang());
   document.querySelectorAll(".lang-opt").forEach((x) => x.classList.toggle("primary", x.dataset.lang === code));
+  await hydrateAddressBook();
   const loc = await chrome.storage.local.get(["customTokens", "autoLockMinutes"]);
   if (Array.isArray(loc.customTokens)) state.customTokens = loc.customTokens;
   if (loc.autoLockMinutes) el("pref-autolock").value = String(loc.autoLockMinutes);
 
-  const sess = await chrome.storage.session.get(["activeWallet", "decoyMode"]);
+  const sess = await chrome.storage.session.get(["activeWallet", "sessionAccounts", "decoyMode"]);
+  if (Array.isArray(sess.sessionAccounts) && sess.sessionAccounts.length) {
+    state.accounts = mergeVaultAccounts([], sess.sessionAccounts);
+  }
   if (sess.activeWallet) {
     applyAccount(sess.activeWallet);
     state.decoyMode = Boolean(sess.decoyMode);
