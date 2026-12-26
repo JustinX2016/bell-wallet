@@ -1,5 +1,5 @@
 // Builds & packages Bell Wallet Chrome/Brave/Edge Extension (Manifest V3) into dist/ and web/downloads/
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -10,19 +10,27 @@ const webDir = path.join(root, "web");
 const distDir = path.join(root, "dist");
 const dlDir = path.join(webDir, "downloads");
 
-mkdirSync(path.join(extDir, "assets"), { recursive: true });
+mkdirSync(path.join(extDir, "assets", "fonts"), { recursive: true });
 mkdirSync(path.join(extDir, "vendor"), { recursive: true });
 mkdirSync(distDir, { recursive: true });
 mkdirSync(dlDir, { recursive: true });
 
-// 1. Sync icons, vendor bundles, config & crypto-ux from single source of truth (web/)
+// 1. Sync icons, self-hosted fonts, vendor bundles, shared tokens, config & crypto-ux from single source of truth (web/)
 for (const icon of ["icon-16.png", "icon-32.png", "icon-48.png", "icon-128.png", "logo.svg"]) {
   copyFileSync(path.join(webDir, "assets", icon), path.join(extDir, "assets", icon));
+}
+const fontsSrc = path.join(webDir, "assets", "fonts");
+if (existsSync(fontsSrc)) {
+  for (const fontFile of readdirSync(fontsSrc)) {
+    if (fontFile.endsWith(".woff2")) {
+      copyFileSync(path.join(fontsSrc, fontFile), path.join(extDir, "assets", "fonts", fontFile));
+    }
+  }
 }
 for (const v of ["stellar-sdk.min.js", "pq-bundle.js"]) {
   copyFileSync(path.join(webDir, "vendor", v), path.join(extDir, "vendor", v));
 }
-for (const shared of ["config.js", "crypto-ux.js"]) {
+for (const shared of ["tokens.css", "config.js", "crypto-ux.js"]) {
   copyFileSync(path.join(webDir, shared), path.join(extDir, shared));
 }
 

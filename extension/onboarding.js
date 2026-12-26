@@ -31,6 +31,13 @@ function setStep(n) {
   }
 }
 
+function setProgressState(idx, status) {
+  const row = el(`ps-${idx}`);
+  if (!row) return;
+  row.classList.remove("active", "done", "err");
+  if (status) row.classList.add(status);
+}
+
 function concatBytes(...arrs) {
   const out = new Uint8Array(arrs.reduce((s, a) => s + a.length, 0));
   let off = 0;
@@ -85,14 +92,13 @@ async function submitTx(kp, ops, label, logFn) {
   for (let i = 0; i < 40; i += 1) {
     await sleep(1500);
     const got = await server.getTransaction(sent.hash);
-    if (got.status === "SUCCESS") { logFn(`✓ ${label} (${sent.hash.slice(0, 10)}…)`); return got; }
+    if (got.status === "SUCCESS") { logFn(`OK ${label} (${sent.hash.slice(0, 10)}…)`); return got; }
     if (got.status === "FAILED") throw new Error(`${label} failed on-chain`);
   }
   throw new Error(`${label} timeout`);
 }
 
 async function persistAccountAndSession(account, passcode, duress) {
-  // Multi-account support: load existing encrypted accounts list if available, else start fresh
   const existing = (await chrome.storage.local.get(["bellAccountsMeta"])).bellAccountsMeta || [];
   const meta = existing.filter((a) => a.walletId !== account.walletId);
   meta.unshift({ name: account.name, walletId: account.walletId, ownerPub: account.ownerPub, mode: account.mode });
@@ -141,7 +147,7 @@ el("ob-file").addEventListener("change", async () => {
     createdAccount = acc;
     chosenPasscode = pass;
     await persistAccountAndSession(acc, pass, "");
-    el("ob-summary").textContent = `Account: ${acc.name}\nWallet Contract: ${acc.walletId}\nOwner: ${acc.ownerPub}\nSecurity: ${acc.pqSkHex ? "Post-Quantum ML-DSA-44" : "Standard Mode"}\nLocal KDF: Memory-Hard 4MB + 600k PBKDF2-SHA256`;
+    el("ob-summary").textContent = `Account: ${acc.name}\nWallet Contract: ${acc.walletId}\nOwner: ${acc.ownerPub}\nProtection: ${acc.pqSkHex ? "Quantum Shield (ML-DSA-44)" : "Standard Mode"}`;
     setStep(4);
   } catch (e) {
     errBox.classList.remove("hidden");
@@ -163,8 +169,9 @@ el("btn-s2-next").addEventListener("click", () => setStep(3));
 // Step 3
 el("ob-pass").addEventListener("input", () => {
   const st = estimatePasscodeStrength(el("ob-pass").value);
-  el("ob-strength").textContent = `Strength: ${st.label}`;
-  el("ob-strength").style.color = st.score >= 3 ? "#6fd3a0" : st.score === 2 ? "#fbbf24" : "#ff4d5e";
+  const node = el("ob-strength");
+  node.textContent = `Strength: ${st.label}`;
+  node.className = "strength " + (st.score >= 3 ? "is-ok" : st.score === 2 ? "is-warn" : "is-danger");
 });
 el("btn-s3-back").addEventListener("click", () => setStep(2));
 
@@ -173,34 +180,50 @@ el("btn-s3-deploy").addEventListener("click", async () => {
   const p2 = el("ob-pass2").value.trim();
   const duress = el("ob-duress").value.trim();
   const logBox = el("ob-deploy-log");
-  logBox.classList.remove("hidden");
+  const details = el("ob-tech-details");
+  const progress = el("ob-progress");
   const append = (line) => { logBox.textContent = (logBox.textContent ? logBox.textContent + "\n" : "") + line; };
 
-  if (p1.length < 6) { logBox.textContent = "Passcode must be at least 6 characters."; return; }
-  if (p1 !== p2) { logBox.textContent = "Passcodes do not match."; return; }
-  if (duress && (duress.length < 6 || duress === p1)) { logBox.textContent = "Duress PIN must be at least 6 characters and different from main passcode."; return; }
+  if (p1.length < 6) { details.classList.remove("hidden"); details.open = true; logBox.textContent = "Passcode must be at least 6 characters."; return; }
+  if (p1 !== p2) { details.classList.remove("hidden"); details.open = true; logBox.textContent = "Passcodes do not match."; return; }
+  if (duress && (duress.length < 6 || duress === p1)) { details.classList.remove("hidden"); details.open = true; logBox.textContent = "Duress PIN must be at least 6 characters and different from main passcode."; return; }
 
   const btn = el("btn-s3-deploy");
   btn.disabled = true;
-  logBox.textContent = "1. Generating keys & funding Testnet account via Friendbot…";
+  progress.classList.remove("hidden");
+  details.classList.remove("hidden");
+  details.open = false;
+  logBox.textContent = "Starting Stellar Protocol 30 wallet setup…";
+  for (let i = 1; i <= 4; i += 1) setProgressState(i, "");
 
+  let activeStep = 1;
   try {
     const S = sdk();
+    setProgressState(1, "active");
     const kp = S.Keypair.random();
     await fundTestnet(kp.publicKey());
-    append(`✓ Funded owner ${kp.publicKey().slice(0, 8)}…`);
+    append(`OK Funded owner ${kp.publicKey().slice(0, 8)}…`);
+    setProgressState(1, "done");
 
+    activeStep = 2;
+    setProgressState(2, "active");
     const salt = crypto.getRandomValues(new Uint8Array(32));
     const got = await submitTx(kp, [
       S.Operation.createCustomContract({ address: new S.Address(kp.publicKey()), wasmHash: fromHex(WALLET_CONFIG.wasmHash), salt }),
-    ], "Deploy Bell Wallet Protocol 30 Contract", append);
+    ], "Deploy Bell Wallet Contract", append);
     const created = got.returnValue ?? (got.resultMetaXdr?.v4 ? got.resultMetaXdr.v4().sorobanMeta().returnValue() : got.resultMetaXdr.v3().sorobanMeta().returnValue());
     const walletId = S.Address.fromScVal(created).toString();
     const c = new S.Contract(walletId);
-
     await submitTx(kp, [c.call("init", scAddr(kp.publicKey()), scAddr(WALLET_CONFIG.circleUsdcSac), scAddr(WALLET_CONFIG.nativeSac))], "Initialize Smart Wallet", append);
-    await submitTx(kp, [c.call("deposit", scAddr(kp.publicKey()), scU32(ASSET_XLM), scI128(300_000_000n))], "Deposit 30 XLM into Wallet", append);
+    setProgressState(2, "done");
 
+    activeStep = 3;
+    setProgressState(3, "active");
+    await submitTx(kp, [c.call("deposit", scAddr(kp.publicKey()), scU32(ASSET_XLM), scI128(300_000_000n))], "Deposit 30 XLM into Wallet", append);
+    setProgressState(3, "done");
+
+    activeStep = 4;
+    setProgressState(4, "active");
     let pqPkHex = "", pqSkHex = "", pqSeedHex = "", mode = 0;
     if (chosenMode === "shield") {
       const seed = crypto.getRandomValues(new Uint8Array(32));
@@ -209,7 +232,7 @@ el("btn-s3-deploy").addEventListener("click", async () => {
       const untrusted = BigInt(Math.round(Number(el("ob-untrusted").value || 2) * 1e7));
       await submitTx(kp, [
         c.call("enable_pq_shield", scBytes(pq.publicKey), scI128(limit), scU32(17280), scU32(90 * 17280), scU32(14 * 17280), scU32(90 * 17280), scU32(4)),
-      ], "Activate Post-Quantum Shield (ML-DSA-44)", append);
+      ], "Activate Quantum Shield (ML-DSA-44)", append);
       pqSeedHex = toHex(seed);
       pqPkHex = toHex(pq.publicKey);
       pqSkHex = toHex(pq.secretKey);
@@ -222,7 +245,7 @@ el("btn-s3-deploy").addEventListener("click", async () => {
       }
     }
 
-    append("Encrypting local vault with Memory-Hard 4MB + 600k PBKDF2-SHA256…");
+    append("Encrypting local vault (Memory-Hard 4MB + 600k PBKDF2-SHA256)…");
     const account = {
       name: el("ob-name").value.trim() || "Main Wallet",
       walletId,
@@ -238,18 +261,20 @@ el("btn-s3-deploy").addEventListener("click", async () => {
     createdAccount = account;
     chosenPasscode = p1;
     await persistAccountAndSession(account, p1, duress);
+    setProgressState(4, "done");
 
     el("ob-summary").textContent = [
-      `Account Name:    ${account.name}`,
-      `Wallet Contract: ${account.walletId}`,
-      `Owner Address:   ${account.ownerPub}`,
-      `Security Mode:   ${mode === 1 ? "POST-QUANTUM SHIELD (ML-DSA-44)" : "STANDARD MODE"}`,
-      `Local KDF:       Memory-Hard 4MB ROMix + 600,000 PBKDF2-SHA256`,
-      `Duress Decoy:    ${duress ? "ENABLED ✓" : "Not set (configure anytime in Settings)"}`,
+      `Account:    ${account.name}`,
+      `Contract:   ${account.walletId}`,
+      `Owner:      ${account.ownerPub}`,
+      `Protection: ${mode === 1 ? "Quantum Shield (ML-DSA-44)" : "Standard Mode"}`,
+      `Duress PIN: ${duress ? "Enabled" : "Not set (configure anytime in Settings)"}`,
     ].join("\n");
     setStep(4);
   } catch (e) {
-    append(`✗ Error: ${e.message || e}`);
+    setProgressState(activeStep, "err");
+    details.open = true;
+    append(`Error: ${e.message || e}`);
     btn.disabled = false;
   }
 });

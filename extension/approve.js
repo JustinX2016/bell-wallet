@@ -24,28 +24,32 @@ function init() {
 
     el("req-origin").textContent = pending.origin;
     el("req-title").textContent = pending.title || "";
+    const av = el("origin-avatar");
+    if (av) {
+      try { av.textContent = (new URL(pending.origin).hostname.replace(/^www\./, "")[0] || "D").toUpperCase(); } catch { av.textContent = "D"; }
+    }
     const isHttps = pending.origin.startsWith("https://") || pending.origin.startsWith("http://localhost") || pending.origin.startsWith("http://127.0.0.1");
 
     if (!wallet) {
       el("guard-status").textContent = "Wallet Locked";
-      el("guard-status").style.color = "#fbbf24";
+      el("guard-status").className = "is-warn";
       el("guard-msg").textContent = "Open the Bell Wallet extension icon on your toolbar to unlock or complete guided setup first.";
       el("wallet-info").textContent = "Locked";
       el("btn-approve").disabled = true;
     } else if (wallet.frozen || wallet.duress) {
       el("guard-status").textContent = "BLOCKED · Wallet is Frozen / Duress Locked";
-      el("guard-status").style.color = "#ff4d5e";
+      el("guard-status").className = "is-danger";
       el("guard-msg").textContent = "Pre-Flight Guard blocks dApp signing requests while the wallet is frozen.";
       el("wallet-info").textContent = `${wallet.walletId} (FROZEN)`;
       el("btn-approve").disabled = pending.method !== "requestAccess";
     } else if (!isHttps) {
       el("guard-status").textContent = "WARNING · Non-HTTPS Origin";
-      el("guard-status").style.color = "#fbbf24";
+      el("guard-status").className = "is-warn";
       el("guard-msg").textContent = "Approve only if this is a trusted local development environment.";
       el("wallet-info").textContent = `Contract: ${wallet.walletId}\nOwner: ${wallet.ownerPub}`;
     } else {
       el("guard-status").textContent = wallet.mode === 1 ? "Pre-Flight Guard: Safe · PQ Shield (ML-DSA-44)" : "Pre-Flight Guard: Safe · Standard Mode";
-      el("guard-status").style.color = "#6fd3a0";
+      el("guard-status").className = "is-ok";
       el("guard-msg").textContent = "Private keys never leave Bell Wallet Extension.";
       el("wallet-info").textContent = `Contract: ${wallet.walletId}\nOwner: ${wallet.ownerPub}`;
     }

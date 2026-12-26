@@ -325,23 +325,23 @@ function updatePreflight() {
   const st = state.status;
   const title = el("pf-title");
   const detail = el("pf-detail");
-  if (!to) { title.textContent = te("pf_ready"); title.style.color = "#93c5fd"; detail.textContent = te("pf_hint"); return; }
+  if (!to) { title.textContent = te("pf_ready"); title.className = "is-info"; detail.textContent = te("pf_hint"); return; }
   if (to.includes("*")) {
     title.textContent = `Federation lookup: ${to}`;
-    title.style.color = "#93c5fd";
+    title.className = "is-info";
     detail.textContent = "Will resolve via HTTPS SEP-2 Federation before signing.";
     return;
   }
   if (!/^[GC][A-Z2-7]{55}$/.test(to)) {
     title.textContent = "Invalid Stellar address";
-    title.style.color = "#fbbf24";
+    title.className = "is-warn";
     detail.textContent = "Address must start with G… or C… (56 chars) or user*domain.com.";
     return;
   }
   const label = resolveLabelForAddress(to);
   if (!st || Number(st.mode) === 0) {
-    title.textContent = `✓ Standard Mode · Send ${amt} XLM${label ? ` to ${label}` : ""}`;
-    title.style.color = "#6fd3a0";
+    title.textContent = `Standard Mode · Send ${amt} XLM${label ? ` to ${label}` : ""}`;
+    title.className = "is-ok";
     detail.textContent = "Enable Quantum Shield in Settings to enforce daily & unknown-recipient caps.";
     return;
   }
@@ -351,20 +351,20 @@ function updatePreflight() {
   const untrusted = Number(st.untrusted_limit || 0) / 1e7;
   const trusted = state.trustedCache.has(to) || Boolean(label);
   if (st.frozen) {
-    title.textContent = "⛔ BLOCKED · Wallet is Frozen / Duress Locked";
-    title.style.color = "#ff4d5e";
+    title.textContent = "BLOCKED · Wallet is Frozen / Duress Locked";
+    title.className = "is-danger";
     detail.textContent = "Unlock with ML-DSA-44 inside Settings → Quantum Shield.";
   } else if (amt > rem) {
-    title.textContent = `⚠ Exceeds daily cap (${rem.toFixed(2)} XLM left)`;
-    title.style.color = "#fbbf24";
+    title.textContent = `Exceeds daily cap (${rem.toFixed(2)} XLM left)`;
+    title.className = "is-warn";
     detail.textContent = "Use 'PQ Vault Spend (ML-DSA-44)' to authorize above daily budget.";
   } else if (!trusted && untrusted > 0 && amt > untrusted) {
-    title.textContent = `⛔ BLOCKED · Unknown recipient exceeds ${untrusted.toFixed(2)} XLM cap`;
-    title.style.color = "#ff4d5e";
+    title.textContent = `BLOCKED · Unknown recipient exceeds ${untrusted.toFixed(2)} XLM cap`;
+    title.className = "is-danger";
     detail.textContent = "Add to Trusted Contacts in Settings → Address Book or reduce amount.";
   } else {
-    title.textContent = trusted ? `✓ Safe · Trusted ${label || to.slice(0, 6)} (${amt} XLM)` : `✓ Valid · New address within cap (${amt} XLM)`;
-    title.style.color = "#6fd3a0";
+    title.textContent = trusted ? `Safe · Trusted ${label || to.slice(0, 6)} (${amt} XLM)` : `Valid · New address within cap (${amt} XLM)`;
+    title.className = "is-ok";
     detail.textContent = `Remaining today: ${rem.toFixed(2)} / ${lim.toFixed(2)} XLM.`;
   }
 }
@@ -400,9 +400,9 @@ async function refreshActivity() {
   for (const item of rows.slice(0, 15)) {
     const li = document.createElement("li");
     const left = document.createElement("div");
-    const st = document.createElement("strong"); st.style.display = "block"; st.style.fontSize = "11.5px";
-    st.textContent = `${item.ok ? "✓" : "✗"} ${item.title}`;
-    const sm = document.createElement("small"); sm.className = "muted"; sm.textContent = item.sub;
+    const st = document.createElement("strong"); st.className = "list-title";
+    st.textContent = `${item.ok ? "OK" : "ERR"} · ${item.title}`;
+    const sm = document.createElement("small"); sm.className = "list-sub"; sm.textContent = item.sub;
     left.append(st, sm);
     const a = document.createElement("a");
     a.href = `${EXPERT_BASE}/tx/${encodeURIComponent(item.hash)}`;
@@ -426,8 +426,8 @@ function renderContacts() {
   for (const c of list) {
     const li = document.createElement("li");
     const left = document.createElement("div");
-    const st = document.createElement("strong"); st.style.display = "block"; st.textContent = c.label;
-    const sm = document.createElement("small"); sm.className = "mono muted"; sm.textContent = `${c.address.slice(0, 8)}…${c.address.slice(-6)}`;
+    const st = document.createElement("strong"); st.className = "list-title"; st.textContent = c.label;
+    const sm = document.createElement("small"); sm.className = "mono list-sub"; sm.textContent = `${c.address.slice(0, 8)}…${c.address.slice(-6)}`;
     left.append(st, sm);
     const rm = document.createElement("button"); rm.type = "button"; rm.className = "btn danger sm"; rm.textContent = "×";
     rm.addEventListener("click", () => { removeAddressBookEntry(c.address); renderContacts(); });
@@ -458,12 +458,12 @@ function renderAccountsList() {
   for (const acc of state.accounts) {
     const li = document.createElement("li");
     const left = document.createElement("div");
-    const st = document.createElement("strong"); st.style.display = "block";
+    const st = document.createElement("strong"); st.className = "list-title";
     st.textContent = `${acc.name || "Wallet"}${acc.walletId === state.walletId ? " (Active)" : ""}`;
-    const sm = document.createElement("small"); sm.className = "mono muted"; sm.textContent = `${acc.walletId.slice(0, 10)}…${acc.walletId.slice(-6)}`;
+    const sm = document.createElement("small"); sm.className = "mono list-sub"; sm.textContent = `${acc.walletId.slice(0, 10)}…${acc.walletId.slice(-6)}`;
     left.append(st, sm);
     const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "btn sm " + (acc.walletId === state.walletId ? "mint" : "ghost");
+    btn.type = "button"; btn.className = "btn xs " + (acc.walletId === state.walletId ? "ok" : "ghost");
     btn.textContent = acc.walletId === state.walletId ? "Active" : "Switch";
     btn.addEventListener("click", async () => {
       applyAccount(acc);
@@ -627,7 +627,9 @@ el("btn-add-trusted").addEventListener("click", () => guard(async () => {
 
 el("pin-main").addEventListener("input", () => {
   const st = estimatePasscodeStrength(el("pin-main").value);
-  el("pin-strength").textContent = st.label;
+  const node = el("pin-strength");
+  node.textContent = st.label;
+  node.className = "strength-msg mono " + (st.score >= 3 ? "is-ok" : st.score === 2 ? "is-warn" : "is-danger");
 });
 el("btn-save-pin").addEventListener("click", () => guard(async () => {
   const p = el("pin-main").value.trim();

@@ -333,12 +333,13 @@ function updateQr(addr) {
 }
 
 function updatePreFlight() {
+  const vi = typeof document !== "undefined" && document.documentElement.lang === "vi";
   const to = el("send-to").value.trim();
   const amtNum = Number(el("send-amt").value || 0);
   const st = state.lastStatus;
   if (!to || !amtNum) {
-    el("pf-title").textContent = "Pre-Flight Guard: Nhập địa chỉ & số tiền";
-    el("pf-detail").textContent = "Tự động kiểm tra danh bạ tin cậy và hạn mức trước khi ký.";
+    el("pf-title").textContent = vi ? "Pre-Flight Guard: Nhập địa chỉ & số tiền" : "Pre-Flight Guard: Enter recipient & amount";
+    el("pf-detail").textContent = vi ? "Tự động kiểm tra danh bạ tin cậy và hạn mức trước khi ký." : "Automatically checks trusted contacts and daily caps before signing.";
     return;
   }
   const isShield = st && Number(st.mode) === 1;
@@ -346,22 +347,26 @@ function updatePreFlight() {
   const dailyLim = st ? Number(BigInt(st.daily_limit)) / 1e7 : 0;
   const untrustedCap = st ? Number(BigInt(st.untrusted_limit || 0)) / 1e7 : 0;
   if (!isShield) {
-    el("pf-title").textContent = `Pre-Flight · Chế độ Ví Thường (${amtNum} XLM)`;
-    el("pf-detail").textContent = `Gửi tới ${to.slice(0, 8)}…${to.slice(-6)} · Không giới hạn ngày.`;
+    el("pf-title").textContent = vi ? `Pre-Flight · Ví Thường (${amtNum} XLM)` : `Pre-Flight · Standard Mode (${amtNum} XLM)`;
+    el("pf-detail").textContent = vi ? `Gửi tới ${to.slice(0, 8)}…${to.slice(-6)} · Không giới hạn ngày.` : `Send to ${to.slice(0, 8)}…${to.slice(-6)} · Unrestricted daily limit.`;
     return;
   }
   if (!trusted && untrustedCap > 0 && amtNum > untrustedCap) {
-    el("pf-title").textContent = `⚠ CẢNH BÁO VÍ LẠ: vượt trần chống phishing (${untrustedCap} XLM)`;
-    el("pf-detail").textContent = "Địa chỉ này CHƯA có trong Sổ Tin cậy! Thêm vào Danh bạ ở Tab 2 hoặc ký ML-DSA-44 để xác nhận.";
+    el("pf-title").textContent = vi ? `CẢNH BÁO VÍ LẠ: vượt trần ${untrustedCap} XLM` : `UNKNOWN RECIPIENT: exceeds ${untrustedCap} XLM cap`;
+    el("pf-detail").textContent = vi ? "Địa chỉ này chưa nằm trong Sổ Tin cậy. Hãy thêm vào Danh bạ hoặc ký ML-DSA-44." : "Address is not in Trusted Contacts. Add to Trusted Contacts or sign with ML-DSA-44.";
     return;
   }
   if (amtNum > dailyLim) {
-    el("pf-title").textContent = `Tầng 2 · Vượt hạn mức ngày (${dailyLim} XLM) → Cần ML-DSA-44`;
-    el("pf-detail").textContent = `Dùng nút "Rút Két PQ (ML-DSA-44)" để xác thực hậu lượng tử cho ${amtNum} XLM.`;
+    el("pf-title").textContent = vi ? `Vượt hạn mức ngày (${dailyLim} XLM) → Cần ML-DSA-44` : `Over daily limit (${dailyLim} XLM) → Requires ML-DSA-44`;
+    el("pf-detail").textContent = vi ? `Dùng nút "Rút két PQ" để xác thực hậu lượng tử cho ${amtNum} XLM.` : `Use "PQ Vault Spend" to authorize ${amtNum} XLM with ML-DSA-44.`;
     return;
   }
-  el("pf-title").textContent = trusted ? `✓ Tầng 1 · Địa chỉ Tin cậy (${amtNum} XLM · 0 XLM Passkey)` : `Tầng 1 · Địa chỉ mới trong trần an toàn (${amtNum} XLM)`;
-  el("pf-detail").textContent = `Người nhận: ${to.slice(0, 10)}…${to.slice(-6)} · Giao dịch Passkey sẽ tự động gia hạn đồng hồ kế thừa.`;
+  el("pf-title").textContent = trusted
+    ? (vi ? `Địa chỉ Tin cậy (${amtNum} XLM · Passkey 0 Gas)` : `Trusted Contact (${amtNum} XLM · 0-Gas Passkey)`)
+    : (vi ? `Địa chỉ mới trong trần an toàn (${amtNum} XLM)` : `New address within cap (${amtNum} XLM)`);
+  el("pf-detail").textContent = vi
+    ? `Người nhận: ${to.slice(0, 10)}…${to.slice(-6)} · Giao dịch Passkey tự gia hạn đồng hồ kế thừa.`
+    : `Recipient: ${to.slice(0, 10)}…${to.slice(-6)} · Passkey spend silently refreshes inheritance timer.`;
 }
 el("send-to").addEventListener("input", updatePreFlight);
 el("send-amt").addEventListener("input", updatePreFlight);
@@ -385,25 +390,30 @@ function renderStatus(st) {
   }
   el("duress-decoy-bar").style.display = "none";
 
+  const vi = typeof document !== "undefined" && document.documentElement.lang === "vi";
   const pill = el("mode-pill");
   pill.className = frozen ? "badge frozen" : isShield ? "badge shield" : "badge";
-  pill.textContent = duress ? "DURESS LOCKED" : frozen ? "FROZEN · KHÓA KHẨN" : isShield ? `QUANTUM SHIELD (${th}/${gc})` : "STANDARD WALLET";
+  pill.textContent = duress ? "DURESS LOCKED" : frozen ? (vi ? "ĐÃ ĐÓNG BĂNG" : "FROZEN") : isShield ? `PQ SHIELD (${th}/${gc})` : "STANDARD";
 
   const activeId = state.walletId || WALLET_CONFIG.walletId;
-  el("m-wallet").textContent = state.walletId ? `${state.walletId.slice(0, 8)}…${state.walletId.slice(-6)}` : `${WALLET_CONFIG.walletId.slice(0, 8)}… (Mẫu v2)`;
-  el("m-mode").textContent = duress ? "DURESS LOCK" : frozen ? "ĐÃ ĐÓNG BĂNG" : isShield ? `ML-DSA-44 · ${th}-of-${gc}` : "Ví Thường (Tự do)";
-  el("m-passkey").textContent = st.passkey_enabled ? `Passkey ON (n=${st.passkey_nonce})` : "Chưa đăng ký";
+  el("m-wallet").textContent = state.walletId
+    ? `${state.walletId.slice(0, 8)}…${state.walletId.slice(-6)}`
+    : `${WALLET_CONFIG.walletId.slice(0, 8)}… (${vi ? "Mẫu" : "Demo"})`;
+  el("m-mode").textContent = duress ? "DURESS LOCK" : frozen ? (vi ? "ĐÃ ĐÓNG BĂNG" : "FROZEN") : isShield ? `ML-DSA-44 · ${th}-of-${gc}` : (vi ? "Ví Thường" : "Standard");
+  el("m-passkey").textContent = st.passkey_enabled ? `Passkey ON (n=${st.passkey_nonce})` : (vi ? "Chưa đăng ký" : "Not registered");
 
   const leftLedgers = Math.max(0, Number(st.last_checkin) + Number(st.period) - Number(st.ledger));
   const leftDays = (leftLedgers / DAY_LEDGERS).toFixed(1);
   el("m-checkin").textContent = isShield
     ? (Number(st.period) < DAY_LEDGERS ? `${leftLedgers}L` : `~${leftDays}d`) + ` · Yield ${fmtXlm(st.yield_deployed)}`
-    : "Tắt (Ví thường)";
+    : (vi ? "Tắt (Ví thường)" : "Off (Standard)");
 
   el("phase-badge").textContent = duress ? "DURESS" : frozen ? "FROZEN" : phaseName;
   el("bal-xlm").textContent = `${fmtXlm(st.balance_xlm)} XLM`;
-  el("bal-primary").textContent = `Primary/USDC: ${fmtXlm(st.balance_primary)} · Yield: ${fmtXlm(st.yield_deployed)} · ${st.trusted_count || 0} tin cậy`;
-  el("yield-state").textContent = st.yield_adapter_set ? `Adapter ON · Đang gửi ${fmtXlm(st.yield_deployed)} (tự unwind khi Exit/Claim)` : "Chưa gắn Yield Adapter (0 deployed)";
+  el("bal-primary").textContent = `Primary/USDC: ${fmtXlm(st.balance_primary)} · Yield: ${fmtXlm(st.yield_deployed)} · ${st.trusted_count || 0} ${vi ? "tin cậy" : "trusted"}`;
+  el("yield-state").textContent = st.yield_adapter_set
+    ? (vi ? `Adapter ON · Đang gửi ${fmtXlm(st.yield_deployed)} XLM` : `Adapter ON · ${fmtXlm(st.yield_deployed)} XLM deployed`)
+    : (vi ? "Chưa kết nối (0 deployed)" : "Not connected (0 deployed)");
 
   if (isShield) {
     const spent = BigInt(st.spent);
@@ -413,20 +423,24 @@ function renderStatus(st) {
     el("limit-bar").style.width = `${pct}%`;
     el("limit-meter").className = pct >= 90 ? "meter warn" : "meter ok";
     const ucap = BigInt(st.untrusted_limit || 0);
-    el("limit-sub").textContent = `Reset @ L${st.budget_resets_at} · Trần ví lạ: ${ucap > 0n ? fmtXlm(ucap) + " XLM" : "Tắt"} · Cooldown: ${st.exit_cooldown}L`;
+    el("limit-sub").textContent = vi
+      ? `Reset @ L${st.budget_resets_at} · Trần ví lạ: ${ucap > 0n ? fmtXlm(ucap) + " XLM" : "Tắt"} · Cooldown: ${st.exit_cooldown}L`
+      : `Resets @ L${st.budget_resets_at} · Unknown cap: ${ucap > 0n ? fmtXlm(ucap) + " XLM" : "Off"} · Cooldown: ${st.exit_cooldown}L`;
   } else {
-    el("limit-txt").textContent = "Không giới hạn (Ví thường)";
+    el("limit-txt").textContent = vi ? "Không giới hạn (Ví thường)" : "Unrestricted (Standard)";
     el("limit-bar").style.width = "0%";
-    el("limit-sub").textContent = "Ví Thường — gửi tự do. Sang Tab 2 để bật Quantum Shield & chống phishing.";
+    el("limit-sub").textContent = vi
+      ? "Ví Thường — chi tiêu tự do. Bật Quantum Shield để áp dụng hạn mức ngày."
+      : "Standard Mode — unrestricted sends. Enable Quantum Shield to enforce daily caps.";
   }
 
   if (st.pending_exit) {
     const wait = Math.max(0, Number(st.pending_exit_after) - Number(st.ledger));
     el("cooldown-status").textContent = wait > 0
-      ? `⏳ Lệnh Rút 100% đang chờ: còn ${wait} ledgers (~${wait * 5}s). Bấm Hủy hoặc Khóa khẩn nếu không phải bạn!`
-      : `✓ Hết Cooldown! Bấm "2. Hoàn tất Rút 100%" để quét toàn bộ tài sản.`;
+      ? (vi ? `Lệnh rút 100% đang chờ: còn ${wait} ledgers (~${wait * 5}s).` : `100% Exit pending: ${wait} ledgers remaining (~${wait * 5}s).`)
+      : (vi ? `Hết Cooldown — bấm "2. Hoàn tất rút" để quét toàn bộ tài sản.` : `Cooldown complete — click "2. Execute Exit" to sweep 100%.`);
   } else {
-    el("cooldown-status").textContent = "Chưa có lệnh rút toàn bộ nào đang chờ.";
+    el("cooldown-status").textContent = vi ? "Chưa có lệnh rút toàn bộ nào đang chờ." : "No full-exit request pending.";
   }
 
   if (activeId) updateQr(activeId);
@@ -436,6 +450,9 @@ function renderStatus(st) {
 
 function updateButtons() {
   const hasW = Boolean(state.walletId && state.ownerKp);
+  if (typeof document !== "undefined") {
+    document.body.classList.toggle("has-wallet", hasW || Boolean(state.decoyMode));
+  }
   const st = state.lastStatus;
   const isShield = Boolean(st && Number(st.mode) === 1);
   const solo = isShield && Number(st?.threshold || 1) === 1;
@@ -1221,6 +1238,9 @@ function applyUxMode(mode) {
   try { localStorage.setItem("bell_wallet_ux_mode", m); } catch {}
   el("btn-ux-simple")?.classList.toggle("active", m === "simple");
   el("btn-ux-pro")?.classList.toggle("active", m === "pro");
+  if (typeof document !== "undefined") {
+    document.body.classList.toggle("ux-pro", m === "pro");
+  }
   document.querySelectorAll(".tab").forEach((t) => {
     const isProTab = ["recovery", "subcards", "inherit"].includes(t.dataset.tab);
     t.style.display = (m === "simple" && isProTab) ? "none" : "";

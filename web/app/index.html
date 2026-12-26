@@ -3,34 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bell Wallet App v3.0 — Post-Quantum Wallet, Live Yield Pool, x402 AI Agent &amp; DEX Swap</title>
-  <meta name="description" content="Bell Wallet v2.2 on Stellar Protocol 30: Standard or Post-Quantum ML-DSA-44, 6-digit PIN, Duress PIN, 2-of-3 Recovery & NFC/Shamir, x402 AI Agent Sub-Cards, DEX Swap & 0-gas Passkey Inheritance.">
-  <meta name="theme-color" content="#1d4ed8">
+  <title>Bell Wallet App — Smart Wallet on Stellar Protocol 30</title>
+  <meta name="description" content="Bell Wallet v3.1 — Non-custodial smart wallet on Stellar Protocol 30 with Passkey spending, post-quantum ML-DSA-44 Shield, live Yield Pool, DEX Swap, x402 AI Agents & NFC Shamir.">
+  <meta name="theme-color" content="#06090f">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
-  <link rel="stylesheet" href="../styles.css?v=2.2.0">
+  <link rel="stylesheet" href="../tokens.css?v=3.1.0">
+  <link rel="stylesheet" href="../styles.css?v=3.1.0">
 </head>
 <body>
   <header class="topbar">
     <div class="wrap topbar-in">
       <a class="brand" href="../">
-        <img src="../assets/logo.svg" alt="Bell Wallet" width="32" height="32">
-        <span>Bell <b>Wallet</b> <small style="font-size:11px; color:#93c5fd;">App v3.0</small></span>
+        <img src="../assets/logo.svg" alt="Bell Wallet" width="28" height="28">
+        <span>Bell <b>Wallet</b></span>
+        <span class="ver-tag">v3.1</span>
       </a>
+
+      <div class="top-links">
+        <a class="nav-link" href="../" data-i18n="back_home">Homepage</a>
+        <a class="nav-link" href="/">Bell Vault Pro ↗</a>
+      </div>
+
       <div class="top-right">
-        <span id="mode-pill" class="badge">STANDARD WALLET</span>
-        <span id="native-pill" class="badge" style="display:none;">MOBILE NATIVE</span>
-        <div class="lang-group" role="group" aria-label="UX Mode">
-          <button type="button" class="lang-btn active" data-ux="simple" id="btn-ux-simple">Simple</button>
-          <button type="button" class="lang-btn" data-ux="pro" id="btn-ux-pro">Pro / Lab</button>
+        <span id="mode-pill" class="badge hide-sm">STANDARD</span>
+        <span id="native-pill" class="badge" style="display:none;">NATIVE</span>
+        <div class="seg-group" role="group" aria-label="Interface Mode">
+          <button type="button" class="seg-btn active" data-ux="simple" id="btn-ux-simple">Simple</button>
+          <button type="button" class="seg-btn" data-ux="pro" id="btn-ux-pro">Pro</button>
         </div>
-        <a class="link-pill" href="../" data-i18n="back_home">← Homepage</a>
-        <a class="link-pill" href="/">Bell Vault Pro ↗</a>
-        <div class="lang-group" role="group" aria-label="Language">
+        <div class="seg-group" role="group" aria-label="Language">
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="vi">VI</button>
         </div>
@@ -38,360 +44,404 @@
     </div>
   </header>
 
-  <main id="top" class="wrap">
-    <section id="duress-decoy-bar" class="card" style="display:none; margin-top:16px; border-color: rgba(45, 212, 191, 0.35);">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+  <main id="top" class="wrap app-main">
+    <!-- Decoy Banner (only active when unlocked via Duress PIN) -->
+    <section id="duress-decoy-bar" class="card decoy-card" style="display:none;">
+      <div class="row-between">
         <div>
-          <strong style="color:#dbeafe;" data-i18n="decoy_title">Ví Chi Tiêu Cá Nhân (Standard)</strong>
-          <p class="muted" style="font-size:12px;" data-i18n="decoy_sub">Số dư khả dụng: 12.50 XLM · Tài khoản thường.</p>
+          <strong data-i18n="decoy_title">Personal Spending Wallet (Standard)</strong>
+          <p class="muted" data-i18n="decoy_sub">Available balance: 12.50 XLM · Standard account.</p>
         </div>
-        <button type="button" class="btn ghost sm" id="btn-exit-decoy" data-i18n="decoy_exit">Đăng xuất phiên</button>
+        <button type="button" class="btn ghost sm" id="btn-exit-decoy" data-i18n="decoy_exit">Sign out</button>
       </div>
     </section>
 
+    <!-- Hero / Welcome Onboarding Card (centered in Empty State, slim bar once wallet is active) -->
     <section id="main-hero" class="hero-strip">
-      <div>
-        <h1 data-i18n="hero_h">Bell Wallet v2.2 · Ví Hậu Lượng Tử Phổ Thông</h1>
-        <p data-i18n="hero_p">Dùng ngay như ví thường hoặc bật Bảo vệ Hậu Lượng Tử ML-DSA-44: mở khóa PIN 6 số cục bộ, Duress PIN, Khôi phục 2-of-3 &amp; NFC/Shamir, Thẻ phụ AI Agent x402, DEX Swap và Kế thừa Passkey 0 gas.</p>
+      <div class="hero-copy">
+        <div class="empty-brand-mark" aria-hidden="true">
+          <img src="../assets/logo.svg" alt="" width="44" height="44">
+        </div>
+        <span class="hero-eyebrow" data-i18n="hero_eyebrow">STELLAR PROTOCOL 30 · TESTNET LIVE</span>
+        <h1 data-i18n="hero_h">Your Post-Quantum Stellar Wallet</h1>
+        <p data-i18n="hero_p">Start in Standard Mode or activate ML-DSA-44 Quantum Shield anytime — with Passkey 0-gas sends, daily spending limits, 100% Fast Exit, and inheritance.</p>
       </div>
-      <div class="action-row">
-        <button type="button" class="btn white" id="btn-create" data-i18n="btn_create">Tạo Bell Wallet v2 (30 XLM)</button>
-        <button type="button" class="btn ghost sm" id="btn-pin-unlock" style="display:none;" data-i18n="btn_pin_unlock">Mở khóa PIN 6 số</button>
-        <button type="button" class="btn ghost sm" id="btn-export" disabled data-i18n="btn_export">Backup .bellkey.json</button>
-        <button type="button" class="btn ghost sm" id="btn-import" data-i18n="btn_import">Khôi phục Key</button>
+      <div class="action-row hero-actions">
+        <button type="button" class="btn primary" id="btn-create" data-i18n="btn_create">Create Wallet (30 XLM)</button>
+        <button type="button" class="btn secondary sm" id="btn-pin-unlock" style="display:none;" data-i18n="btn_pin_unlock">Unlock Passcode / PIN</button>
+        <button type="button" class="btn ghost sm" id="btn-import" data-i18n="btn_import">Restore .bellkey.json</button>
+        <button type="button" class="btn ghost sm only-when-wallet" id="btn-export" disabled data-i18n="btn_export">Backup Key</button>
         <input type="file" id="file-import" accept=".json,.bellkey.json" hidden>
       </div>
+      <div class="empty-pillars">
+        <div><strong data-i18n="ep1_t">No seed phrase</strong><span data-i18n="ep1_p">Sign everyday sends with Passkeys &amp; 0 XLM gas.</span></div>
+        <div><strong data-i18n="ep2_t">Quantum-safe vault</strong><span data-i18n="ep2_p">Upgrade to ML-DSA-44 + daily caps in one click.</span></div>
+        <div><strong data-i18n="ep3_t">100% self-custodial</strong><span data-i18n="ep3_p">Memory-Hard 4MB + 600k PBKDF2 local encryption.</span></div>
+      </div>
     </section>
 
-    <section class="meta-grid">
-      <div class="meta-box"><span data-i18n="m_lbl1">Hợp đồng Ví</span><strong id="m-wallet">—</strong></div>
-      <div class="meta-box"><span data-i18n="m_lbl2">Chế độ &amp; Quorum</span><strong id="m-mode">STANDARD</strong></div>
-      <div class="meta-box"><span data-i18n="m_lbl3">Passkey &amp; PIN</span><strong id="m-passkey">—</strong></div>
-      <div class="meta-box"><span data-i18n="m_lbl4">Kế thừa / Yield</span><strong id="m-checkin">—</strong></div>
-    </section>
+    <!-- Wallet Dashboard (hidden in Simple Empty State until wallet exists or Pro Mode is selected) -->
+    <div class="dashboard-shell">
+      <section class="meta-grid" aria-label="Account overview">
+        <div class="meta-box"><span data-i18n="m_lbl1">Wallet Contract</span><strong id="m-wallet">—</strong></div>
+        <div class="meta-box"><span data-i18n="m_lbl2">Mode &amp; Quorum</span><strong id="m-mode">STANDARD</strong></div>
+        <div class="meta-box"><span data-i18n="m_lbl3">Passkey &amp; PIN</span><strong id="m-passkey">—</strong></div>
+        <div class="meta-box"><span data-i18n="m_lbl4">Inheritance / Yield</span><strong id="m-checkin">—</strong></div>
+      </section>
 
-    <nav class="tabs" role="tablist">
-      <button type="button" class="tab active" data-tab="home" data-i18n="tab_home">1 · Ví, QR &amp; PIN</button>
-      <button type="button" class="tab" data-tab="shield" data-i18n="tab_shield">2 · ⚡ Rút nhanh &amp; Danh bạ</button>
-      <button type="button" class="tab" data-tab="recovery" data-i18n="tab_rec">3 · Khôi phục 2-of-3 &amp; NFC</button>
-      <button type="button" class="tab" data-tab="subcards" data-i18n="tab_sub">4 · Thẻ Phụ, x402 &amp; DEX</button>
-      <button type="button" class="tab" data-tab="inherit" data-i18n="tab_inh">5 · Kế thừa &amp; Watchdog</button>
-    </nav>
+      <nav class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="home" data-i18n="tab_home">Overview</button>
+        <button type="button" class="tab" data-tab="shield" data-i18n="tab_shield">Shield &amp; Fast Exit</button>
+        <button type="button" class="tab" data-tab="recovery" data-i18n="tab_rec">Recovery &amp; NFC</button>
+        <button type="button" class="tab" data-tab="subcards" data-i18n="tab_sub">Sub-Cards &amp; DEX</button>
+        <button type="button" class="tab" data-tab="inherit" data-i18n="tab_inh">Inheritance &amp; Watchdog</button>
+      </nav>
 
-    <section id="pane-home" class="pane active">
-      <div class="grid-2" style="margin-bottom:14px;">
-        <div class="card hi">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <h3 data-i18n="p1_h3">Ngăn 1 · Ví Chi Tiêu &amp; Nhận Tiền QR</h3>
-            <span id="phase-badge" class="badge">Active</span>
-          </div>
-          <div class="balance-big" id="bal-xlm">— XLM</div>
-          <p class="muted" id="bal-primary">Primary/USDC: — · Yield: — · 0 extra tokens</p>
-
-          <div style="margin-top:12px;">
-            <div style="display:flex; justify-content:space-between; font-size:12px;">
-              <span class="muted" data-i18n="lim_lbl">Hạn mức chi tiêu hôm nay</span>
-              <strong id="limit-txt" class="mono">Unrestricted</strong>
+      <!-- TAB 1: OVERVIEW -->
+      <section id="pane-home" class="pane active">
+        <div class="grid-2 section-gap">
+          <div class="card">
+            <div class="row-between">
+              <h3 data-i18n="p1_h3">Balance &amp; Receive</h3>
+              <span id="phase-badge" class="badge">Active</span>
             </div>
-            <div class="meter" id="limit-meter"><span id="limit-bar" style="width:0%"></span></div>
-            <p class="muted" id="limit-sub" style="font-size:12px;" data-i18n="lim_sub">Bật Bảo vệ Hậu Lượng Tử ở Tab 2 để giới hạn rút/ngày &amp; bảo vệ ví lạ.</p>
-          </div>
+            <div class="balance-big tabular" id="bal-xlm">— XLM</div>
+            <p class="muted" id="bal-primary">Primary/USDC: — · Yield: — · 0 extra tokens</p>
 
-          <div style="display:flex; gap:12px; align-items:center; margin-top:14px; flex-wrap:wrap; padding:10px; border-radius:12px; background:var(--bg-2); border:1px solid var(--line);">
-            <div id="qr-box" style="width:116px; height:116px; display:grid; place-items:center; background:#fff; border-radius:8px; padding:4px; flex-shrink:0;">
-              <span style="color:#081225; font-size:11px; font-weight:700;">QR SEP-7</span>
+            <div class="limit-block">
+              <div class="row-between limit-meta">
+                <span class="muted" data-i18n="lim_lbl">Today's spending allowance</span>
+                <strong id="limit-txt" class="mono">Unrestricted</strong>
+              </div>
+              <div class="meter" id="limit-meter"><span id="limit-bar"></span></div>
+              <p class="muted sub-note" id="limit-sub" data-i18n="lim_sub">Enable Quantum Shield to enforce daily and unknown-address caps.</p>
             </div>
-            <div style="min-width:0; flex:1;">
-              <strong style="font-size:12.5px;" data-i18n="qr_title">Mã QR nhận tiền chuẩn Stellar SEP-7</strong>
-              <p class="muted mono" id="qr-addr" style="font-size:11px; margin:4px 0 8px;">CDXMGX…EXV7</p>
+
+            <div class="qr-panel">
+              <div id="qr-box" class="qr-frame">
+                <span class="qr-placeholder mono">SEP-7 QR</span>
+              </div>
+              <div class="qr-info">
+                <strong data-i18n="qr_title">Stellar SEP-7 Receive QR</strong>
+                <p class="muted mono qr-addr-txt" id="qr-addr">Create a wallet to generate QR</p>
+                <div class="action-row">
+                  <button type="button" class="btn secondary sm" id="btn-copy-addr" disabled data-i18n="btn_copy_addr">Copy Address</button>
+                  <button type="button" class="btn ghost sm" id="btn-deposit" disabled data-i18n="btn_deposit">+ Deposit 10 XLM</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="divider-block">
+              <span class="sub-label" data-i18n="emg_lbl">Emergency Controls</span>
               <div class="action-row">
-                <button type="button" class="btn ghost sm" id="btn-copy-addr" disabled data-i18n="btn_copy_addr">Copy Địa chỉ</button>
-                <button type="button" class="btn ghost sm" id="btn-deposit" disabled data-i18n="btn_deposit">+ Nạp 10 XLM</button>
+                <button type="button" class="btn danger sm" id="btn-panic" disabled data-i18n="btn_panic">Panic Freeze</button>
+                <button type="button" class="btn danger sm" id="btn-duress" disabled data-i18n="btn_duress">Duress Lock</button>
+                <button type="button" class="btn ok sm" id="btn-unfreeze" disabled data-i18n="btn_unfreeze">Unfreeze (ML-DSA-44)</button>
               </div>
             </div>
           </div>
 
-          <div class="action-row" style="margin-top:12px;">
-            <button type="button" class="btn danger sm" id="btn-panic" disabled data-i18n="btn_panic">Khóa Khẩn (Panic)</button>
-            <button type="button" class="btn danger sm" id="btn-duress" disabled data-i18n="btn_duress">Duress Lock (Báo động)</button>
-            <button type="button" class="btn ok sm" id="btn-unfreeze" disabled data-i18n="btn_unfreeze">Mở khóa (ML-DSA-44)</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3 data-i18n="p2_h3">Chuyển tiền &amp; Mô phỏng Trước Khi Ký (Pre-Flight)</h3>
-          <div class="field">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <label for="send-to" style="margin:0;" data-i18n="lbl_send_to">Địa chỉ người nhận (G… hoặc C…)</label>
-              <button type="button" class="btn ghost sm" id="btn-scan-qr" style="padding:4px 9px; font-size:11px;" data-i18n="btn_scan_qr">📷 Quét QR</button>
-            </div>
-            <input id="send-to" type="text" placeholder="G…" spellcheck="false" style="margin-top:6px;">
-          </div>
-          <div class="field">
-            <label for="send-amt" data-i18n="lbl_send_amt">Số lượng (XLM)</label>
-            <input id="send-amt" type="number" step="0.5" min="0.5" value="2">
-          </div>
-
-          <div id="preflight-box" style="padding:10px 12px; border-radius:10px; background:var(--bg-2); border:1px solid var(--line-hi); margin-bottom:12px; font-size:12px;">
-            <strong id="pf-title" style="color:#93c5fd;">Pre-Flight Guard</strong>
-            <div id="pf-detail" class="muted" style="margin-top:2px;">—</div>
-          </div>
-
-          <div class="action-row" style="margin-bottom:14px;">
-            <button type="button" class="btn primary sm" id="btn-send-owner" disabled data-i18n="btn_send_owner">Gửi (Chủ ví)</button>
-            <button type="button" class="btn ok sm" id="btn-send-passkey" disabled data-i18n="btn_send_passkey">Gửi Passkey (0 XLM + Check-in ngầm)</button>
-            <button type="button" class="btn ghost sm" id="btn-send-pq" disabled data-i18n="btn_send_pq">Rút Két PQ (ML-DSA-44)</button>
-          </div>
-
-          <div style="padding:12px; border-radius:12px; background:var(--bg-2); border:1px solid var(--line);">
-            <strong style="font-size:12.5px; color:#99f6e4;" data-i18n="pin_title">Khóa PIN 6 số (IndexedDB AES-256-GCM) &amp; Duress PIN</strong>
-            <p class="muted" style="font-size:11.5px; margin:3px 0 8px;" data-i18n="pin_desc">Lưu khóa ML-DSA-44 mã hóa ngay trong máy (PBKDF2 200k). Đặt thêm Duress PIN để mở ví mồi và khóa két ngầm khi khẩn cấp.</p>
-            <div class="grid-2" style="gap:8px; margin-bottom:8px;">
-              <input id="pin-main" type="text" inputmode="numeric" maxlength="6" placeholder="PIN chính (6 số)" data-i18n-ph="ph_pin_main">
-              <input id="pin-duress" type="text" inputmode="numeric" maxlength="6" placeholder="Duress PIN (6 số, tùy chọn)" data-i18n-ph="ph_pin_duress">
-            </div>
-            <div class="action-row">
-              <button type="button" class="btn primary sm" id="btn-save-pin" disabled data-i18n="btn_save_pin">Lưu PIN Vault Cục Bộ</button>
-              <button type="button" class="btn ghost sm" id="btn-test-pin" data-i18n="btn_test_pin">Thử Mở Khóa PIN / Duress</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-          <h3 style="margin:0;" data-i18n="log_h3">On-Chain Activity &amp; History (Horizon + Protocol 30)</h3>
-          <button type="button" class="btn ghost sm" id="btn-load-history">↻ Load On-Chain History</button>
-        </div>
-        <ul id="wallet-log" class="log-list">
-          <li class="log-info"><span>Bell Wallet v3.0 · Protocol 30 Testnet ready.</span></li>
-        </ul>
-      </div>
-    </section>
-
-    <section id="pane-shield" class="pane">
-      <div class="grid-2" style="margin-bottom:14px;">
-        <div class="card hi">
-          <h3 data-i18n="s1_h3">Bảo vệ Hậu Lượng Tử &amp; Sổ Danh Bạ Tin Cậy</h3>
-          <div class="grid-2" style="gap:8px;">
+          <div class="card">
+            <h3 data-i18n="p2_h3">Send &amp; Pre-Flight Guard</h3>
             <div class="field">
-              <label for="cfg-limit" data-i18n="lbl_cfg_limit">Hạn mức ngày (XLM)</label>
-              <input id="cfg-limit" type="number" min="1" step="1" value="5">
+              <div class="row-between">
+                <label for="send-to" data-i18n="lbl_send_to">Recipient (G… or C…)</label>
+                <button type="button" class="btn ghost xs" id="btn-scan-qr">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"/></svg>
+                  <span data-i18n="btn_scan_qr">Scan QR</span>
+                </button>
+              </div>
+              <input id="send-to" type="text" placeholder="G… or C…" spellcheck="false">
             </div>
             <div class="field">
-              <label for="cfg-untrusted" data-i18n="lbl_cfg_untrusted">Trần gửi ví lạ (XLM)</label>
-              <input id="cfg-untrusted" type="number" min="0" step="0.5" value="2">
+              <label for="send-amt" data-i18n="lbl_send_amt">Amount (XLM)</label>
+              <input id="send-amt" type="number" step="0.5" min="0.5" value="2">
+            </div>
+
+            <div id="preflight-box" class="callout">
+              <strong id="pf-title" class="is-info">Pre-Flight Guard</strong>
+              <div id="pf-detail" class="muted">Enter a recipient to simulate trust and budget rules.</div>
+            </div>
+
+            <div class="action-row section-gap-sm">
+              <button type="button" class="btn primary sm" id="btn-send-owner" disabled data-i18n="btn_send_owner">Send (Owner)</button>
+              <button type="button" class="btn ok sm" id="btn-send-passkey" disabled data-i18n="btn_send_passkey">Send Passkey (0 Gas)</button>
+              <button type="button" class="btn secondary sm" id="btn-send-pq" disabled data-i18n="btn_send_pq">PQ Vault Spend</button>
+            </div>
+
+            <div class="divider-block">
+              <strong class="sub-heading" data-i18n="pin_title">Local Passcode / PIN &amp; Duress Vault</strong>
+              <p class="muted sub-note" data-i18n="pin_desc">Encrypted locally with Memory-Hard 4MB + 600k PBKDF2-SHA256 &amp; AES-256-GCM. Optional Duress PIN opens a 12.5 XLM decoy.</p>
+              <div class="grid-2 compact-gap">
+                <input id="pin-main" type="text" inputmode="numeric" maxlength="6" placeholder="Main PIN (6 digits)" data-i18n-ph="ph_pin_main">
+                <input id="pin-duress" type="text" inputmode="numeric" maxlength="6" placeholder="Duress PIN (optional)" data-i18n-ph="ph_pin_duress">
+              </div>
+              <div class="action-row">
+                <button type="button" class="btn secondary sm" id="btn-save-pin" disabled data-i18n="btn_save_pin">Save Local PIN</button>
+                <button type="button" class="btn ghost sm" id="btn-test-pin" data-i18n="btn_test_pin">Test Unlock</button>
+              </div>
             </div>
           </div>
-          <div class="field">
-            <label for="cfg-cooldown" data-i18n="lbl_cfg_cd">Cooldown Rút nhanh không cần khóa lạnh</label>
-            <select id="cfg-cooldown">
-              <option value="4" selected data-i18n="opt_cd_4">Demo nhanh: 4 ledgers (~20 giây)</option>
-              <option value="720" data-i18n="opt_cd_720">Thực tế nhanh: 1 giờ (720 ledgers)</option>
-              <option value="4320" data-i18n="opt_cd_4320">An toàn cao: 6 giờ (4,320 ledgers)</option>
-              <option value="17280" data-i18n="opt_cd_17280">Tối đa: 24 giờ (17,280 ledgers)</option>
-            </select>
-          </div>
-          <div class="action-row" style="margin-bottom:14px;">
-            <button type="button" class="btn primary sm" id="btn-enable-shield" disabled data-i18n="btn_enable_shield">Bật Quantum Shield (ML-DSA-44)</button>
-            <button type="button" class="btn ghost sm" id="btn-update-limit" disabled data-i18n="btn_update_limit">Lưu Hạn mức Ngày</button>
-            <button type="button" class="btn ghost sm" id="btn-set-untrusted" disabled data-i18n="btn_set_untrusted">Lưu Trần Ví Lạ</button>
-            <button type="button" class="btn danger sm" id="btn-disable-shield" disabled data-i18n="btn_disable_shield">Tắt Shield</button>
-          </div>
-
-          <div style="padding:12px; border-radius:11px; background:var(--bg-2); border:1px solid var(--line);">
-            <strong style="font-size:12.5px; color:#93c5fd;" data-i18n="tc_title">Sổ Địa chỉ Tin cậy On-Chain (Trusted Contacts)</strong>
-            <p class="muted" style="font-size:11.5px; margin:3px 0 8px;" data-i18n="tc_desc">Địa chỉ đã tin cậy được gửi hết hạn mức ngày; địa chỉ lạ bị khóa ở trần riêng.</p>
-            <div class="field" style="margin-bottom:8px;">
-              <input id="trust-addr" type="text" placeholder="Địa chỉ tin cậy G…" data-i18n-ph="ph_trust_addr" spellcheck="false">
-            </div>
-            <div class="action-row">
-              <button type="button" class="btn ok sm" id="btn-add-trusted" disabled data-i18n="btn_add_trusted">+ Thêm Tin cậy</button>
-              <button type="button" class="btn ghost sm" id="btn-check-trusted" disabled data-i18n="btn_check_trusted">Kiểm tra Tin cậy</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="card" style="border-color: rgba(56, 189, 248, 0.45);">
-          <h3 data-i18n="s2_h3">⚡ Rút Toàn Bộ 100% Tiền Nhanh (Tự động Unwind Yield)</h3>
-          <p class="muted" style="margin-bottom:10px;" data-i18n="s2_desc">Tự động chặn khi ví bị frozen/duress hoặc khi nâng lên 2-of-3. Tự kéo vốn Yield về trước khi quét 100%.</p>
-          <div class="field">
-            <label for="exit-to" data-i18n="lbl_exit_to">Địa chỉ ví an toàn nhận 100% tài sản</label>
-            <input id="exit-to" type="text" placeholder="G…" spellcheck="false">
-          </div>
-
-          <div style="padding:12px; border-radius:11px; background:var(--bg-2); border:1px solid var(--line-hi); margin-bottom:10px;">
-            <strong style="font-size:12.5px; color:#99f6e4;" data-i18n="pa_title">Lộ trình A · Rút Tức Thì (~5s, 2FA độc lập)</strong>
-            <p class="muted" style="font-size:12px; margin:3px 0 9px;" data-i18n="pa_desc">Chủ ví/WebAuthn + ML-DSA-44 → quét 100% mọi tài sản trong 1 block.</p>
-            <div class="action-row">
-              <button type="button" class="btn primary sm" id="btn-instant-exit" disabled data-i18n="btn_instant_exit">⚡ Rút 100% (Owner + ML-DSA-44)</button>
-              <button type="button" class="btn ok sm" id="btn-instant-exit-wa" disabled data-i18n="btn_instant_exit_wa">⚡ Rút 100% WebAuthn + ML-DSA (0 XLM)</button>
-            </div>
-          </div>
-
-          <div style="padding:12px; border-radius:11px; background:var(--bg-2); border:1px solid var(--line);">
-            <strong style="font-size:12.5px; color:#fde68a;" data-i18n="pb_title">Lộ trình B · Cooldown + Báo động Watchdog</strong>
-            <p class="muted" style="font-size:12px; margin:3px 0 9px;" id="cooldown-status">—</p>
-            <div class="action-row">
-              <button type="button" class="btn ghost sm" id="btn-req-exit" disabled data-i18n="btn_req_exit">1. Khởi tạo Rút 100%</button>
-              <button type="button" class="btn danger sm" id="btn-cancel-exit" disabled data-i18n="btn_cancel_exit">Hủy Lệnh Rút</button>
-              <button type="button" class="btn ok sm" id="btn-exec-exit" disabled data-i18n="btn_exec_exit">2. Hoàn tất Rút 100%</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="pane-recovery" class="pane">
-      <div class="grid-2" style="margin-bottom:14px;">
-        <div class="card hi">
-          <h3 data-i18n="r1_h3">Khôi phục Xã hội Hậu Lượng Tử (2-of-3 Guardians)</h3>
-          <p class="muted" style="margin-bottom:12px;" data-i18n="r1_desc">Mất cả điện thoại lẫn Passkey vẫn khôi phục được ví: nâng cấp lên 3 Guardian ML-DSA-44 (Máy chính · Thẻ NFC · Người thân). Đề xuất đổi Owner cần 2 chữ ký + chờ Timelock.</p>
-          <div class="action-row" style="margin-bottom:12px;">
-            <button type="button" class="btn primary sm" id="btn-upgrade-2of3" disabled data-i18n="btn_up_2of3">1. Nâng cấp 2-of-3 Guardians (timelock 2L)</button>
-            <button type="button" class="btn ghost sm" id="btn-rec-propose" disabled data-i18n="btn_rec_prop">2. G1 Đề xuất Đổi Owner mới</button>
-            <button type="button" class="btn ghost sm" id="btn-rec-approve" disabled data-i18n="btn_rec_app">3. G2 Duyệt Khôi phục (2/2)</button>
-            <button type="button" class="btn ok sm" id="btn-rec-exec" disabled data-i18n="btn_rec_exec">4. Thực thi Khôi phục Owner</button>
-          </div>
-          <pre id="rec-out" class="out-box">Solo (1-of-1) · Enable Shield to test 2-of-3 recovery.</pre>
         </div>
 
         <div class="card">
-          <h3 data-i18n="r2_h3">Chia mảnh Shamir 2-of-3 &amp; Thẻ lạnh Web NFC</h3>
-          <p class="muted" style="margin-bottom:10px;" data-i18n="r2_desc">Chia khóa khôi phục thành 3 mảnh toán học GF(256) (2 trong 3 mảnh ghép lại được; lộ 1 mảnh vô nghĩa). Hỗ trợ ghi/đọc trực tiếp lên thẻ cứng NFC trên Android &amp; Mobile App.</p>
-          <div class="action-row" style="margin-bottom:10px;">
-            <button type="button" class="btn primary sm" id="btn-shamir-split" disabled data-i18n="btn_sh_split">Chia 3 Mảnh Shamir (2-of-3)</button>
-            <button type="button" class="btn ok sm" id="btn-shamir-verify" disabled data-i18n="btn_sh_ver">Kiểm thử Ghép Mảnh 1+3</button>
-            <button type="button" class="btn ghost sm" id="btn-nfc-write" disabled data-i18n="btn_nfc_w">Ghi Mảnh #2 lên Thẻ NFC</button>
-            <button type="button" class="btn ghost sm" id="btn-nfc-read" data-i18n="btn_nfc_r">Đọc Thẻ NFC</button>
+          <div class="row-between section-gap-xs">
+            <h3 data-i18n="log_h3">On-Chain Activity</h3>
+            <button type="button" class="btn ghost xs" id="btn-load-history">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 11-2.6-6.4L21 8m0-5v5h-5"/></svg>
+              <span data-i18n="btn_load_hist">Load Horizon History</span>
+            </button>
           </div>
-          <pre id="shamir-out" class="out-box">GF(256) Shamir 2-of-3 · Offline ready.</pre>
+          <ul id="wallet-log" class="log-list">
+            <li class="log-info"><span>Bell Wallet v3.1 · Stellar Protocol 30 Testnet ready.</span></li>
+          </ul>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section id="pane-subcards" class="pane">
-      <div class="grid-2" style="margin-bottom:14px;">
-        <div class="card hi">
-          <h3 data-i18n="sc_h3">Thẻ Chi Tiêu Phụ · Gia đình &amp; AI Agent (Live HTTP 402 / x402)</h3>
-          <p class="muted" style="margin-bottom:10px;" data-i18n="sc_desc">Cấp thẻ phụ có trần chi tiêu cố định (2 XLM / chu kỳ) + danh sách merchant được phép. Chạy luồng AI Agent x402 thật: gặp HTTP 402 → tự trả qua subcard_pay → mở khóa dữ liệu HTTP 200!</p>
-          <div class="action-row" style="margin-bottom:10px;">
-            <button type="button" class="btn white sm" id="btn-x402-run" disabled data-i18n="btn_x402">🤖 Chạy Live x402 AI Agent (402 → Pay → 200)</button>
-            <button type="button" class="btn primary sm" id="btn-sc-create" disabled data-i18n="btn_sc_1">1. Cấp Thẻ (2 XLM)</button>
-            <button type="button" class="btn ok sm" id="btn-sc-pay" disabled data-i18n="btn_sc_2">2. Trả Merchant hợp lệ (1 XLM)</button>
-            <button type="button" class="btn ghost sm" id="btn-sc-bad" disabled data-i18n="btn_sc_3">3. Thử Merchant lạ (Chặn)</button>
-            <button type="button" class="btn danger sm" id="btn-sc-revoke" disabled data-i18n="btn_sc_4">4. Kill-Switch</button>
-          </div>
-          <pre id="sc-out" class="out-box">x402 AI Agent Sub-Card · Ready.</pre>
-        </div>
-
-        <div class="card">
-          <h3 data-i18n="dex_h3">Oracle Price Guard, Swap DEX &amp; Auto-Yield / CCTP</h3>
-          <div id="oracle-guard-box" style="padding:10px 12px; border-radius:11px; background:var(--bg-2); border:1px solid var(--line-hi); margin-bottom:10px; font-size:12px;">
-            <strong id="oracle-title" style="color:#99f6e4;">Oracle Price Guard…</strong>
-            <div id="oracle-detail" class="muted" style="margin-top:2px;">Stellar Horizon XLM/USDC · Peg Guard.</div>
-          </div>
-
-          <div style="padding:10px 12px; border-radius:11px; background:var(--bg-2); border:1px solid var(--line); margin-bottom:10px;">
-            <strong style="font-size:12.5px; color:#93c5fd;" data-i18n="dex_title">Swap Đa Tài Sản (Stellar DEX · Slippage Guard 1%)</strong>
-            <div class="grid-2" style="gap:8px; margin:8px 0;">
-              <select id="dex-pair">
-                <option value="XLM:USDC">XLM → USDC</option>
-                <option value="USDC:XLM">USDC → XLM</option>
-                <option value="XLM:EURC">XLM → EURC</option>
+      <!-- TAB 2: QUANTUM SHIELD & FAST EXIT -->
+      <section id="pane-shield" class="pane">
+        <div class="grid-2 section-gap">
+          <div class="card">
+            <h3 data-i18n="s1_h3">Quantum Shield &amp; Trusted Contacts</h3>
+            <div class="grid-2 compact-gap">
+              <div class="field">
+                <label for="cfg-limit" data-i18n="lbl_cfg_limit">Daily limit (XLM)</label>
+                <input id="cfg-limit" type="number" min="1" step="1" value="5">
+              </div>
+              <div class="field">
+                <label for="cfg-untrusted" data-i18n="lbl_cfg_untrusted">Unknown-address cap (XLM)</label>
+                <input id="cfg-untrusted" type="number" min="0" step="0.5" value="2">
+              </div>
+            </div>
+            <div class="field">
+              <label for="cfg-cooldown" data-i18n="lbl_cfg_cd">Fast-Exit Cooldown (without cold key)</label>
+              <select id="cfg-cooldown">
+                <option value="4" selected data-i18n="opt_cd_4">Quick Demo: 4 ledgers (~20 sec)</option>
+                <option value="720" data-i18n="opt_cd_720">Fast Production: 1 hour (720 ledgers)</option>
+                <option value="4320" data-i18n="opt_cd_4320">High Safety: 6 hours (4,320 ledgers)</option>
+                <option value="17280" data-i18n="opt_cd_17280">Maximum: 24 hours (17,280 ledgers)</option>
               </select>
-              <input id="dex-amt" type="number" min="1" step="1" value="10" placeholder="10">
             </div>
-            <p class="muted mono" id="dex-quote-out" style="font-size:11.5px; margin:0 0 8px;">—</p>
-            <div class="action-row">
-              <button type="button" class="btn ghost sm" id="btn-dex-quote" data-i18n="btn_dex_q">Lấy Báo giá DEX</button>
-              <button type="button" class="btn ok sm" id="btn-dex-swap" disabled data-i18n="btn_dex_s">Swap DEX (Pre-Flight)</button>
+            <div class="action-row section-gap-sm">
+              <button type="button" class="btn primary sm" id="btn-enable-shield" disabled data-i18n="btn_enable_shield">Enable Quantum Shield</button>
+              <button type="button" class="btn secondary sm" id="btn-update-limit" disabled data-i18n="btn_update_limit">Save Daily Limit</button>
+              <button type="button" class="btn ghost sm" id="btn-set-untrusted" disabled data-i18n="btn_set_untrusted">Save Unknown Cap</button>
+              <button type="button" class="btn danger sm" id="btn-disable-shield" disabled data-i18n="btn_disable_shield">Disable Shield</button>
+            </div>
+
+            <div class="divider-block">
+              <strong class="sub-heading" data-i18n="tc_title">On-Chain Trusted Contacts</strong>
+              <p class="muted sub-note" data-i18n="tc_desc">Trusted addresses unlock your full daily limit; unknown addresses stay capped.</p>
+              <div class="field">
+                <input id="trust-addr" type="text" placeholder="Trusted address G…" data-i18n-ph="ph_trust_addr" spellcheck="false">
+              </div>
+              <div class="action-row">
+                <button type="button" class="btn ok sm" id="btn-add-trusted" disabled data-i18n="btn_add_trusted">Add Trusted</button>
+                <button type="button" class="btn ghost sm" id="btn-check-trusted" disabled data-i18n="btn_check_trusted">Check Trust</button>
+              </div>
             </div>
           </div>
 
-          <div style="padding:10px 12px; border-radius:11px; background:var(--bg-2); border:1px solid var(--line); margin-bottom:8px; font-size:12px;">
-            <strong style="color:#99f6e4;" data-i18n="br_title">Cầu nối Nạp tiền 1 bước (CCTP USDC &amp; Anchor SEP-24)</strong>
-            <div class="mono" id="bridge-dest" style="padding:7px; border-radius:8px; background:var(--bg); border:1px solid var(--line); margin:6px 0;">—</div>
-            <div class="action-row">
-              <button type="button" class="btn ghost sm" id="btn-copy-bridge" disabled data-i18n="btn_copy_br">Copy Địa chỉ CCTP</button>
-              <a class="btn ghost sm" href="https://developers.stellar.org/docs/build/apps/cross-chain" target="_blank" rel="noreferrer" data-i18n="lnk_cctp">Tài liệu CCTP ↗</a>
+          <div class="card">
+            <h3 data-i18n="s2_h3">Fast 100% Full-Exit</h3>
+            <p class="muted section-gap-sm" data-i18n="s2_desc">Automatically blocked under frozen/duress or 2-of-3 quorum. Auto-recalls Yield principal before sweeping 100%.</p>
+            <div class="field">
+              <label for="exit-to" data-i18n="lbl_exit_to">Safe destination address</label>
+              <input id="exit-to" type="text" placeholder="G…" spellcheck="false">
+            </div>
+
+            <div class="callout section-gap-sm">
+              <strong class="is-ok" data-i18n="pa_title">Path A · Instant 2FA Exit (~5s)</strong>
+              <p class="muted sub-note" data-i18n="pa_desc">Owner / WebAuthn + ML-DSA-44 sweeps 100% of all assets in 1 ledger.</p>
+              <div class="action-row">
+                <button type="button" class="btn primary sm" id="btn-instant-exit" disabled data-i18n="btn_instant_exit">Exit 100% (Owner + ML-DSA)</button>
+                <button type="button" class="btn ok sm" id="btn-instant-exit-wa" disabled data-i18n="btn_instant_exit_wa">Exit 100% WebAuthn (0 Gas)</button>
+              </div>
+            </div>
+
+            <div class="callout">
+              <strong class="is-warn" data-i18n="pb_title">Path B · Cooldown + Watchdog Alert</strong>
+              <p class="muted sub-note" id="cooldown-status">—</p>
+              <div class="action-row">
+                <button type="button" class="btn secondary sm" id="btn-req-exit" disabled data-i18n="btn_req_exit">1. Request Exit</button>
+                <button type="button" class="btn danger sm" id="btn-cancel-exit" disabled data-i18n="btn_cancel_exit">Cancel Exit</button>
+                <button type="button" class="btn ok sm" id="btn-exec-exit" disabled data-i18n="btn_exec_exit">2. Execute Exit</button>
+              </div>
             </div>
           </div>
-          <div style="padding:10px 12px; border-radius:11px; background:var(--bg-2); border:1px solid var(--line-hi); margin-bottom:8px; font-size:12px;">
-            <strong style="color:#99f6e4;">Live Soroban Auto-Yield Pool (5.4% APY Testnet · Protocol 30)</strong>
-            <p class="muted" style="margin:3px 0 8px;">Real deployed contract <code id="yield-pool-id" class="mono">CDZ7XV…OJ2Z</code>. Deposit idle XLM &amp; recall anytime — or auto-unwind during 100% Fast Exit.</p>
-            <div class="action-row">
-              <button type="button" class="btn primary sm" id="btn-yield-connect" disabled>1. Connect Live Yield Pool</button>
-              <button type="button" class="btn ok sm" id="btn-yield-dep" disabled>2. Deposit 4 XLM to Yield</button>
-              <button type="button" class="btn ghost sm" id="btn-yield-rec" disabled>3. Recall 4 XLM</button>
-            </div>
-          </div>
-          <p class="muted" style="font-size:12px;"><span data-i18n="yld_lbl">On-chain Yield Adapter status:</span> <strong id="yield-state" class="mono">0 deployed</strong></p>
         </div>
+      </section>
+
+      <!-- TAB 3: RECOVERY & NFC (PRO) -->
+      <section id="pane-recovery" class="pane">
+        <div class="grid-2 section-gap">
+          <div class="card">
+            <h3 data-i18n="r1_h3">2-of-3 Social Recovery Guardians</h3>
+            <p class="muted section-gap-sm" data-i18n="r1_desc">Upgrade to 3 ML-DSA-44 Guardians (Device · NFC Card · Family). Rotating Owner requires 2 signatures plus timelock.</p>
+            <div class="action-row section-gap-sm">
+              <button type="button" class="btn primary sm" id="btn-upgrade-2of3" disabled data-i18n="btn_up_2of3">1. Upgrade to 2-of-3</button>
+              <button type="button" class="btn secondary sm" id="btn-rec-propose" disabled data-i18n="btn_rec_prop">2. G1 Propose Owner</button>
+              <button type="button" class="btn secondary sm" id="btn-rec-approve" disabled data-i18n="btn_rec_app">3. G2 Approve (2/2)</button>
+              <button type="button" class="btn ok sm" id="btn-rec-exec" disabled data-i18n="btn_rec_exec">4. Execute Rotation</button>
+            </div>
+            <pre id="rec-out" class="out-box">Solo (1-of-1) · Enable Shield to test 2-of-3 recovery.</pre>
+          </div>
+
+          <div class="card">
+            <h3 data-i18n="r2_h3">Shamir 2-of-3 &amp; NFC Cold Card</h3>
+            <p class="muted section-gap-sm" data-i18n="r2_desc">Split your recovery key into 3 GF(256) shares (any 2 reconstruct; 1 reveals nothing). Supports direct Web NFC card write/read.</p>
+            <div class="action-row section-gap-sm">
+              <button type="button" class="btn primary sm" id="btn-shamir-split" disabled data-i18n="btn_sh_split">Split 3 Shares</button>
+              <button type="button" class="btn ok sm" id="btn-shamir-verify" disabled data-i18n="btn_sh_ver">Verify Shares 1+3</button>
+              <button type="button" class="btn secondary sm" id="btn-nfc-write" disabled data-i18n="btn_nfc_w">Write Share #2 (NFC)</button>
+              <button type="button" class="btn ghost sm" id="btn-nfc-read" data-i18n="btn_nfc_r">Read NFC</button>
+            </div>
+            <pre id="shamir-out" class="out-box">GF(256) Shamir 2-of-3 · Offline ready.</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SUB-CARDS, X402, DEX & YIELD (PRO) -->
+      <section id="pane-subcards" class="pane">
+        <div class="grid-2 section-gap">
+          <div class="card">
+            <h3 data-i18n="sc_h3">Family &amp; AI Agent Sub-Cards (x402)</h3>
+            <p class="muted section-gap-sm" data-i18n="sc_desc">Issue budgeted sub-cards (2 XLM / window) with merchant whitelists. Run live HTTP 402 → subcard_pay → HTTP 200 settlement.</p>
+            <div class="action-row section-gap-sm">
+              <button type="button" class="btn primary sm" id="btn-x402-run" disabled data-i18n="btn_x402">Run Live x402 AI Agent</button>
+              <button type="button" class="btn secondary sm" id="btn-sc-create" disabled data-i18n="btn_sc_1">1. Issue Card (2 XLM)</button>
+              <button type="button" class="btn ok sm" id="btn-sc-pay" disabled data-i18n="btn_sc_2">2. Pay Approved (1 XLM)</button>
+              <button type="button" class="btn ghost sm" id="btn-sc-bad" disabled data-i18n="btn_sc_3">3. Test Unapproved</button>
+              <button type="button" class="btn danger sm" id="btn-sc-revoke" disabled data-i18n="btn_sc_4">4. Kill-Switch</button>
+            </div>
+            <pre id="sc-out" class="out-box">x402 AI Agent Sub-Card · Ready.</pre>
+          </div>
+
+          <div class="card">
+            <h3 data-i18n="dex_h3">Oracle Guard, DEX Swap &amp; Auto-Yield</h3>
+            <div id="oracle-guard-box" class="callout section-gap-sm">
+              <strong id="oracle-title" class="is-ok">Oracle Price Guard…</strong>
+              <div id="oracle-detail" class="muted">Stellar Horizon XLM/USDC · Peg Guard.</div>
+            </div>
+
+            <div class="divider-block">
+              <strong class="sub-heading" data-i18n="dex_title">Stellar DEX Swap (1% Slippage Guard)</strong>
+              <div class="grid-2 compact-gap">
+                <select id="dex-pair">
+                  <option value="XLM:USDC">XLM → USDC</option>
+                  <option value="USDC:XLM">USDC → XLM</option>
+                  <option value="XLM:EURC">XLM → EURC</option>
+                </select>
+                <input id="dex-amt" type="number" min="1" step="1" value="10" placeholder="10">
+              </div>
+              <p class="muted mono sub-note" id="dex-quote-out">—</p>
+              <div class="action-row">
+                <button type="button" class="btn ghost sm" id="btn-dex-quote" data-i18n="btn_dex_q">Refresh Quote</button>
+                <button type="button" class="btn ok sm" id="btn-dex-swap" disabled data-i18n="btn_dex_s">Swap DEX</button>
+              </div>
+            </div>
+
+            <div class="divider-block">
+              <strong class="sub-heading" data-i18n="br_title">1-Step Cross-Chain Deposit (CCTP USDC)</strong>
+              <div class="mono code-line" id="bridge-dest">—</div>
+              <div class="action-row">
+                <button type="button" class="btn ghost sm" id="btn-copy-bridge" disabled data-i18n="btn_copy_br">Copy CCTP Address</button>
+                <a class="btn ghost sm" href="https://developers.stellar.org/docs/build/apps/cross-chain" target="_blank" rel="noreferrer" data-i18n="lnk_cctp">CCTP Docs ↗</a>
+              </div>
+            </div>
+
+            <div class="divider-block">
+              <strong class="sub-heading" data-i18n="yld_h">Live Soroban Auto-Yield Pool (5.4% APY Testnet)</strong>
+              <p class="muted sub-note"><span data-i18n="yld_sub">Deployed contract</span> <code id="yield-pool-id" class="mono">CDZ7XV…OJ2Z</code> · <span data-i18n="yld_lbl">Status:</span> <strong id="yield-state" class="mono">0 deployed</strong></p>
+              <div class="action-row">
+                <button type="button" class="btn primary sm" id="btn-yield-connect" disabled data-i18n="btn_yld_1">1. Connect Pool</button>
+                <button type="button" class="btn ok sm" id="btn-yield-dep" disabled data-i18n="btn_yld_2">2. Deposit 4 XLM</button>
+                <button type="button" class="btn ghost sm" id="btn-yield-rec" disabled data-i18n="btn_yld_3">3. Recall 4 XLM</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: INHERITANCE & WATCHDOG (PRO) -->
+      <section id="pane-inherit" class="pane">
+        <div class="grid-2 section-gap">
+          <div class="card">
+            <h3 data-i18n="i1_h3">Passkey &amp; Inheritance Timer</h3>
+            <div class="action-row section-gap-sm">
+              <button type="button" class="btn primary sm" id="btn-reg-wa" disabled data-i18n="btn_reg_wa">Register Passkey</button>
+              <button type="button" class="btn secondary sm" id="btn-reg-soft" disabled data-i18n="btn_reg_soft">Quick P-256</button>
+              <button type="button" class="btn ok sm" id="btn-ci-gasless" disabled data-i18n="btn_ci_gasless">Check-In (0 Gas)</button>
+            </div>
+            <div class="field">
+              <label for="inh-preset" data-i18n="lbl_inh_p">Inactivity window before inheritance activates</label>
+              <select id="inh-preset">
+                <option value="demo" data-i18n="opt_i_demo">Quick Demo (12 ledgers · Veto 12 · Drip 24)</option>
+                <option value="14" data-i18n="opt_i_14">2 weeks (14 days · Veto 3 days)</option>
+                <option value="30" data-i18n="opt_i_30">1 month (30 days · Veto 7 days)</option>
+                <option value="90" selected data-i18n="opt_i_90">3 months (90 days · Veto 14 days)</option>
+                <option value="180" data-i18n="opt_i_180">6 months (180 days · Veto 21 days)</option>
+                <option value="365" data-i18n="opt_i_365">1 year (365 days · Veto 30 days)</option>
+              </select>
+            </div>
+            <div class="action-row section-gap-sm">
+              <button type="button" class="btn secondary sm" id="btn-save-schedule" disabled data-i18n="btn_save_sch">Save Schedule</button>
+              <button type="button" class="btn danger sm" id="btn-abort-inh" disabled data-i18n="btn_abort_inh">Abort Inheritance</button>
+            </div>
+
+            <div class="divider-block">
+              <strong class="sub-heading" data-i18n="heir_h3">Private Heir List (Merkle SHA-256)</strong>
+              <div id="heir-list"></div>
+              <div class="action-row section-gap-xs">
+                <button type="button" class="btn ghost sm" id="btn-add-heir" data-i18n="btn_add_heir">+ Add Heir</button>
+                <button type="button" class="btn primary sm" id="btn-commit-root" disabled data-i18n="btn_commit_root">Commit Root</button>
+                <button type="button" class="btn ok sm" id="btn-dl-kit" data-i18n="btn_dl_kit">Download .claimkit.json</button>
+              </div>
+              <pre id="heir-out" class="out-box">Merkle SHA-256 Root</pre>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 data-i18n="i2_h3">24/7 Watchdog &amp; Contract Inspector</h3>
+            <pre id="relayer-out" class="out-box">/api/health…</pre>
+            <div class="action-row section-gap-sm">
+              <button type="button" class="btn ok sm" id="btn-reg-watchdog" disabled data-i18n="btn_reg_wd">Register Watchdog 24/7</button>
+              <button type="button" class="btn ghost sm" id="btn-refresh-relayer" data-i18n="btn_ref_rel">Refresh Relayer</button>
+            </div>
+            <div class="divider-block">
+              <div class="field">
+                <label for="inspect-id" data-i18n="lbl_insp">Inspect On-Chain Contract ID</label>
+                <input id="inspect-id" type="text" placeholder="C…" spellcheck="false">
+              </div>
+              <div class="action-row section-gap-xs">
+                <button type="button" class="btn secondary sm" id="btn-inspect" data-i18n="btn_insp">Read Status()</button>
+                <a id="inspect-link" class="btn ghost sm" href="#" target="_blank" rel="noreferrer">Stellar Expert ↗</a>
+              </div>
+              <pre id="inspect-out" class="out-box">Protocol 30 Inspector…</pre>
+            </div>
+            <div class="divider-block">
+              <strong class="sub-heading" data-i18n="vtx_h3">Verified Testnet Transactions</strong>
+              <ul id="verified-txs" class="log-list"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="app-foot">
+      <span>Bell Wallet v3.1 · Stellar Protocol 30</span>
+      <div class="app-foot-links">
+        <a href="../" data-i18n="back_home">Homepage</a>
+        <a href="/">Bell Vault Pro</a>
+        <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
       </div>
-    </section>
-
-    <section id="pane-inherit" class="pane">
-      <div class="grid-2" style="margin-bottom:14px;">
-        <div class="card hi">
-          <h3 data-i18n="i1_h3">Passkey 0 Gas &amp; Chu kỳ Kế thừa (Tuần / Tháng)</h3>
-          <div class="action-row" style="margin-bottom:12px;">
-            <button type="button" class="btn primary sm" id="btn-reg-wa" disabled data-i18n="btn_reg_wa">Đăng ký TouchID / FaceID</button>
-            <button type="button" class="btn ghost sm" id="btn-reg-soft" disabled data-i18n="btn_reg_soft">Đăng ký P-256 Nhanh</button>
-            <button type="button" class="btn ok sm" id="btn-ci-gasless" disabled data-i18n="btn_ci_gasless">Điểm danh Passkey (0 XLM)</button>
-          </div>
-          <div class="field">
-            <label for="inh-preset" data-i18n="lbl_inh_p">Thời gian vắng mặt trước khi chuyển thừa kế</label>
-            <select id="inh-preset">
-              <option value="demo" data-i18n="opt_i_demo">Demo nhanh (12 ledgers · Veto 12 · Drip 24)</option>
-              <option value="14" data-i18n="opt_i_14">2 tuần (14 ngày · Veto 3 ngày)</option>
-              <option value="30" data-i18n="opt_i_30">1 tháng (30 ngày · Veto 7 ngày)</option>
-              <option value="90" selected data-i18n="opt_i_90">3 tháng (90 ngày · Veto 14 ngày)</option>
-              <option value="180" data-i18n="opt_i_180">6 tháng (180 ngày · Veto 21 ngày)</option>
-              <option value="365" data-i18n="opt_i_365">1 năm (365 ngày · Veto 30 ngày)</option>
-            </select>
-          </div>
-          <div class="action-row" style="margin-bottom:12px;">
-            <button type="button" class="btn ghost sm" id="btn-save-schedule" disabled data-i18n="btn_save_sch">Lưu Chu kỳ (ML-DSA-44)</button>
-            <button type="button" class="btn danger sm" id="btn-abort-inh" disabled data-i18n="btn_abort_inh">Hủy Thừa kế Khẩn (abort)</button>
-          </div>
-          <h3 style="margin-top:8px;" data-i18n="heir_h3">Danh sách Ví Kế thừa (Merkle SHA-256)</h3>
-          <div id="heir-list"></div>
-          <div class="action-row" style="margin-top:8px;">
-            <button type="button" class="btn ghost sm" id="btn-add-heir" data-i18n="btn_add_heir">+ Thêm Ví</button>
-            <button type="button" class="btn primary sm" id="btn-commit-root" disabled data-i18n="btn_commit_root">Lưu Root (ML-DSA-44)</button>
-            <button type="button" class="btn ok sm" id="btn-dl-kit" data-i18n="btn_dl_kit">Tải .claimkit.json</button>
-          </div>
-          <pre id="heir-out" class="out-box">Merkle SHA-256 Root</pre>
-        </div>
-
-        <div class="card">
-          <h3 data-i18n="i2_h3">24/7 Watchdog (Cảnh báo Veto · Exit · Duress) &amp; Xác minh</h3>
-          <pre id="relayer-out" class="out-box">/api/health…</pre>
-          <div class="action-row" style="margin:10px 0 14px;">
-            <button type="button" class="btn ok sm" id="btn-reg-watchdog" disabled data-i18n="btn_reg_wd">Đăng ký Ví vào Watchdog 24/7</button>
-            <button type="button" class="btn ghost sm" id="btn-refresh-relayer" data-i18n="btn_ref_rel">Làm mới Relayer</button>
-          </div>
-          <div class="field">
-            <label for="inspect-id" data-i18n="lbl_insp">Kiểm tra Contract ID On-Chain</label>
-            <input id="inspect-id" type="text" placeholder="C…" spellcheck="false">
-          </div>
-          <div class="action-row" style="margin-bottom:10px;">
-            <button type="button" class="btn primary sm" id="btn-inspect" data-i18n="btn_insp">Đọc Status()</button>
-            <a id="inspect-link" class="btn ghost sm" href="#" target="_blank" rel="noreferrer">Stellar Expert ↗</a>
-          </div>
-          <pre id="inspect-out" class="out-box">v2.0.0…</pre>
-          <h3 style="margin-top:12px;" data-i18n="vtx_h3">Giao dịch Testnet v2.0.0 đã xác minh</h3>
-          <ul id="verified-txs" class="log-list"></ul>
-        </div>
-      </div>
-    </section>
+    </footer>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite">OK</div>
   <script src="../vendor/stellar-sdk.min.js"></script>
-  <script type="module" src="./i18n.js?v=3.0.0"></script>
-  <script type="module" src="./native-bridge.js?v=3.0.0"></script>
-  <script type="module" src="../wallet.js?v=3.0.0"></script>
+  <script type="module" src="./i18n.js?v=3.1.0"></script>
+  <script type="module" src="./native-bridge.js?v=3.1.0"></script>
+  <script type="module" src="../wallet.js?v=3.1.0"></script>
 </body>
 </html>

@@ -32,6 +32,7 @@ for (const reqFile of [
   "ext-i18n.js",
   "approve.html",
   "approve.js",
+  "tokens.css",
   "crypto-ux.js",
   "config.js",
   "vendor/pq-bundle.js",
@@ -79,12 +80,26 @@ for (const f of jsTargets) {
   assert.ok(!/\.innerHTML\s*=/.test(src) || f.endsWith("wallet.js"), `unexpected .innerHTML assignment in ${f}`);
   assert.ok(!/\bnew\s+(?:sdk|getSdk)\s*\(\)\./.test(src), `JS operator-precedence bug (new sdk().X) found in ${f}`);
 }
-// Verify Extension popup reads exact Rust WalletStatus field names
+// Verify Extension popup reads exact Rust WalletStatus field names & zero inline .style.color/.style.fontSize
 {
   const popSrc = readFileSync(path.join(extDir, "popup.js"), "utf8");
   assert.ok(popSrc.includes("balance_xlm"), "popup.js must read WalletStatus.balance_xlm");
   assert.ok(popSrc.includes("balance_primary"), "popup.js must read WalletStatus.balance_primary");
   assert.ok(popSrc.includes("st.spent"), "popup.js must read WalletStatus.spent");
+  for (const extJs of ["popup.js", "onboarding.js", "approve.js"]) {
+    const s = readFileSync(path.join(extDir, extJs), "utf8");
+    assert.ok(!/\.style\.(?:color|fontSize|display)\s*=/.test(s), `inline .style.color/fontSize/display found in extension/${extJs}`);
+  }
+  const appHtml = readFileSync(path.join(webDir, "app", "index.html"), "utf8");
+  const appI18n = readFileSync(path.join(webDir, "app", "i18n.js"), "utf8");
+  assert.ok(!/Bell Wallet (?:App )?v2\.2|Create Bell Wallet v2/i.test(appHtml + appI18n), "stale v2.2 copy found in web/app/");
+  assert.ok(existsSync(path.join(webDir, "tokens.css")), "missing shared web/tokens.css");
+  for (const cssFile of ["landing.css", "styles.css"]) {
+    assert.ok(!/:root\s*\{/.test(readFileSync(path.join(webDir, cssFile), "utf8")), `duplicate :root found in web/${cssFile}`);
+  }
+  for (const cssFile of ["popup.css", "onboarding.css"]) {
+    assert.ok(!/:root\s*\{/.test(readFileSync(path.join(extDir, cssFile), "utf8")), `duplicate :root found in extension/${cssFile}`);
+  }
 }
 
 // 3. Test Mobile QR URI parser
@@ -104,7 +119,7 @@ const zipList = execFileSync(
   ["-c", "import sys, zipfile; z=zipfile.ZipFile(sys.argv[1]); print('\\n'.join(z.namelist())); assert z.testzip() is None", zipFile],
   { encoding: "utf8" }
 );
-for (const expected of ["manifest.json", "background.js", "content.js", "inpage.js", "popup.html", "popup.js", "onboarding.html", "onboarding.js", "ext-i18n.js", "approve.html", "approve.js", "assets/icon-128.png", "vendor/pq-bundle.js"]) {
+for (const expected of ["manifest.json", "tokens.css", "background.js", "content.js", "inpage.js", "popup.html", "popup.js", "onboarding.html", "onboarding.js", "ext-i18n.js", "approve.html", "approve.js", "assets/icon-128.png", "assets/fonts/inter-400.woff2", "vendor/pq-bundle.js"]) {
   assert.ok(zipList.includes(expected), `ZIP missing ${expected}`);
 }
 
