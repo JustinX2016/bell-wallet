@@ -944,6 +944,13 @@ impl BellWallet {
     ) {
         require_init(&env);
         require_not_frozen(&env);
+        // v4.3.1: when the wallet has opted into REQUIRED_2FA, a passkey-only (0-gas) spend would
+        // silently drop the owner factor. Force the dual-factor `send_2fa` path instead.
+        if read_u32_or(&env, &DataKey::PasskeyPolicy, PASSKEY_POLICY_OPTIONAL)
+            == PASSKEY_POLICY_REQUIRED_2FA
+        {
+            panic!("use_send_2fa");
+        }
         if read_mode(&env) == MODE_SHIELD {
             require_solo(&env);
             only_active(&env);
@@ -1665,6 +1672,13 @@ impl BellWallet {
         require_solo(&env);
         require_not_frozen(&env);
         only_owner_window(&env);
+        // v4.3.1: passkey-only exits bypass REQUIRED_2FA. Keep the designated escape hatch
+        // `instant_exit_all` (Owner + ML-DSA-44) available instead.
+        if read_u32_or(&env, &DataKey::PasskeyPolicy, PASSKEY_POLICY_OPTIONAL)
+            == PASSKEY_POLICY_REQUIRED_2FA
+        {
+            panic!("use_instant_exit_all");
+        }
         let payload = strkey_bytes(&to);
         verify_passkey_webauthn(
             &env,

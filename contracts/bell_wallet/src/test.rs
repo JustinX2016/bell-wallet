@@ -1137,3 +1137,60 @@ fn clearing_passkey_resets_policy_to_optional() {
     w.client.send(&bob, &ASSET_XLM, &1_0000000);
     assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 1_0000000);
 }
+
+/// v4.3.1: forcing REQUIRED_2FA must also close the passkey-only (0-gas) spend and exit paths —
+/// otherwise a stolen passkey alone could still move funds and bypass the owner factor.
+#[test]
+fn required_2fa_blocks_passkey_only_spend_and_exit_paths() {
+    let env = Env::default();
+    let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    enable_shield(&env, &w);
+
+    let pol_sig = sign_pq(
+        &env,
+        &w.id,
+        &w.sk,
+        ACT_SET_PASSKEY_POLICY,
+        0,
+        &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes(),
+    );
+    w.client
+        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig));
+
+    let bob = Address::generate(&env);
+
+    // passkey-only 0-gas send must revert (marker: use_send_2fa)
+    let mut payload = std::vec::Vec::new();
+    payload.push(ASSET_XLM as u8);
+    payload.extend_from_slice(&1_0000000i128.to_be_bytes());
+    payload.extend_from_slice(&strkey(&bob));
+    let send_msg = make_msg(&env, &w.id, ACT_PASSKEY_SEND, 0, &payload);
+    let send_ch = env.crypto().sha256(&Bytes::from_slice(&env, &send_msg)).to_array();
+    let (ad, cdj, sig) = make_webauthn_custom(&env, &p256_sk, &send_ch, 0x05, "");
+    assert!(w
+        .client
+        .try_send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad, &cdj, &sig)
+        .is_err());
+
+    // passkey-only instant exit must revert (marker: use_instant_exit_all)
+    let dest = Address::generate(&env);
+    let exit_payload = strkey(&dest);
+    let exit_msg = make_msg(&env, &w.id, ACT_PASSKEY_EXIT, 0, &exit_payload);
+    let exit_ch = env.crypto().sha256(&Bytes::from_slice(&env, &exit_msg)).to_array();
+    let (ad2, cdj2, sig2) = make_webauthn_custom(&env, &p256_sk, &exit_ch, 0x05, "");
+    let exit_pq = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 1, &exit_payload);
+    assert!(w
+        .client
+        .try_instant_exit_all_webauthn(&dest, &ad2, &cdj2, &sig2, &exit_pq)
+        .is_err());
+
+    // The dual-factor send still works, and the ML-DSA escape hatch still works.
+    let (ad3, cdj3, sig3) = make_webauthn_custom(&env, &p256_sk, &send_ch, 0x05, "");
+    w.client
+        .send_2fa(&bob, &ASSET_XLM, &1_0000000, &ad3, &cdj3, &sig3);
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 1_0000000);
+
+    let pq_sig = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 1, &payload);
+    w.client.send_pq(&bob, &ASSET_XLM, &1_0000000, &pq_sig);
+}

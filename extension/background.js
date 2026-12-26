@@ -114,7 +114,7 @@ function sanitizePublicWallet(w) {
 // NEVER overwrites or deletes existing encrypted vaults, backups, accounts, contacts, tokens, or origins.
 async function runExtensionMigrations(details) {
   try {
-    const manifestVer = chrome.runtime.getManifest?.().version || "4.3.0";
+    const manifestVer = chrome.runtime.getManifest?.().version || "4.4.0";
     const cur = await chrome.storage.local.get([
       "bellExtensionMeta",
       "bellAccountsMeta",

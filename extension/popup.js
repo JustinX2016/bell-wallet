@@ -159,6 +159,9 @@ const state = {
   // v4.2 swap source: "standard" (G… owner key) | "vault" (C… contract). Kept as a real state
   // switch (never hard-coded) so a future contract-level swap entry point only has to unblock it.
   swapFrom: "standard",
+  // v4.4.0: home wallet switch (Standard G… ↔ Quantum Vault C…) + activity wallet scope.
+  walletView: "standard",
+  activityScope: "all",
   // v4.2 activity feed: one normalised event list + a filter the chips drive.
   activityEvents: [],
   activityFilter: "all",
@@ -583,13 +586,40 @@ function renderHomeBuckets() {
   const hasVault = Boolean(net.supportsQuantumVault && state.walletId && st);
   const vltXlm = hasVault ? Number(st.balance_xlm ?? 0) / 1e7 : 0;
   const vltUsdc = hasVault ? Number(st.balance_primary ?? 0) / 1e7 : 0;
+  if (!hasVault && state.walletView === "vault") state.walletView = "standard";
+  const viewVault = Boolean(state.walletView === "vault" && hasVault);
 
-  // 1. Unified Net Worth Hero (Checking + Quantum Vault, XLM + USDC)
-  const totalUsd = (chkXlm + vltXlm) * state.xlmUsd + (chkUsdc + vltUsdc) * state.usdcUsd;
+  // 1. Net Worth Hero — shows the selected wallet when a Vault exists, otherwise the total.
+  const shownXlm = viewVault ? vltXlm : (hasVault ? chkXlm : chkXlm + vltXlm);
+  const shownUsdc = viewVault ? vltUsdc : (hasVault ? chkUsdc : chkUsdc + vltUsdc);
+  const totalUsd = shownXlm * state.xlmUsd + shownUsdc * state.usdcUsd;
   setSplitUsd(el("bal-total-usd"), totalUsd);
-  const totalXlm = chkXlm + vltXlm;
-  const totalUsdc = chkUsdc + vltUsdc;
-  el("bal-total-sub").textContent = `${totalXlm.toFixed(2)} XLM · ${totalUsdc.toFixed(2)} USDC · 1 XLM ≈ $${state.xlmUsd.toFixed(3)}`;
+  el("bal-total-sub").textContent = `${shownXlm.toFixed(2)} XLM · ${shownUsdc.toFixed(2)} USDC · 1 XLM ≈ $${state.xlmUsd.toFixed(3)}`;
+  if (el("hero-bal-lbl")) {
+    el("hero-bal-lbl").textContent = hasVault
+      ? te(viewVault ? "wv_vault_bal" : "wv_std_bal")
+      : te("net_worth_lbl");
+  }
+
+  // Wallet switch (Standard ↔ Quantum Vault) — only meaningful once a Vault exists.
+  const wvSeg = el("wallet-view-seg");
+  if (wvSeg) {
+    wvSeg.classList.toggle("hidden", !hasVault);
+    const stdBtn = el("wv-standard");
+    const vltBtn = el("wv-vault");
+    if (stdBtn) {
+      stdBtn.classList.toggle("is-active", !viewVault);
+      stdBtn.setAttribute("aria-pressed", String(!viewVault));
+    }
+    if (vltBtn) {
+      vltBtn.classList.toggle("is-active", viewVault);
+      vltBtn.setAttribute("aria-pressed", String(viewVault));
+    }
+    if (el("wv-std-addr")) el("wv-std-addr").textContent = shortAddr(state.ownerPub);
+    if (el("wv-vlt-addr")) el("wv-vlt-addr").textContent = state.walletId ? shortAddr(state.walletId) : "C…";
+  }
+  el("bucket-checking").classList.toggle("hidden", viewVault);
+  el("bucket-vault").classList.toggle("hidden", Boolean(hasVault && !viewVault));
 
   // Top hero status chip
   const shield = Boolean(hasVault && Number(st.mode) === 1);
@@ -1177,7 +1207,7 @@ function openModal({ title, desc = "", label1, type1 = "password", ph1 = "", val
   });
 }
 
-// Local WebAuthn metadata check for legacy pre-v4.3.0 linked passkeys missing stored public key bytes.
+// Local WebAuthn metadata check for legacy pre-v4.4.0 linked passkeys missing stored public key bytes.
 async function verifyWebAuthnMetadataLocal(proof, expectedChallengeHex) {
   const authData = fromHex(proof?.authDataHex || "");
   if (authData.length < 37 || (authData[32] & 0x05) !== 0x05) {
@@ -1812,6 +1842,19 @@ function activityEventKind(type, direction, source) {
   return "other";
 }
 
+// A row with no amount and no real money movement (generic contract call / trustline) is noise in
+// a wallet history: hide it instead of padding the feed with "Quantum Vault Call" entries.
+function activityIsNoise(ev) {
+  return (ev.kind === "trustline" || ev.kind === "vault_call" || ev.kind === "other") && !ev.amountText;
+}
+
+// v4.4.0 wallet scope: one feed, explicit Standard (G…) vs Quantum Vault (C…) scope.
+function activityMatchesScope(ev, scope) {
+  if (scope === "vault") return ev.source === "vault";
+  if (scope === "standard") return ev.source !== "vault";
+  return true;
+}
+
 function normaliseActivityItem(it) {
   if (!it || typeof it !== "object") return null;
   const hash = String(it.hash || "").trim();
@@ -1910,6 +1953,7 @@ function mergeActivityEvents(list) {
   const byHash = new Map();
   for (const ev of list) {
     if (!ev) continue;
+    if (activityIsNoise(ev)) continue;
     const prev = byHash.get(ev.hash);
     if (!prev || activityScore(ev) > activityScore(prev)) byHash.set(ev.hash, ev);
   }
@@ -1960,23 +2004,22 @@ function activityRowNode(ev, net) {
   const title = document.createElement("strong");
   title.textContent = ev.title;
   const sub = document.createElement("small");
-  const bits = [ev.source === "vault" ? "VAULT" : "STANDARD"];
+  const bits = [];
   if (ev.counterparty) bits.push(ev.counterparty);
   const time = activityTimeLabel(ev.ts);
   if (time) bits.push(time);
+  if (!bits.length) bits.push(ev.source === "vault" ? "Quantum Vault" : "Standard");
   sub.textContent = bits.join(" · ");
-
-  // The anchor text IS the full 64-char hash (never sliced): it wraps inside the row, and the
-  // explorer URL carries the same hash so the user can always verify what they are opening.
+    // Explorer link stays, but as a quiet 6+4-char fragment instead of a 64-char paragraph.
   const hashLink = document.createElement("a");
   hashLink.className = "act-hash mono";
   hashLink.href = `${net.explorer}/tx/${encodeURIComponent(ev.hash)}`;
   hashLink.target = "_blank";
   hashLink.rel = "noreferrer";
   hashLink.title = ev.hash;
-  hashLink.textContent = ev.hash;
-  hashLink.style.wordBreak = "break-all"; // CSS fallback until .act-hash is styled
-  meta.append(title, sub, hashLink);
+  hashLink.textContent = `${ev.hash.slice(0, 6)}…${ev.hash.slice(-4)}`;
+  sub.append(document.createTextNode(" · "), hashLink);
+  meta.append(title, sub);
 
   left.append(badge, meta);
 
@@ -1984,8 +2027,14 @@ function activityRowNode(ev, net) {
   right.className = "act-right";
   const amt = document.createElement("span");
   amt.className = `act-amt tabular${ev.signed ? "" : " is-muted"}`;
-  amt.textContent = ev.signed || "—";
+  amt.textContent = ev.signed || "";
   right.appendChild(amt);
+  if (ev.source === "vault") {
+    const tag = document.createElement("span");
+    tag.className = "act-src is-vault";
+    tag.textContent = "VAULT";
+    right.appendChild(tag);
+  }
 
   li.append(left, right);
   return li;
@@ -2022,11 +2071,11 @@ function renderActivityFeed() {
   if (!ul) return;
   const emptyEl = el("activity-empty");
   const events = Array.isArray(state.activityEvents) ? state.activityEvents : [];
-  const visible = events.filter((ev) => activityMatchesFilter(ev, state.activityFilter));
+  const visible = events.filter((ev) => activityMatchesScope(ev, state.activityScope) && activityMatchesFilter(ev, state.activityFilter));
   const groups = groupActivityByDay(visible);
   const isError = state.activityState === "error";
   // A filter that matches nothing is NOT "no on-chain activity" — the two states get different copy.
-  const noMatch = !visible.length && (events.length > 0 || state.activityFilter !== "all");
+  const noMatch = !visible.length && (events.length > 0 || state.activityFilter !== "all" || state.activityScope !== "all");
 
   ul.replaceChildren();
   if (emptyEl) emptyEl.classList.toggle("hidden", Boolean(visible.length) || isError || noMatch);
@@ -2091,7 +2140,7 @@ async function refreshActivity() {
   }
 
   const net = activeNet();
-  if (el("act-sub")) el("act-sub").textContent = `${te("act_sub")} · Stellar ${net.label}`;
+  if (el("act-sub")) el("act-sub").textContent = `Stellar ${net.label}`;
 
   const events = [];
   for (const s of state.sessionTxs) {
@@ -2129,11 +2178,24 @@ function syncActivityFilterChips() {
     b.classList.toggle("active", on); // both spellings so either CSS convention works
     b.setAttribute("aria-pressed", on ? "true" : "false");
   });
+  document.querySelectorAll("#activity-scope [data-scope]").forEach((b) => {
+    const on = (b.dataset.scope || "all") === state.activityScope;
+    b.classList.toggle("is-active", on);
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
 }
 
 function applyActivityFilter(filter) {
   state.activityFilter = ["all", "in", "out", "vault"].includes(filter) ? filter : "all";
   try { chrome.storage.local.set({ bellActivityFilter: state.activityFilter }).catch(() => {}); } catch { /* storage unavailable */ }
+  syncActivityFilterChips();
+  renderActivityFeed();
+}
+
+function applyActivityScope(scope) {
+  state.activityScope = ["all", "standard", "vault"].includes(scope) ? scope : "all";
+  try { chrome.storage.local.set({ bellActivityScope: state.activityScope }).catch(() => {}); } catch { /* storage unavailable */ }
   syncActivityFilterChips();
   renderActivityFeed();
 }
@@ -2686,10 +2748,33 @@ el("btn-switch-testnet-preview").addEventListener("click", () => guard(async () 
 }));
 
 // Home Quick Actions & Bucket CTAs
-el("qa-send").addEventListener("click", () => showView("send"));
+el("qa-send").addEventListener("click", () => {
+  state.sendFrom = (state.walletView === "vault" && state.walletId && state.status) ? "vault" : "checking";
+  syncSendSelectorsUi();
+  showView("send");
+});
 el("qa-recv").addEventListener("click", () => showView("recv"));
-el("qa-swap").addEventListener("click", () => showView("swap"));
+el("qa-swap").addEventListener("click", () => {
+  state.swapFrom = state.walletView === "vault" ? "vault" : "standard";
+  renderSwapSourceUi();
+  showView("swap");
+});
 el("qa-vault").addEventListener("click", () => showView("set-shield"));
+
+// v4.4.0: Standard ↔ Quantum Vault wallet switch (home hero).
+document.querySelectorAll("#wallet-view-seg [data-wv]").forEach((b) => b.addEventListener("click", () => {
+  const wv = b.dataset.wv === "vault" ? "vault" : "standard";
+  if (wv === "vault" && !(activeNet().supportsQuantumVault && state.walletId && state.status)) {
+    toast("Activate a Quantum Vault first (Settings → Quantum Shield)");
+    return;
+  }
+  state.walletView = wv;
+  state.sendFrom = wv === "vault" ? "vault" : "checking";
+  state.swapFrom = wv === "vault" ? "vault" : "standard";
+  chrome.storage.local.set({ bellWalletView: wv }).catch(() => {});
+  renderHomeBuckets();
+  renderSwapSourceUi();
+}));
 
 el("btn-testnet-faucet").addEventListener("click", () => guard(async () => {
   const btn = el("btn-testnet-faucet");
@@ -3039,6 +3124,13 @@ document.addEventListener("click", (e) => {
   if (!chip || !chip.closest("#activity-filter")) return;
   e.preventDefault();
   applyActivityFilter(String(chip.dataset.filter || "all"));
+});
+
+document.addEventListener("click", (e) => {
+  const chip = e.target && e.target.closest ? e.target.closest("[data-scope]") : null;
+  if (!chip || !chip.closest("#activity-scope")) return;
+  e.preventDefault();
+  applyActivityScope(String(chip.dataset.scope || "all"));
 });
 
 el("btn-swap-move-from-vault").addEventListener("click", () => {
@@ -3929,10 +4021,14 @@ async function boot() {
   document.querySelectorAll(".lang-opt").forEach((x) => x.classList.toggle("primary", x.dataset.lang === code));
   await hydrateAddressBook();
 
-  const loc = await chrome.storage.local.get(["autoLockMinutes", "bellNetwork", "bellSwapFrom", "bellActivityFilter", "bellTxAuthPolicy"]);
+  const loc = await chrome.storage.local.get(["autoLockMinutes", "bellNetwork", "bellSwapFrom", "bellActivityFilter", "bellTxAuthPolicy", "bellWalletView", "bellActivityScope"]);
   if (loc.autoLockMinutes) el("pref-autolock").value = String(loc.autoLockMinutes);
   state.hasPinVault = await hasPinVault();
   state.networkId = loc.bellNetwork === "mainnet" ? "mainnet" : "testnet";
+  state.walletView = loc.bellWalletView === "vault" ? "vault" : "standard";
+  state.activityScope = ["all", "standard", "vault"].includes(loc.bellActivityScope) ? loc.bellActivityScope : "all";
+  // Legacy v4.2 stored the vault scope as a direction filter; migrate it to the new scope switch.
+  if (loc.bellActivityFilter === "vault") state.activityScope = "vault";
   state.txAuthPolicy = ["review", "passcode", "passkey"].includes(loc.bellTxAuthPolicy)
     ? loc.bellTxAuthPolicy
     : (state.hasPinVault ? "passcode" : "review");

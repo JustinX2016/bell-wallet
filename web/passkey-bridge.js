@@ -273,7 +273,9 @@ async function runWebAuthn(preferCrossPlatform) {
 }
 
 async function init() {
-  if (!/^[0-9a-f]{16}$/.test(sid)) {
+  // v4.3.1: the relayer mints a 32-hex-character session id (`randomBytes(16).toString("hex")`).
+  // The old 16-character check rejected every valid QR link with "Invalid Passkey Link".
+  if (!/^[0-9a-f]{16}(?:[0-9a-f]{16})?$/.test(sid)) {
     el("pk-title").textContent = "Invalid Passkey Link";
     el("pk-sub").textContent = "Scan a fresh QR code from Bell Wallet Chrome Extension → Settings → Passkey & Mobile Auth.";
     return;
