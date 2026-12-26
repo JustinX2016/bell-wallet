@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-26  
 **Live URL:** https://bell.astroteam.site/wallet/privacy.html  
-**Applies to:** Bell Wallet Browser Extension (`v3.2.1`, Manifest V3 for Chrome / Brave / Edge), Bell Wallet Web App (`https://bell.astroteam.site/wallet/app/`), and Bell Wallet Mobile App (`site.astroteam.bellwallet` for Android & iOS).
+**Applies to:** Bell Wallet Browser Extension (`v3.3.0`, Manifest V3 for Chrome / Brave / Edge), Bell Wallet Web App (`https://bell.astroteam.site/wallet/app/`), and Bell Wallet Mobile App (`site.astroteam.bellwallet` for Android & iOS).
 
 ---
 
@@ -20,7 +20,7 @@
 Bell Wallet contacts external endpoints **only** when required to perform an explicit wallet action initiated by the user:
 1. **Stellar Soroban RPC & Horizon (`soroban-testnet.stellar.org`, `horizon-testnet.stellar.org`)**: Read public blockchain balances/contract state, fetch live Stellar DEX quotes, query public account history, and broadcast user-signed transactions.
 2. **Stellar Testnet Friendbot (`friendbot.stellar.org`)**: Fund newly created Stellar Testnet accounts during onboarding.
-3. **Bell Relayer & Watchdog API (`bell.astroteam.site/api/*`)**: Only when the user requests live XLM/USDC Oracle quotes, Horizon transaction history, SEP-2 Federation resolution, x402 API probes, or explicitly registers a public Contract ID (`C…`) for Watchdog monitoring.
+3. **Bell Relayer, Watchdog & Ephemeral Passkey Bridge (`bell.astroteam.site/api/*`)**: Only when the user requests live XLM/USDC Oracle/DEX quotes, Horizon transaction history, SEP-2 Federation resolution, x402 API probes, Watchdog monitoring, or scans a QR code to approve a public WebAuthn Passkey challenge from their phone (ephemeral RAM-only 3-minute TTL; private keys and biometrics never leave the user's phone).
 
 ## 4. Browser Extension Permissions (Least Privilege)
 - **`storage`**: Stores the user's locally encrypted vault metadata, language preference, auto-lock timeout, custom SEP-41 token list, named address book, and the list of website origins the user explicitly approved via `window.bellWallet.requestAccess()`.

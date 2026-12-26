@@ -1,5 +1,5 @@
 # Generates Chrome Web Store compliant graphic assets (24-bit RGB PNG, no alpha on screenshots/promos)
-# using actual Bell Wallet v3.2 UI captures.
+# using actual Bell Wallet v3.3.0 UI captures.
 import os
 import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -90,7 +90,7 @@ def draw_brand_header(canvas, draw, x, y, icon_sz=38):
     f_brand = load_font(22, bold=True)
     f_ver = load_font(13, mono=True)
     draw.text((x + icon_sz + 12, y + 6), "Bell Wallet", font=f_brand, fill=TEXT)
-    draw.text((x + icon_sz + 136, y + 12), "v3.2.0  MV3", font=f_ver, fill=ACCENT_INK)
+    draw.text((x + icon_sz + 136, y + 12), "v3.3.0  MV3", font=f_ver, fill=ACCENT_INK)
 
 
 def build_1280x800(out_name, kicker, title_lines, subtitle, bullets, shot_path, crop_box=None, target_w=390):
@@ -190,9 +190,9 @@ def build_promo_marquee():
     draw.line((88, 392, 680, 392), fill=(255, 255, 255, 26), width=1)
     draw.text((88, 418), "OPEN SOURCE   ·   NON-CUSTODIAL   ·   STELLAR PROTOCOL 30", font=f_tag, fill=OK)
 
-    # Composite two sleek overlapping v3.2 popup views on the right (exact 384x600 captures)
-    p1 = Image.open(os.path.join(SHOT_DIR, "v32_home.png")).convert("RGBA")
-    p2 = Image.open(os.path.join(SHOT_DIR, "v32_settings.png")).convert("RGBA")
+    # Composite two sleek overlapping v3.3 popup views on the right (exact 384x600 captures)
+    p1 = Image.open(os.path.join(SHOT_DIR, "v33_home.png")).convert("RGBA")
+    p2 = Image.open(os.path.join(SHOT_DIR, "v33_swap.png")).convert("RGBA")
     p2_s = rounded_frame(p2.resize((276, 431), Image.Resampling.LANCZOS), radius=20, border_rgba=(255, 255, 255, 36))
     p1_s = rounded_frame(p1.resize((300, 469), Image.Resampling.LANCZOS), radius=22, border_rgba=(147, 197, 253, 72))
     paste_with_shadow(canvas, p2_s, 1044, 72)
@@ -226,27 +226,27 @@ def main():
         [
             "Daily spending cap meter enforced on-chain",
             "1-tap Send, Receive SEP-7 QR, Swap & 5s Fast Exit",
-            "100% self-custodial — zero trackers, zero CDNs",
+            "Mobile Passkey badge & 100% self-custodial security",
         ],
-        os.path.join(SHOT_DIR, "v32_home.png"),
+        os.path.join(SHOT_DIR, "v33_home.png"),
         crop_box=None,
         target_w=416,
     )
     build_1280x800(
         "cws-2-settings-security-1280x800.png",
-        "DEDICATED SECURITY MENU",
-        ["Quantum Shield,", "Duress PIN & Shamir."],
-        "All security, recovery, address book, and dApp permissions organized cleanly in Settings.",
+        "MOBILE PHONE PASSKEY & SHIELD",
+        ["Approve on your phone.", "Zero gas, zero seed."],
+        "Scan a QR code with iPhone Face ID or Android Fingerprint to bind hardware secp256r1 biometrics.",
         [
-            "Toggle NIST FIPS 204 ML-DSA-44 without changing address",
-            "Optional Duress PIN opens a believable decoy wallet",
-            "Offline GF(256) Shamir 2-of-3 cold recovery shares",
+            "Link iPhone Face ID, Android Fingerprint or Bluetooth QR",
+            "0-Gas Mobile Passkey Check-In & daily transfers",
+            "ML-DSA-44 Quantum Shield, Duress PIN & Shamir 2-of-3",
         ],
-        os.path.join(SHOT_DIR, "v32_settings.png"),
+        os.path.join(SHOT_DIR, "v33_passkey_hub.png"),
         crop_box=None,
         target_w=416,
     )
-    ob = Image.open(os.path.join(SHOT_DIR, "v32_onboarding.png"))
+    ob = Image.open(os.path.join(SHOT_DIR, "v33_onboarding.png"))
     ow, oh = ob.size
     ob_crop = (int(ow * 0.22), int(oh * 0.16), int(ow * 0.78), int(oh * 0.90))
     build_1280x800(
@@ -259,21 +259,21 @@ def main():
             "Memory-Hard 4MB + 600k PBKDF2-SHA256 + AES-256-GCM",
             "Portable encrypted .bellkey.json backup across devices",
         ],
-        os.path.join(SHOT_DIR, "v32_onboarding.png"),
+        os.path.join(SHOT_DIR, "v33_onboarding.png"),
         crop_box=ob_crop,
         target_w=470,
     )
     build_1280x800(
         "cws-4-dapp-preflight-1280x800.png",
-        "REAL-TIME PRE-FLIGHT GUARD",
-        ["Always know what", "you are signing."],
-        "Live Pre-Flight Guard checks trust status, unknown-recipient caps, and daily limits before signing.",
+        "LIVE HORIZON DEX SWAP",
+        ["Bidirectional swaps,", "protected by Oracle."],
+        "Swap XLM and USDC directly on Stellar Horizon DEX with live strict-send routing and automatic settlement.",
         [
-            "Blocks overspending & unknown-address drains automatically",
-            "Inline Max amount, saved contact chips & SEP-2 Federation",
-            "Non-clobbering Freighter-compatible dApp connector API",
+            "Real Horizon strict-send path payments (XLM <-> USDC)",
+            "Configurable 0.5% / 1% / 2% slippage & Oracle Peg Guard",
+            "Instant Smart Wallet settlement & Pre-Flight Guard",
         ],
-        os.path.join(SHOT_DIR, "v32_send.png"),
+        os.path.join(SHOT_DIR, "v33_swap.png"),
         crop_box=None,
         target_w=416,
     )

@@ -67,6 +67,7 @@ const htmlTargets = [
   path.join(extDir, "approve.html"),
   path.join(webDir, "index.html"),
   path.join(webDir, "privacy.html"),
+  path.join(webDir, "p.html"),
   path.join(webDir, "app", "index.html"),
 ];
 for (const f of htmlTargets) {
@@ -85,6 +86,7 @@ const jsTargets = [
   path.join(extDir, "ext-i18n.js"),
   path.join(extDir, "approve.js"),
   path.join(webDir, "landing.js"),
+  path.join(webDir, "passkey-bridge.js"),
   path.join(webDir, "wallet.js"),
   path.join(webDir, "crypto-ux.js"),
   path.join(webDir, "config.js"),
@@ -106,6 +108,9 @@ for (const f of jsTargets) {
   assert.ok(popSrc.includes("balance_xlm"), "popup.js must read WalletStatus.balance_xlm");
   assert.ok(popSrc.includes("balance_primary"), "popup.js must read WalletStatus.balance_primary");
   assert.ok(popSrc.includes("st.spent"), "popup.js must read WalletStatus.spent");
+  assert.ok(popSrc.includes("Horizon.Server"), "popup.js must submit classic DEX Swap via Horizon.Server");
+  assert.ok(popSrc.includes("passkey-bridge/create"), "popup.js must support Mobile Passkey QR Bridge");
+  assert.ok(popSrc.includes("withdrawForDex"), "popup.js must handle Quantum Shield DEX withdrawal");
   for (const extJs of ["background.js", "content.js", "inpage.js", "popup.js", "onboarding.js", "ext-i18n.js", "approve.js"]) {
     const s = readFileSync(path.join(extDir, extJs), "utf8");
     assert.ok(!/\bwindow\.(?:prompt|alert|confirm)\s*\(/.test(s), `blocking browser dialog (window.prompt/alert/confirm) found in extension/${extJs}`);

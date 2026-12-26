@@ -22,16 +22,22 @@ import {
 import { getExtLang, setExtLang, te } from "./ext-i18n.js";
 
 const API_BASE = "https://bell.astroteam.site";
+const HORIZON_TESTNET = "https://horizon-testnet.stellar.org";
+const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 const FULL_APP_URL = "https://bell.astroteam.site/wallet/app/";
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
 const CONTEXT_BYTES = new TextEncoder().encode("bell-wallet-v2");
 const enc = new TextEncoder();
 
 const ACT_SEND_PQ = 1;
+const ACT_SET_PASSKEY = 5;
 const ACT_UNFREEZE = 6;
 const ACT_INSTANT_EXIT = 7;
 const ACT_SET_TRUSTED = 18;
 const ACT_SET_UNTRUSTED_CAP = 19;
+const ACT_PASSKEY_CHECKIN = 20;
+const ACT_PASSKEY_SEND = 21;
+const ASSET_PRIMARY = 1;
 const ASSET_XLM = 2;
 
 const el = (id) => document.getElementById(id);
@@ -113,10 +119,16 @@ const state = {
   pqPkHex: "",
   pqSkHex: "",
   pqSeedHex: "",
+  passkeyCredId: "",
+  passkeyLabel: "",
   status: null,
   decoyMode: false,
   oraclePrice: 0.1205,
+  usdcUsd: 1.0,
+  eurcUsd: 1.085,
   pegStatus: "HEALTHY",
+  swapSlippageBps: 100,
+  lastQuote: null,
   customTokens: [],
   sessionTxs: [],
   trustedCache: new Set(),
@@ -136,6 +148,8 @@ function toast(msg) {
 
 function showView(name) {
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `v-${name}`));
+  const vp = el("view-main");
+  if (vp) vp.scrollTop = 0;
   const dockRoot = name.startsWith("set-") ? "settings" : (["send", "recv", "exit"].includes(name) ? "home" : name);
   document.querySelectorAll(".dock-btn").forEach((b) => b.classList.toggle("active", b.dataset.dock === dockRoot));
   if (name === "activity") refreshActivity();
@@ -193,6 +207,8 @@ function activeAccountObj() {
     pqPkHex: state.pqPkHex,
     pqSkHex: state.pqSkHex,
     pqSeedHex: state.pqSeedHex,
+    passkeyCredId: state.passkeyCredId,
+    passkeyLabel: state.passkeyLabel,
     mode: state.status ? Number(state.status.mode) : (state.pqSkHex ? 1 : 0),
     frozen: state.status ? Boolean(state.status.frozen) : false,
     duress: state.status ? Boolean(state.status.duress) : false,
@@ -208,6 +224,8 @@ function applyAccount(acc) {
   state.pqPkHex = acc.pqPkHex || "";
   state.pqSkHex = acc.pqSkHex || "";
   state.pqSeedHex = acc.pqSeedHex || "";
+  state.passkeyCredId = acc.passkeyCredId || "";
+  state.passkeyLabel = acc.passkeyLabel || "";
   if (state.walletId) {
     state.accounts = mergeVaultAccounts(state.accounts, [{ ...acc, name: state.name, walletId: state.walletId }]);
   }
@@ -301,6 +319,42 @@ async function submitTx(kp, ops, label) {
   throw new Error(`Timeout (${sent.hash})`);
 }
 
+async function getHorizonBalances(pub) {
+  try {
+    const r = await fetch(`${HORIZON_TESTNET}/accounts/${encodeURIComponent(pub)}`);
+    if (!r.ok) return { xlm: 0, usdc: 0, hasUsdcTrust: false };
+    const d = await r.json();
+    let xlm = 0;
+    let usdc = 0;
+    let hasUsdcTrust = false;
+    for (const b of (d.balances || [])) {
+      if (b.asset_type === "native") xlm = Number(b.balance || 0);
+      if (b.asset_code === "USDC" && b.asset_issuer === USDC_ISSUER) {
+        usdc = Number(b.balance || 0);
+        hasUsdcTrust = true;
+      }
+    }
+    return { xlm, usdc, hasUsdcTrust };
+  } catch {
+    return { xlm: 0, usdc: 0, hasUsdcTrust: false };
+  }
+}
+
+async function submitClassicHorizonTx(kp, ops, label) {
+  const S = sdk();
+  const horizon = new S.Horizon.Server(HORIZON_TESTNET);
+  const acc = await horizon.loadAccount(kp.publicKey());
+  const tb = new S.TransactionBuilder(acc, { fee: "100000", networkPassphrase: WALLET_CONFIG.networkPassphrase });
+  for (const op of ops) tb.addOperation(op);
+  const tx = tb.setTimeout(90).build();
+  tx.sign(kp);
+  const res = await horizon.submitTransaction(tx);
+  const hash = res?.hash || "";
+  if (hash) state.sessionTxs.unshift({ label, hash, ts: new Date().toISOString() });
+  toast(`✓ ${label}`);
+  return res;
+}
+
 async function resolveInputAddress(raw) {
   const v = String(raw || "").trim();
   if (/^[GC][A-Z2-7]{55}$/.test(v)) return v;
@@ -319,6 +373,7 @@ function updateButtons() {
   const shield = Boolean(st && Number(st.mode) === 1);
   const frozen = Boolean(st && st.frozen);
   const hasPq = Boolean(state.pqSkHex);
+  const pkEnabled = Boolean(st && st.passkey_enabled);
 
   el("welcome-card").classList.toggle("hidden", Boolean(state.walletId));
   el("home-active").classList.toggle("hidden", !state.walletId);
@@ -329,20 +384,46 @@ function updateButtons() {
   if (copyQuick) copyQuick.disabled = !state.walletId;
   if (qrQuick) qrQuick.disabled = !state.walletId;
 
+  const pkJump = el("btn-pk-jump");
+  if (pkJump) pkJump.classList.toggle("hidden", !pkEnabled);
+  const pkBadge = el("set-pk-badge");
+  if (pkBadge) {
+    pkBadge.textContent = pkEnabled ? "ON" : "Setup";
+    pkBadge.className = `row-badge ${pkEnabled ? "on" : ""}`.trim();
+  }
+  const pkTitle = el("pk-state-title");
+  const pkSub = el("pk-state-sub");
+  const pkPill = el("pk-state-pill");
+  if (pkTitle && pkSub && pkPill) {
+    pkTitle.textContent = pkEnabled ? (state.passkeyLabel || "Mobile Passkey Active") : "Not linked yet";
+    pkSub.textContent = pkEnabled ? `On-chain secp256r1 · Nonce #${Number(st.passkey_nonce || 0)}` : "Scan QR on iPhone or Android to bind biometrics";
+    pkPill.textContent = pkEnabled ? "ACTIVE" : "OFF";
+    pkPill.className = `row-badge ${pkEnabled ? "on" : ""}`.trim();
+  }
+
   el("qa-send").disabled = !has || frozen;
   el("qa-recv").disabled = !state.walletId;
   el("qa-swap").disabled = !has || frozen;
   el("qa-exit").disabled = !has || !shield || !hasPq || frozen;
   el("btn-send-owner").disabled = !has || frozen;
+  const sendPk = el("btn-send-passkey");
+  if (sendPk) {
+    sendPk.classList.toggle("hidden", !pkEnabled);
+    sendPk.disabled = !has || frozen || !pkEnabled;
+  }
   el("btn-send-pq").disabled = !has || !shield || !hasPq || frozen;
   el("btn-exec-exit").disabled = !has || !shield || !hasPq || frozen;
-  el("btn-swap-exec").disabled = !has || frozen;
+  el("btn-swap-exec").disabled = !has || frozen || (state.lastQuote && (!state.lastQuote.testnetPoolAvailable || state.lastQuote.pegStatus !== "HEALTHY"));
   el("btn-enable-shield").disabled = !has || shield;
   el("btn-panic").disabled = !has || !shield || frozen;
   el("btn-duress").disabled = !has || !shield || frozen;
   el("btn-unfreeze").disabled = !has || !frozen || !hasPq;
   el("btn-save-pin").disabled = !has;
   el("btn-shamir").disabled = !has || !state.pqSeedHex;
+  el("btn-pk-link-qr").disabled = !has || frozen || (shield && !hasPq);
+  el("btn-pk-link-hybrid").disabled = !has || frozen || (shield && !hasPq);
+  el("btn-pk-checkin").disabled = !has || frozen || !pkEnabled;
+  el("btn-pk-verify").disabled = !has || !pkEnabled;
   el("btn-add-trusted").disabled = !has;
   el("btn-watchdog").disabled = !has;
 }
@@ -655,19 +736,162 @@ function renderAccountsList() {
   }
 }
 
-// Oracle + DEX Quote
+function syncSwapMetaUi() {
+  const from = el("swap-from")?.value || "XLM";
+  const to = el("swap-to")?.value || "USDC";
+  const fDot = el("swap-from-dot");
+  const tDot = el("swap-to-dot");
+  if (fDot) fDot.className = `swap-tok-dot ${from.toLowerCase()}`;
+  if (tDot) tDot.className = `swap-tok-dot ${to.toLowerCase()}`;
+  const xlm = Number(state.status?.balance_xlm ?? state.status?.bal_xlm ?? 0) / 1e7;
+  const usdc = Number(state.status?.balance_primary ?? state.status?.bal_primary ?? 0) / 1e7;
+  const fromBal = from === "XLM" ? xlm : from === "USDC" ? usdc : 0;
+  const balEl = el("swap-from-bal");
+  if (balEl) balEl.textContent = `Bal: ${fromBal.toFixed(2)} ${from}`;
+  const amt = Number(el("swap-amt")?.value || 0);
+  const px = from === "XLM" ? state.oraclePrice : from === "USDC" ? state.usdcUsd : state.eurcUsd;
+  const payUsd = el("swap-pay-usd");
+  if (payUsd) payUsd.textContent = `≈ $${(amt * px).toFixed(2)}`;
+}
+
+// Oracle + Live Bidirectional Horizon DEX Quote
 async function refreshOracleAndQuote() {
+  syncSwapMetaUi();
   try {
     const o = await (await fetch(`${API_BASE}/api/oracle/prices`)).json();
-    if (o.ok) { state.oraclePrice = o.xlmUsd; state.pegStatus = o.pegStatus; if (state.status) renderStatus(state.status); }
-    const pair = (el("swap-pair")?.value || "XLM:USDC").split(":");
-    const amt = Number(el("swap-amt")?.value || 10);
-    const q = await (await fetch(`${API_BASE}/api/dex/quote?from=${encodeURIComponent(pair[0])}&to=${encodeURIComponent(pair[1])}&amount=${encodeURIComponent(amt)}`)).json();
+    if (o.ok) {
+      state.oraclePrice = o.xlmUsd;
+      state.usdcUsd = o.usdcUsd || 1.0;
+      state.eurcUsd = o.eurcUsd || 1.085;
+      state.pegStatus = o.pegStatus;
+      if (state.status) renderStatus(state.status);
+    }
+    const from = el("swap-from")?.value || "XLM";
+    const to = el("swap-to")?.value || "USDC";
+    if (from === to) return;
+    const amt = Math.max(0.1, Number(el("swap-amt")?.value || 10));
+    syncSwapMetaUi();
+    const url = `${API_BASE}/api/dex/quote?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${encodeURIComponent(amt)}&slippageBps=${state.swapSlippageBps}`;
+    const q = await (await fetch(url)).json();
     if (q.ok) {
-      el("swap-quote-title").textContent = `${q.amountIn} ${q.from} ≈ ${q.estimatedOut} ${q.to} (Min ${q.minOut})`;
-      el("swap-quote-detail").textContent = `Rate ${q.rate} · Peg: ${q.pegStatus} · Slippage 1%`;
+      state.lastQuote = q;
+      const outEl = el("swap-out-num");
+      if (outEl) outEl.textContent = Number(q.estimatedOut).toFixed(4);
+      const toPx = to === "XLM" ? state.oraclePrice : to === "USDC" ? state.usdcUsd : state.eurcUsd;
+      const rUsd = el("swap-recv-usd");
+      if (rUsd) rUsd.textContent = `≈ $${(Number(q.estimatedOut) * toPx).toFixed(2)}`;
+      const minEl = el("swap-min-out");
+      if (minEl) minEl.textContent = `Min: ${q.minOut} ${q.to}`;
+      el("swap-quote-title").textContent = `1 ${q.from} ≈ ${Number(q.rate).toFixed(4)} ${q.to}`;
+      const det = el("swap-quote-detail");
+      det.textContent = q.testnetPoolAvailable ? `${q.pegStatus} · Fee 0.0001 XLM` : "No Testnet DEX Pool (use XLM ⇄ USDC)";
+      det.className = q.testnetPoolAvailable && q.pegStatus === "HEALTHY" ? "is-ok" : "is-warn";
+      const dexPill = el("swap-dex-pill");
+      if (dexPill) {
+        dexPill.textContent = q.testnetPoolAvailable ? "Horizon DEX" : "No Testnet Pool";
+        dexPill.className = `dex-pill ${q.testnetPoolAvailable ? "" : "is-warn"}`.trim();
+      }
+      const routeTag = el("swap-route-tag");
+      if (routeTag) routeTag.textContent = q.testnetPoolAvailable ? "Strict-Send Live" : "Oracle Ref Only";
+      updateButtons();
     }
   } catch {}
+}
+
+// Mobile Phone & CTAP2 Hybrid Passkey Bridge Modal
+function requestMobilePasskey({ action, challengeHex, summary, openHybridImmediately = false }) {
+  return new Promise(async (resolve, reject) => {
+    const bd = el("pk-modal");
+    const statusTxt = el("pkm-status-txt");
+    const openBtn = el("pkm-open-hybrid");
+    const cancelBtn = el("pkm-cancel");
+    let stopped = false;
+    let pollTimer = null;
+    let sid = "";
+
+    const cleanup = () => {
+      stopped = true;
+      if (pollTimer) clearInterval(pollTimer);
+      bd.classList.add("hidden");
+      cancelBtn.removeEventListener("click", onCancel);
+      openBtn.removeEventListener("click", onOpenHybrid);
+      window.removeEventListener("keydown", onKey);
+    };
+    const onCancel = async () => {
+      cleanup();
+      if (sid) fetch(`${API_BASE}/api/passkey-bridge/${encodeURIComponent(sid)}/cancel`, { method: "POST" }).catch(() => {});
+      reject(new Error("Passkey verification cancelled"));
+    };
+    const onKey = (ev) => { if (ev.key === "Escape") onCancel(); };
+    let hybridUrl = "";
+    const onOpenHybrid = () => {
+      if (hybridUrl) chrome.tabs.create({ url: hybridUrl });
+    };
+
+    try {
+      const r = await fetch(`${API_BASE}/api/passkey-bridge/create`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action,
+          walletId: state.walletId,
+          challengeHex,
+          credIdHex: state.passkeyCredId || "",
+          label: state.name || "Bell Wallet",
+          summary,
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || "Could not start Passkey session");
+      sid = d.sid;
+      hybridUrl = `${d.url}&hybrid=1`;
+
+      const titles = {
+        register: "Link Mobile Phone Passkey",
+        checkin: "Mobile 0-Gas Check-In",
+        send: "Approve 0-Gas Send on Phone",
+        verify: "Verify Phone Biometrics",
+      };
+      el("pkm-title").textContent = titles[action] || "Mobile Passkey";
+      el("pkm-badge").textContent = action === "register" ? "NEW PASSKEY · QR" : "MOBILE 2FA · P-256";
+      renderSafeQr(el("pkm-qr"), d.url);
+      statusTxt.textContent = "Scan QR on iPhone/Android & confirm Face ID…";
+      bd.classList.remove("hidden");
+
+      cancelBtn.addEventListener("click", onCancel);
+      openBtn.addEventListener("click", onOpenHybrid);
+      window.addEventListener("keydown", onKey);
+      if (openHybridImmediately) onOpenHybrid();
+
+      pollTimer = setInterval(async () => {
+        if (stopped) return;
+        try {
+          const pr = await fetch(`${API_BASE}/api/passkey-bridge/${encodeURIComponent(sid)}`);
+          const pd = await pr.json().catch(() => ({}));
+          if (!pr.ok || pd.status === "expired") {
+            cleanup();
+            reject(new Error("Passkey QR session expired — please try again."));
+            return;
+          }
+          if (pd.status === "rejected") {
+            cleanup();
+            reject(new Error("Cancelled on mobile device."));
+            return;
+          }
+          if (pd.status === "completed" && pd.result) {
+            cleanup();
+            resolve(pd.result);
+            return;
+          }
+          const leftSec = Math.max(0, Math.ceil((Number(pd.expiresAt || 0) - Date.now()) / 1000));
+          statusTxt.textContent = `Waiting for phone approval… (${leftSec}s)`;
+        } catch {}
+      }, 1200);
+    } catch (err) {
+      cleanup();
+      reject(err);
+    }
+  });
 }
 
 // Actions
@@ -677,6 +901,7 @@ el("btn-lock-onboard").addEventListener("click", openOnboarding);
 el("btn-add-account").addEventListener("click", openOnboarding);
 el("btn-acc-pill").addEventListener("click", () => showView(state.walletId ? "set-accounts" : "home"));
 el("btn-mode-jump")?.addEventListener("click", () => showView(state.walletId ? "set-shield" : "home"));
+el("btn-pk-jump")?.addEventListener("click", () => showView(state.walletId ? "set-passkey" : "home"));
 el("btn-copy-quick")?.addEventListener("click", async () => {
   if (!state.walletId) return;
   await navigator.clipboard.writeText(state.walletId);
@@ -774,6 +999,40 @@ el("btn-send-owner").addEventListener("click", () => guard(async () => {
   showView("home");
 }));
 
+el("btn-send-passkey")?.addEventListener("click", () => guard(async () => {
+  const to = await resolveInputAddress(el("send-to").value);
+  const amt = BigInt(Math.round(Number(el("send-amt").value || 0) * 1e7));
+  if (amt <= 0n) throw new Error("Amount must be > 0");
+  const st = await simRead(state.walletId, "status");
+  const payload = concatBytes(new Uint8Array([ASSET_XLM]), i128be(amt), enc.encode(to));
+  const msg = await walletMsg(state.walletId, ACT_PASSKEY_SEND, BigInt(st.passkey_nonce || 0), payload);
+  const chHex = toHex(await sha256(msg));
+  const proof = await requestMobilePasskey({
+    action: "send",
+    challengeHex: chHex,
+    summary: `Send ${(Number(amt) / 1e7).toFixed(2)} XLM to ${to.slice(0, 6)}… (0 XLM Gas)`,
+  });
+  const r = await fetch(`${API_BASE}/api/wallet/send-passkey-webauthn`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      walletId: state.walletId,
+      to,
+      asset: ASSET_XLM,
+      amount: amt.toString(),
+      authDataHex: proof.authDataHex,
+      clientDataJsonHex: proof.clientDataJsonHex,
+      sigHex: proof.sigHex,
+    }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) throw new Error(d.error || "Gasless Passkey send failed");
+  if (d.hash) state.sessionTxs.unshift({ label: `Mobile Passkey Send ${(Number(amt) / 1e7).toFixed(2)} XLM`, hash: d.hash, ts: new Date().toISOString() });
+  toast(`✓ 0-Gas Passkey Send via ${proof.deviceLabel || "Phone"}!`);
+  await refreshStatus();
+  showView("home");
+}));
+
 el("btn-send-pq").addEventListener("click", () => guard(async () => {
   const to = await resolveInputAddress(el("send-to").value);
   const amt = BigInt(Math.round(Number(el("send-amt").value || 0) * 1e7));
@@ -797,23 +1056,215 @@ el("btn-exec-exit").addEventListener("click", () => guard(async () => {
 }));
 
 el("btn-swap-quote").addEventListener("click", refreshOracleAndQuote);
-el("swap-pair").addEventListener("change", refreshOracleAndQuote);
+el("swap-from").addEventListener("change", () => {
+  if (el("swap-from").value === el("swap-to").value) {
+    el("swap-to").value = el("swap-from").value === "XLM" ? "USDC" : "XLM";
+  }
+  refreshOracleAndQuote();
+});
+el("swap-to").addEventListener("change", () => {
+  if (el("swap-to").value === el("swap-from").value) {
+    el("swap-from").value = el("swap-to").value === "XLM" ? "USDC" : "XLM";
+  }
+  refreshOracleAndQuote();
+});
+el("btn-swap-flip").addEventListener("click", () => {
+  const btn = el("btn-swap-flip");
+  btn.classList.toggle("flipped");
+  const prevFrom = el("swap-from").value;
+  el("swap-from").value = el("swap-to").value;
+  el("swap-to").value = prevFrom;
+  refreshOracleAndQuote();
+});
+document.querySelectorAll("[data-swap-pct]").forEach((b) => {
+  b.addEventListener("click", () => {
+    const pct = Number(b.dataset.swapPct || 100);
+    const from = el("swap-from").value;
+    const raw = from === "XLM"
+      ? Number(state.status?.balance_xlm ?? state.status?.bal_xlm ?? 0) / 1e7
+      : from === "USDC" ? Number(state.status?.balance_primary ?? state.status?.bal_primary ?? 0) / 1e7 : 0;
+    const chosen = Math.max(0.5, Math.floor((raw * (pct / 100)) * 100) / 100);
+    if (raw > 0) el("swap-amt").value = String(chosen);
+    refreshOracleAndQuote();
+  });
+});
+document.querySelectorAll("[data-slip]").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.swapSlippageBps = Number(b.dataset.slip || 100);
+    document.querySelectorAll("[data-slip]").forEach((x) => x.classList.toggle("active", x === b));
+    refreshOracleAndQuote();
+  });
+});
 el("swap-amt").addEventListener("input", refreshOracleAndQuote);
+
 el("btn-swap-exec").addEventListener("click", () => guard(async () => {
-  const pair = (el("swap-pair").value || "XLM:USDC").split(":");
-  const amt = Number(el("swap-amt").value || 10);
-  const q = await (await fetch(`${API_BASE}/api/dex/quote?from=${encodeURIComponent(pair[0])}&to=${encodeURIComponent(pair[1])}&amount=${encodeURIComponent(amt)}`)).json();
-  if (!q.ok) throw new Error(q.error || "Quote failed");
-  if (q.pegStatus !== "HEALTHY") throw new Error("Oracle Price Guard blocked Swap due to peg alert");
-  if (!q.testnetPoolAvailable) { toast(`Pre-Flight Quote: ${q.amountIn} ${q.from} ≈ ${q.estimatedOut} ${q.to}`); return; }
+  const from = el("swap-from").value;
+  const to = el("swap-to").value;
+  const amt = Number(el("swap-amt").value || 0);
+  if (!Number.isFinite(amt) || amt <= 0) throw new Error("Enter a valid swap amount > 0");
+  const prog = el("swap-progress");
+  const progTxt = el("swap-progress-txt");
+  const execBtn = el("btn-swap-exec");
+  execBtn.disabled = true;
+  prog.classList.remove("hidden");
+  progTxt.textContent = "Fetching live Stellar Horizon DEX route…";
+  try {
+    const qUrl = `${API_BASE}/api/dex/quote?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${encodeURIComponent(amt)}&slippageBps=${state.swapSlippageBps}`;
+    const q = await (await fetch(qUrl)).json();
+    if (!q.ok) throw new Error(q.error || "Quote failed");
+    if (q.pegStatus !== "HEALTHY") throw new Error("Oracle Price Guard blocked Swap due to peg alert");
+    if (!q.testnetPoolAvailable) throw new Error(`No Testnet DEX liquidity for ${from} → ${to}. Switch to XLM ⇄ USDC.`);
+
+    const S = sdk();
+    const kp = S.Keypair.fromSecret(state.ownerSecret);
+    const usdc = new S.Asset("USDC", USDC_ISSUER);
+    const pathAssets = (Array.isArray(q.rawPath) ? q.rawPath : []).map((p) => (
+      p.asset_type === "native" ? S.Asset.native() : new S.Asset(p.asset_code, p.asset_issuer)
+    ));
+    const destMinStr = Math.max(0.0000001, Number(q.minOut)).toFixed(7);
+    const walletContract = new S.Contract(state.walletId);
+
+    async function withdrawForDex(assetId, needStroops, label) {
+      const stNow = await simRead(state.walletId, "status");
+      if (Number(stNow.mode) === 1 && state.pqSkHex) {
+        const payload = concatBytes(new Uint8Array([assetId]), i128be(needStroops), enc.encode(kp.publicKey()));
+        const sig = ml_dsa44.sign(await walletMsg(state.walletId, ACT_SEND_PQ, BigInt(stNow.nonce), payload), fromHex(state.pqSkHex), { context: CONTEXT_BYTES });
+        await submitTx(kp, [walletContract.call("send_pq", scAddr(kp.publicKey()), scU32(assetId), scI128(needStroops), scBytes(sig))], label);
+      } else {
+        await submitTx(kp, [walletContract.call("send", scAddr(kp.publicKey()), scU32(assetId), scI128(needStroops))], label);
+      }
+    }
+
+    if (from === "XLM" && to === "USDC") {
+      let before = await getHorizonBalances(kp.publicKey());
+      if (before.xlm < amt + 2) {
+        progTxt.textContent = "1/3 Moving XLM from Smart Wallet to DEX router…";
+        await withdrawForDex(ASSET_XLM, BigInt(Math.ceil((amt + 1 - Math.max(0, before.xlm - 2)) * 1e7)), `Prepare ${amt} XLM for Swap`);
+        before = await getHorizonBalances(kp.publicKey());
+      }
+      progTxt.textContent = "1/2 Executing XLM → USDC on Stellar Horizon DEX…";
+      const ops = [];
+      if (!before.hasUsdcTrust) ops.push(S.Operation.changeTrust({ asset: usdc }));
+      ops.push(S.Operation.pathPaymentStrictSend({
+        sendAsset: S.Asset.native(),
+        sendAmount: amt.toFixed(7),
+        destination: kp.publicKey(),
+        destAsset: usdc,
+        destMin: destMinStr,
+        path: pathAssets,
+      }));
+      await submitClassicHorizonTx(kp, ops, `DEX Swap ${amt} XLM → USDC`);
+
+      const after = await getHorizonBalances(kp.publicKey());
+      const gained = Math.max(0, after.usdc - before.usdc);
+      const settleAmt = gained > 0.0001 ? gained : Number(q.minOut);
+      if (settleAmt > 0) {
+        progTxt.textContent = `2/2 Settling ${settleAmt.toFixed(2)} USDC into Smart Wallet…`;
+        await submitTx(kp, [walletContract.call("deposit", scAddr(kp.publicKey()), scU32(ASSET_PRIMARY), scI128(BigInt(Math.floor(settleAmt * 1e7))))], `Settle ${settleAmt.toFixed(2)} USDC`);
+      }
+    } else if (from === "USDC" && to === "XLM") {
+      let before = await getHorizonBalances(kp.publicKey());
+      if (!before.hasUsdcTrust) {
+        progTxt.textContent = "1/3 Enabling USDC trustline on owner router…";
+        await submitClassicHorizonTx(kp, [S.Operation.changeTrust({ asset: usdc })], "Enable USDC Trustline");
+        before = await getHorizonBalances(kp.publicKey());
+      }
+      if (before.usdc < amt) {
+        progTxt.textContent = "1/3 Withdrawing USDC from Smart Wallet for DEX…";
+        const need = BigInt(Math.ceil((amt - before.usdc) * 1e7));
+        await withdrawForDex(ASSET_PRIMARY, need, `Prepare ${amt} USDC for Swap`);
+        before = await getHorizonBalances(kp.publicKey());
+      }
+      progTxt.textContent = "1/2 Executing USDC → XLM on Stellar Horizon DEX…";
+      await submitClassicHorizonTx(kp, [
+        S.Operation.pathPaymentStrictSend({
+          sendAsset: usdc,
+          sendAmount: amt.toFixed(7),
+          destination: kp.publicKey(),
+          destAsset: S.Asset.native(),
+          destMin: destMinStr,
+          path: pathAssets,
+        }),
+      ], `DEX Swap ${amt} USDC → XLM`);
+
+      const after = await getHorizonBalances(kp.publicKey());
+      const gained = Math.max(0, after.xlm - before.xlm);
+      const settleAmt = gained > 0.0001 ? gained : Number(q.minOut);
+      if (settleAmt > 0) {
+        progTxt.textContent = `2/2 Settling ${settleAmt.toFixed(2)} XLM into Smart Wallet…`;
+        await submitTx(kp, [walletContract.call("deposit", scAddr(kp.publicKey()), scU32(ASSET_XLM), scI128(BigInt(Math.floor(settleAmt * 1e7))))], `Settle ${settleAmt.toFixed(2)} XLM`);
+      }
+    } else {
+      throw new Error(`Pair ${from} → ${to} has no active Testnet DEX pool yet.`);
+    }
+    await refreshStatus();
+    await refreshOracleAndQuote();
+  } finally {
+    prog.classList.add("hidden");
+    updateButtons();
+  }
+}));
+
+// Mobile Phone Passkey Linking, 0-Gas Check-In & Verification
+async function linkMobilePasskeyFlow(openHybridImmediately) {
+  const chHex = toHex(crypto.getRandomValues(new Uint8Array(32)));
+  const res = await requestMobilePasskey({
+    action: "register",
+    challengeHex: chHex,
+    summary: `Bind mobile biometrics to ${state.name || "Bell Wallet"}`,
+    openHybridImmediately,
+  });
+  const pk65 = fromHex(res.pk65Hex);
+  const st = await simRead(state.walletId, "status");
   const S = sdk();
   const kp = S.Keypair.fromSecret(state.ownerSecret);
-  const usdc = new S.Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
-  await submitTx(kp, [
-    S.Operation.changeTrust({ asset: usdc }),
-    S.Operation.pathPaymentStrictSend({ sendAsset: S.Asset.native(), sendAmount: amt.toFixed(7), destination: kp.publicKey(), destAsset: usdc, destMin: q.minOut.toFixed(7), path: [] }),
-  ], `DEX Swap ${amt} XLM → USDC`);
+  const sigVal = Number(st.mode) === 1
+    ? scBytes(ml_dsa44.sign(await walletMsg(state.walletId, ACT_SET_PASSKEY, BigInt(st.nonce), pk65), fromHex(state.pqSkHex), { context: CONTEXT_BYTES }))
+    : S.xdr.ScVal.scvVoid();
+  await submitTx(kp, [new S.Contract(state.walletId).call("set_passkey", scBytes(pk65), sigVal)], `Link Passkey (${res.deviceLabel || "Mobile"})`);
+  state.passkeyCredId = res.credIdHex;
+  state.passkeyLabel = res.deviceLabel || "Mobile Passkey";
   await refreshStatus();
+  await persistActiveVault("Save linked mobile Passkey credential into your encrypted Bell Wallet vault.");
+}
+
+el("btn-pk-link-qr").addEventListener("click", () => guard(() => linkMobilePasskeyFlow(false)));
+el("btn-pk-link-hybrid").addEventListener("click", () => guard(() => linkMobilePasskeyFlow(true)));
+
+el("btn-pk-checkin").addEventListener("click", () => guard(async () => {
+  const st = await simRead(state.walletId, "status");
+  const msg = await walletMsg(state.walletId, ACT_PASSKEY_CHECKIN, BigInt(st.passkey_nonce || 0), new Uint8Array(0));
+  const chHex = toHex(await sha256(msg));
+  const proof = await requestMobilePasskey({
+    action: "checkin",
+    challengeHex: chHex,
+    summary: "0-Gas Mobile Passkey Check-In (refreshes inheritance clock)",
+  });
+  const r = await fetch(`${API_BASE}/api/wallet/check-in-webauthn`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      walletId: state.walletId,
+      authDataHex: proof.authDataHex,
+      clientDataJsonHex: proof.clientDataJsonHex,
+      sigHex: proof.sigHex,
+    }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) throw new Error(d.error || "Gasless Passkey check-in failed");
+  if (d.hash) state.sessionTxs.unshift({ label: "0-Gas Mobile Passkey Check-In", hash: d.hash, ts: new Date().toISOString() });
+  toast(`✓ 0-Gas Check-In via ${proof.deviceLabel || "Phone"}!`);
+  await refreshStatus();
+}));
+
+el("btn-pk-verify").addEventListener("click", () => guard(async () => {
+  const chHex = toHex(crypto.getRandomValues(new Uint8Array(32)));
+  const proof = await requestMobilePasskey({
+    action: "verify",
+    challengeHex: chHex,
+    summary: "Confirm ownership with your mobile Face ID / Fingerprint",
+  });
+  toast(`✓ Verified via ${proof.deviceLabel || "Mobile Passkey"}`);
 }));
 
 el("btn-enable-shield").addEventListener("click", () => guard(async () => {

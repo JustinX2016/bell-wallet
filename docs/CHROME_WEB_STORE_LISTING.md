@@ -1,6 +1,6 @@
-# Bell Wallet v3.2.1 — Chrome Web Store Submission Guide (Copy-Paste Ready)
+# Bell Wallet v3.3.0 — Chrome Web Store Submission Guide (Copy-Paste Ready)
 
-> Upload package: **`dist/bell-wallet-extension-v3.2.1-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v3.2.1-cws.zip`).
+> Upload package: **`dist/bell-wallet-extension-v3.3.0-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v3.3.0-cws.zip`).
 > Graphic assets folder: **`store-assets/`** (all 24-bit RGB PNG, zero alpha on screenshots & promo tiles).
 
 ---
@@ -29,7 +29,8 @@ KEY FEATURES
 • Post-Quantum Vault Protection: Native Protocol 30 CAP-87 ML-DSA-44 signature verification paired with daily spending limits and unknown-address anti-phishing caps.
 • Fast 100% Full-Exit: Withdraw 100% of assets in ~5 seconds using independent 2FA (Owner + ML-DSA-44), automatically unwinding deployed yield first.
 • Duress Decoy PIN: Optional secondary PIN reveals a believable low-balance decoy wallet while silently locking the real vault on-chain.
-• Built-in Stellar DEX Swap: Live Horizon DEX quotes for XLM, USDC, and EURC with 1% slippage protection and Oracle Peg Guard.
+• Mobile Phone & CTAP2 Hybrid Passkey Auth: Scan a QR code with iPhone Face ID or Android Fingerprint (or Chrome Bluetooth Hybrid QR) to link a hardware secp256r1 Passkey, perform 0-gas Check-In, and approve 0-gas daily transfers directly from your phone.
+• Built-in Live Stellar Horizon DEX Swap: Bidirectional XLM ⇄ USDC swap via live Horizon strict-send path payments with configurable 0.5%/1%/2% slippage, Oracle Peg Guard, and automatic Smart Wallet settlement.
 • Named Address Book & SEP-2 Federation: Save trusted contacts by name and resolve user*domain.com Stellar addresses.
 • Hardened Local Encryption: Keys never leave your browser — protected locally with Memory-Hard 4 MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM, plus offline Shamir 2-of-3 cold backup shares.
 • dApp Connectivity: Injects window.bellWallet (and a non-clobbering Freighter shim) with an explicit Pre-Flight review popup for every connection and signature request.

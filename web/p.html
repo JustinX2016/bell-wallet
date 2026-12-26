@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bell Wallet · Mobile Passkey Signer</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="stylesheet" href="./tokens.css?v=3.3.0">
+  <style>
+    html, body {
+      min-height: 100dvh;
+      background:
+        radial-gradient(640px 360px at 50% -80px, rgba(20, 102, 255, 0.28), transparent 68%),
+        radial-gradient(520px 300px at 50% 110%, rgba(17, 214, 149, 0.12), transparent 65%),
+        #080b11;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+    }
+    .pk-card {
+      width: min(420px, 100%);
+      border-radius: 26px;
+      background: rgba(16, 22, 34, 0.92);
+      backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      padding: 28px 24px 24px;
+      text-align: center;
+      animation: pkIn 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes pkIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .pk-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(20, 102, 255, 0.14);
+      border: 1px solid rgba(55, 125, 255, 0.32);
+      color: #93c5fd;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      margin-bottom: 18px;
+    }
+    .pk-emblem {
+      width: 64px;
+      height: 64px;
+      border-radius: 20px;
+      margin: 0 auto 16px;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 50% 0%, rgba(20, 102, 255, 0.32), rgba(18, 24, 38, 0.95));
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 12px 30px rgba(0, 89, 255, 0.25);
+    }
+    .pk-emblem img { width: 42px; height: 42px; border-radius: 11px; }
+    .pk-emblem.is-done {
+      background: rgba(17, 214, 149, 0.16);
+      border-color: rgba(17, 214, 149, 0.42);
+      color: #2ce0a5;
+      box-shadow: 0 12px 30px rgba(17, 214, 149, 0.22);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+    }
+    .pk-sub {
+      margin: 0 0 18px;
+      color: var(--text-2);
+      font-size: 13.5px;
+      line-height: 1.55;
+    }
+    .pk-info {
+      text-align: left;
+      padding: 14px 15px;
+      border-radius: 16px;
+      background: #0b0f18;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      margin-bottom: 18px;
+      display: grid;
+      gap: 8px;
+    }
+    .pk-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12.5px;
+    }
+    .pk-row span { color: var(--text-3); flex-shrink: 0; }
+    .pk-row strong {
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      text-align: right;
+      overflow-wrap: break-word;
+      word-break: normal;
+      line-height: 1.4;
+    }
+    #pk-wid { font-family: var(--font-mono); font-size: 12px; }
+    .pk-actions { display: grid; gap: 10px; }
+    .pk-btn {
+      min-height: 48px;
+      padding: 0 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #1b2232;
+      color: #ffffff;
+      font-family: var(--font-display);
+      font-size: 14.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background 170ms ease, opacity 160ms ease;
+    }
+    .pk-btn:active:not(:disabled) { transform: scale(0.97); }
+    .pk-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .pk-btn.primary {
+      background: linear-gradient(180deg, #1d70ff 0%, #0054e8 100%);
+      border-color: rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 24px rgba(0, 89, 255, 0.34);
+    }
+    .pk-btn.ghost {
+      background: transparent;
+      border-color: rgba(255, 255, 255, 0.08);
+      color: var(--text-2);
+      min-height: 42px;
+      font-size: 13px;
+    }
+    .pk-status {
+      margin: 14px 0 0;
+      font-size: 12.5px;
+      min-height: 20px;
+      color: var(--text-2);
+    }
+    .pk-foot {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11.5px;
+      color: var(--text-3);
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <main class="pk-card">
+    <div class="pk-badge">
+      <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg>
+      <span>bell.astroteam.site &middot; FIDO2 P-256</span>
+    </div>
+
+    <div id="pk-emblem" class="pk-emblem">
+      <img src="./assets/icon-128.png" alt="Bell Wallet">
+    </div>
+
+    <h1 id="pk-title">Loading Passkey Request…</h1>
+    <p id="pk-sub" class="pk-sub">Verify with your device biometrics (Face ID, Touch ID, Fingerprint, or Bluetooth Phone Passkey).</p>
+
+    <div id="pk-info" class="pk-info hidden">
+      <div class="pk-row"><span>Action</span><strong id="pk-act">—</strong></div>
+      <div class="pk-row"><span>Wallet</span><strong id="pk-wid">—</strong></div>
+      <div class="pk-row"><span>Details</span><strong id="pk-sum">—</strong></div>
+    </div>
+
+    <div id="pk-actions" class="pk-actions hidden">
+      <button type="button" id="btn-pk-auth" class="pk-btn primary">Authenticate with Passkey</button>
+      <button type="button" id="btn-pk-platform" class="pk-btn hidden">Use This Device Biometrics</button>
+      <button type="button" id="btn-pk-cancel" class="pk-btn ghost">Cancel</button>
+    </div>
+
+    <p id="pk-status" class="pk-status" role="status" aria-live="polite"></p>
+
+    <div class="pk-foot">
+      Private passkey credentials stay inside your phone's hardware Secure Enclave / StrongBox. Only the public WebAuthn P-256 proof is sent back to your Chrome Extension.
+    </div>
+  </main>
+
+  <script type="module" src="./passkey-bridge.js?v=3.3.0"></script>
+</body>
+</html>
