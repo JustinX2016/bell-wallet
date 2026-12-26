@@ -1,6 +1,6 @@
 # Bell Wallet v4.4.0 — Chrome Web Store Submission Guide (Copy-Paste Ready)
 
-> Upload package: **`dist/bell-wallet-extension-v4.4.0-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.4.0-cws.zip`, SHA-256 `9869EEF8BD454459B08FA52E683AFA202BD67344C5EE0483CC884BFFF3C3D132`).
+> Upload package: **`dist/bell-wallet-extension-v4.4.0-cws.zip`** (also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.4.0-cws.zip`, SHA-256 `C497A263015CEB81F5E461D76ED3F0A393122362E5FA425B4D624DE73D2C45DF`).
 > Graphic assets folder: **`store-assets/`** (all 24-bit RGB PNG, zero alpha on screenshots & promo tiles).
 
 ---

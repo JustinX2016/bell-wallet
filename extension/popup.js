@@ -2172,6 +2172,16 @@ async function refreshActivity() {
 }
 
 function syncActivityFilterChips() {
+  // A wallet scope with a single possible value ("Standard" only) is noise: show the scope chips
+  // only once a Quantum Vault actually exists on this network.
+  const scopeRow = el("activity-scope");
+  const hasVault = Boolean(activeNet().supportsQuantumVault && state.walletId && state.status);
+  if (scopeRow) scopeRow.classList.toggle("hidden", !hasVault);
+  if (!hasVault && state.activityScope !== "all") {
+    state.activityScope = "all";
+    try { chrome.storage.local.set({ bellActivityScope: "all" }).catch(() => {}); } catch { /* storage unavailable */ }
+  }
+
   document.querySelectorAll("#activity-filter [data-filter]").forEach((b) => {
     const on = (b.dataset.filter || "all") === state.activityFilter;
     b.classList.toggle("is-active", on);
