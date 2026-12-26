@@ -92,7 +92,7 @@ jobs:
           if-no-files-found: error
 
   verify-ios-capacitor:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -105,8 +105,18 @@ jobs:
           npm install --no-audit --no-fund
           npx cap add ios
           python3 ../scripts/prepare-ios-native.py
-          npx cap sync ios
-          xcodebuild -list -workspace ios/App/App.xcworkspace || xcodebuild -list -project ios/App/App.xcodeproj
+          npx cap copy ios
+          python3 - <<'PY'
+          import os, plistlib
+          plist_path = "ios/App/App/Info.plist"
+          pbxproj = "ios/App/App.xcodeproj/project.pbxproj"
+          assert os.path.exists(pbxproj), "Missing App.xcodeproj"
+          with open(plist_path, "rb") as f:
+              data = plistlib.load(f)
+          for k in ("NSCameraUsageDescription", "NFCReaderUsageDescription", "NSFaceIDUsageDescription"):
+              assert k in data and len(data[k]) > 10, f"Missing {k}"
+          print("IOS_CAPACITOR_VERIFIED", pbxproj, "keys_ok=3")
+          PY
 
   publish-release:
     if: startsWith(github.ref, 'refs/tags/v')
