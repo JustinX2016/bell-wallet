@@ -107,6 +107,7 @@ const jsTargets = [
   path.join(extDir, "modules", "format.js"),
   path.join(extDir, "modules", "activity-helpers.js"),
   path.join(extDir, "modules", "vault-v45.js"),
+  path.join(extDir, "modules", "vault-os.js"),
   path.join(extDir, "onboarding.js"),
   path.join(extDir, "ext-i18n.js"),
   path.join(extDir, "approve.js"),
@@ -178,6 +179,10 @@ for (const f of jsTargets) {
   assert.ok(approveSrc.includes("simulateTransaction") && approveSrc.includes("signAuthEntry"), "approve.js must implement simulateTransaction preview and signAuthEntry");
   const approveHtml = readFileSync(path.join(extDir, "approve.html"), "utf8");
   assert.ok(approveHtml.includes("https://mainnet.sorobanrpc.com") && approveHtml.includes('id="sim-box"'), "approve.html must allow mainnet Soroban RPC and render #sim-box");
+  // Vault OS v1.0 Plugin Manager screen & deployed config checks
+  assert.ok(popHtml.includes('id="v-set-plugins"') && popHtml.includes('data-nav="set-plugins"'), "popup.html must include Vault OS Plugins screen");
+  const cfgSrc = readFileSync(path.join(extDir, "config.js"), "utf8");
+  assert.ok(cfgSrc.includes('"vaultOs"') && cfgSrc.includes('"kernelId"') && cfgSrc.includes('"registryId"'), "extension/config.js must include deployed vaultOs config");
   // v4.5.0+: verify zero native dialogs in claim.js, x402.js and wallet.js
   for (const webJs of ["claim.js", "x402.js", "wallet.js"]) {
     const ws = readFileSync(path.join(webDir, webJs), "utf8");

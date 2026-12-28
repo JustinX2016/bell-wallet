@@ -1,0 +1,23 @@
+{
+  "name": "bell-vault-os-sdk",
+  "version": "1.0.0",
+  "description": "Zero-dependency ESM SDK, capability descriptors, config codecs, and SEP-43 adapter bridge for Bell Vault OS plugins on Stellar Soroban",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./capabilities": "./src/capabilities.mjs",
+    "./codecs": "./src/config-codecs.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/vault-os-sdk.test.mjs"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

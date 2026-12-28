@@ -85,5 +85,198 @@
       "step": "v470_cancel_upgrade",
       "hash": "e9bcf0a2e8f6e45569d7eb766172d8056cb1149eb71dab412acb5d8b59ddb0e7"
     }
-  ]
+  ],
+  "vaultOs": {
+    "version": "1.0.0",
+    "abiVersion": 1,
+    "kernelId": "CBDWC5FDHXTFRCU2D2ZBT56KNWPUFYLJUFN2GOLY3B3MF6EGCCTYUU53",
+    "kernelWasmHash": "0476a4559d883065c8552b461afc74fc6e24e65eaadc300c6260c0235be93d00",
+    "registryId": "CA3QG4GWFWT4DNB3PMQDDKUHJ73OZWCQMZ4ALYTHEX4YIR5TF72RTZ4E",
+    "registryWasmHash": "280f2846713f18aa3d2d957bd4df9f12e2c9dfd5cd093bd075e709063dd1705b",
+    "modules": {
+      "adaptivePolicy": {
+        "id": "CCH2USUZF2SCWZUNHNFXIDQUCHQKCMIHQN47SUOXWCRWPR2F7KP5PF5P",
+        "wasmHash": "9d4d529f5d4338298e4110a631b59ffb8b4e791fac342d280a9486eb64e1e867"
+      },
+      "canaryGuard": {
+        "id": "CACY4O23CNUWFA6JEEGT2QGXEMYZU7VDDHVZWB4NM2LIDQBBDLWZ3VTZ",
+        "wasmHash": "767dc955f8be17fe7381d2f0c2cbf6bbfed82b551c16095d4edccbfb07ce1cf7"
+      },
+      "agentEscrow": {
+        "id": "CCLFWJRPYZJU6N3GIDRJSH7LJBAN6ZI3CBC5DRV6YJ4RJ26HTPQCVAJI",
+        "wasmHash": "45239c7b734989bb9fa95bb3157707254032e6fc71994b5e6c8074c4d0380c33"
+      },
+      "passkeyValidator": {
+        "id": "CCZPCMHFYKE564OAYJPUOLZFXAEU3AJPEAF4KU22OQAP4U5F4EXLUPGY",
+        "wasmHash": "8aeef59265d648c404e02c3b83e64cd014cca1c8620a75b9e3f11e4849c99622"
+      },
+      "velocityGuard": {
+        "id": "CD7DPXXCLKVLZYFDZCCFCTYN7C7T2TMDSK7SRYK4YU67DUPZURBOEBP7",
+        "wasmHash": "3e26eb653acfa527216c8cea71d01fcc1e2d1f1418a995771798cbb74c4d5eb6"
+      }
+    },
+    "labeledTxs": [
+      {
+        "step": "vos_registry_upload",
+        "hash": "d5738d83a0956b2d8586a754a6d1c93e8bc1ca7e73aecb0240e9f49b9a15f76d"
+      },
+      {
+        "step": "vos_registry_deploy",
+        "hash": "4a0506991182e64eb8d9a4b540710f33488e960a399806a06176c2f153ed1f78"
+      },
+      {
+        "step": "vos_adaptive_upload",
+        "hash": "09bef04a3d6c22479279c733915c67a9782d8cd3a3379c3f17f0d79332ac6809"
+      },
+      {
+        "step": "vos_adaptive_deploy",
+        "hash": "1f2e8e4b2101a4365415f9657334914d6f063d93aedd6aecbd9046ba563c7656"
+      },
+      {
+        "step": "vos_canary_upload",
+        "hash": "ff3ffb38b3ce3e5ae644a877a12341b407e0cf30cfa35761a65868a53c295bc7"
+      },
+      {
+        "step": "vos_canary_deploy",
+        "hash": "102e775fa6d7677a5fa0394e3b08ca643c401d461b42837e0698928e56afb18f"
+      },
+      {
+        "step": "vos_kernel_upload",
+        "hash": "0de7f703002e05973f380655f3b8887c55618eecd8b861596d445120d9bcb7f2"
+      },
+      {
+        "step": "vos_kernel_deploy",
+        "hash": "6f3206c2ed1a48fd4fced7d88add2bf22c67bc46d3e7b298cf149be6bf183561"
+      },
+      {
+        "step": "vos_registry_init",
+        "hash": "bd15db16720e436f00b6c431454b26afb67d0dbce75a156b10783fe58d1eb327"
+      },
+      {
+        "step": "vos_register_adaptive",
+        "hash": "451e8b281546c68b8bce6758dad60d39588ea0c9ce9468a06edc98e7ebdb2f03"
+      },
+      {
+        "step": "vos_register_canary",
+        "hash": "598166c39fc84dca162617747694d036ba48092c88399f5d40cfb435e53a610b"
+      },
+      {
+        "step": "vos_kernel_init",
+        "hash": "d2419afd2a3c2a0596dd9c48099da38f93d893880384884d705023960b1993ca"
+      },
+      {
+        "step": "vos_deposit_20_xlm",
+        "hash": "7f9b68dcc935530ee6fbed8b13e963d56737277914f5c3937b883cd8ff064da0"
+      },
+      {
+        "step": "vos_install_adaptive",
+        "hash": "559eef586bd08810106f06042769bf397b2cf7e4050d8b5ceaa698a6c43e2f11"
+      },
+      {
+        "step": "vos_install_canary",
+        "hash": "67beeaad08ffeed7960dca70f3eda46441cfc55dcc87a281553c322deb49b24b"
+      },
+      {
+        "step": "vos_queue_6_xlm",
+        "hash": "e90d9cdd426f4cf203c53b5bec23fe4516a6479f5c95ba2c3eab58683d6be448"
+      },
+      {
+        "step": "vos_cancel_pending",
+        "hash": "815f843277e481f3e32c9fe12e71e9f724daf45d533c7511263603be2f5ae193"
+      },
+      {
+        "step": "vos_trigger_canary",
+        "hash": "6a930d91b5cd2702653a1934c9be73aa18f68823dca39f7dc3757f58e58b727f"
+      },
+      {
+        "step": "vos_unfreeze_pq",
+        "hash": "6a2a1aadce30bc50e87187731353bf6c968bee9cecc3643fe0bee443cd4e8fcf"
+      },
+      {
+        "step": "vos_propose_upgrade",
+        "hash": "e9772b738ab865ae0d7f3117305ca7fa3186a3f3380d8b32586f8215ae9185e5"
+      },
+      {
+        "step": "vos_cancel_upgrade",
+        "hash": "d7a422d5abfbaa326c850cb8c26c5418353f4335bdd06c70c3f96f8d356afc79"
+      },
+      {
+        "step": "vos_escrow_upload",
+        "hash": "e882e3873c4a5e4e77ef40c7e5c338db84bb6f0e2991d47c78cf0ebcb23382e9"
+      },
+      {
+        "step": "vos_escrow_deploy",
+        "hash": "1f6b008110121e229a28ff54d321fcd137b8b152ab792d53fa7ff2575ee0991d"
+      },
+      {
+        "step": "vos_passkey_upload",
+        "hash": "4ecf5942203aeba49cb52e1b65a801e23d401463c2cda4de5fc381be2fb6b839"
+      },
+      {
+        "step": "vos_passkey_deploy",
+        "hash": "f6bd926ff45b975c863d8b81cc8e0d41173bc43a4b6f52871676b41c3b237004"
+      },
+      {
+        "step": "vos_velocity_upload",
+        "hash": "16e656b0e6339e33d104c20f2537bbeff997a5a2d8a6de1daf2022ab31c14b20"
+      },
+      {
+        "step": "vos_velocity_deploy",
+        "hash": "ee17ea7343466ca543cf85963eea3c177deef960c3fea1e86b4cf48818519860"
+      },
+      {
+        "step": "vos_register_escrow",
+        "hash": "de468e5bf805cdc2005c8d6c10146327d272558c6e4c04c4b75bb5ba89046afc"
+      },
+      {
+        "step": "vos_register_passkey",
+        "hash": "d3d4b18f8ed7a4d706478792939db2210cb3239276e3ee3b929d336b8c46e5bc"
+      },
+      {
+        "step": "vos_register_velocity",
+        "hash": "806b91cb131368f1c7ffc27437de545d8c5af0528f23d89b1b9f5bce4514640a"
+      },
+      {
+        "step": "vos_plugin_sandbox_deploy",
+        "hash": "e586199386c84af74a1dc37b645f5c8bc3b486eec8e09dbfbfb33248abd8d3ac"
+      },
+      {
+        "step": "vos_plugin_sandbox_init",
+        "hash": "51d95379fc41a82e01349ea3e15c2414d80e40e27f3c266de76e3808630c403f"
+      },
+      {
+        "step": "vos_plugin_sandbox_deposit_10xlm",
+        "hash": "2d4a603f8c216fff5465d65d12aa6cf765c0a2e908738ae29cbdeac93be40a30"
+      },
+      {
+        "step": "vos_sandbox_install_velocity",
+        "hash": "6b98056206ba97901a270bbd49a3bc3a54c9b656545b852c38bd9f1f8c415756"
+      },
+      {
+        "step": "vos_sandbox_install_passkey",
+        "hash": "f13d0358bbcabfa4ef4770ca2be3a2d04b58d5d0889622d530ee6d6fe419d247"
+      },
+      {
+        "step": "vos_sandbox_install_escrow",
+        "hash": "a98853ab3802d242770a7712bafa56b926928626bd86213975d24b4773ee6a07"
+      },
+      {
+        "step": "vos_sandbox_set_escrow_cap",
+        "hash": "43bf489c8d20963254db605fa08ae5921cd71ae75abc8cf52c8b4ff6dc9e8c66"
+      },
+      {
+        "step": "vos_sandbox_set_agent",
+        "hash": "6ef5046b6ae8981567600d94721a48156ff0dd92978cc81c634b9df3f000384c"
+      },
+      {
+        "step": "vos_escrow_propose_2xlm",
+        "hash": "9b0ddf37c22368c360b5f36354583917e7a089c7656844bce036c660dfc224f8"
+      },
+      {
+        "step": "vos_escrow_dispute_refund",
+        "hash": "04f0f563c127d0fbad7a7758667ecbe6ec03094aba2942a01f864c3a4980e66f"
+      }
+    ],
+    "pluginSandboxId": "CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY"
+  }
 }

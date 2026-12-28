@@ -7,6 +7,8 @@
     "test": "cargo test --workspace",
     "deploy:testnet": "node scripts/deploy-wallet.mjs",
     "deploy:v4": "node scripts/deploy-v4.mjs",
+    "deploy:vault-os": "node scripts/deploy-vault-os.mjs",
+    "deploy:vault-os-plugins": "node scripts/deploy-vault-os-plugins.mjs",
     "deploy:yield": "node scripts/deploy-yield-pool.mjs",
     "demo:x402": "node scripts/x402-agent-demo.mjs",
     "icons": "python scripts/generate-icons.py",

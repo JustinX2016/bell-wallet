@@ -4,6 +4,14 @@ members = [
     "contracts/bell_wallet",
     "contracts/bell_yield_pool",
     "contracts/bell_swap_router",
+    "contracts/bell_vault_sdk",
+    "contracts/bell_vault_os",
+    "contracts/bell_module_registry",
+    "contracts/bell_mod_adaptive_policy",
+    "contracts/bell_mod_canary_guard",
+    "contracts/bell_mod_agent_escrow",
+    "contracts/bell_mod_passkey_validator",
+    "contracts/bell_mod_velocity_guard",
 ]
 
 [workspace.dependencies]

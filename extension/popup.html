@@ -564,6 +564,12 @@
           <div class="menu-copy"><strong data-i18n="menu_agents">Agent Sub-Cards (x402)</strong></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
+        <button type="button" class="menu-pill" data-nav="set-plugins">
+          <span class="menu-ico is-accent"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_plugins">Vault OS Plugins</strong></div>
+          <span id="set-plugins-badge" class="row-badge">OS</span>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
         <button type="button" class="menu-pill" data-nav="set-dapps">
           <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18"/></svg></span>
           <div class="menu-copy"><strong data-i18n="menu_dapps">Connected Websites</strong></div>
@@ -1066,6 +1072,85 @@
       <div class="card stagger-3">
         <h3>Active Sub-Cards</h3>
         <ul id="ag-list" class="list"></ul>
+      </div>
+    </section>
+
+    <!-- SETTINGS SUB-VIEW: VAULT OS PLUGIN MANAGER -->
+    <section id="v-set-plugins" class="view">
+      <div class="sub-head">
+        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <h2 data-i18n="vos_h">Vault OS Plugins</h2>
+        <button type="button" id="btn-vos-refresh" class="icon-btn" title="Refresh" aria-label="Refresh">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 11-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+        </button>
+      </div>
+
+      <div id="vos-kernel-card" class="card stagger-1">
+        <div class="row-between pk-head-row">
+          <div>
+            <strong class="item-title">Bell Vault OS v1.0</strong>
+            <p id="vos-kernel-id" class="muted mono">Not deployed</p>
+          </div>
+          <span id="vos-status-badge" class="row-badge">IDLE</span>
+        </div>
+        <p id="vos-kernel-sub" class="muted card-desc">—</p>
+        <div id="vos-mainnet-banner" class="rec-warn hidden mb-sm">
+          <strong data-i18n="vos_mainnet_h">Protocol 30 Testnet Preview</strong>
+          <p class="muted" data-i18n="vos_mainnet_p">Vault OS modular kernels run on Stellar Protocol 30 Testnet. Switch the network pill to Testnet to deploy or manage plugins.</p>
+        </div>
+        <div class="stack-sm">
+          <button type="button" id="btn-vos-deploy" class="btn primary pill-btn sm full" data-i18n="vos_btn_deploy">Deploy My Vault OS (1-TX)</button>
+          <button type="button" id="btn-vos-use-demo" class="btn secondary pill-btn sm full" data-i18n="vos_btn_demo">Inspect Testnet Demo</button>
+          <button type="button" id="btn-vos-unfreeze" class="btn ok pill-btn sm full hidden" data-i18n="vos_btn_unfreeze">Unfreeze Vault OS (PQ)</button>
+        </div>
+      </div>
+
+      <div id="vos-pending-card" class="card hidden stagger-1">
+        <h3 data-i18n="vos_pending_h">Pending Cooldown Queue</h3>
+        <ul id="vos-pending-list" class="list"></ul>
+      </div>
+
+      <div id="vos-installed-card" class="card stagger-2">
+        <div class="row-between mb-xs">
+          <h3 class="no-mb" data-i18n="vos_installed_h">Installed Plugins</h3>
+          <span id="vos-mod-count" class="row-badge">0</span>
+        </div>
+        <p id="vos-readonly-note" class="muted card-desc hidden" data-i18n="vos_readonly_hint">Read-only inspection of another owner's Vault OS. Deploy your own above to toggle or remove plugins.</p>
+        <ul id="vos-installed-list" class="list"></ul>
+      </div>
+
+      <div id="vos-catalog-card" class="card stagger-2">
+        <h3 data-i18n="vos_catalog_h">On-Chain Registry Catalog</h3>
+        <div class="vos-config-box">
+          <strong class="list-sub" data-i18n="vos_cfg_h">Quick Install Config</strong>
+          <div class="grid2 mt-sm">
+            <div class="field"><label for="vos-ad-soft" data-i18n="vos_cfg_soft">Soft (XLM)</label><input id="vos-ad-soft" type="number" min="0" step="1" value="5"></div>
+            <div class="field"><label for="vos-ad-hard" data-i18n="vos_cfg_hard">Hard (XLM)</label><input id="vos-ad-hard" type="number" min="0" step="1" value="15"></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="vos-ad-cool" data-i18n="vos_cfg_cool">Cooldown (ledgers)</label><input id="vos-ad-cool" type="number" min="1" step="1" value="6"></div>
+            <div class="field"><label for="vos-can-watcher" data-i18n="vos_cfg_watcher">Canary Watcher</label><input id="vos-can-watcher" type="text" placeholder="G…" data-i18n-ph="vos_cfg_watcher_ph" spellcheck="false"></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="vos-vel-maxtx" data-i18n="vos_cfg_vel_tx">Max TX / 24h</label><input id="vos-vel-maxtx" type="number" min="1" step="1" value="10"></div>
+            <div class="field"><label for="vos-vel-maxvol" data-i18n="vos_cfg_vel_vol">Max Vol (XLM)</label><input id="vos-vel-maxvol" type="number" min="1" step="1" value="500"></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label for="vos-esc-maxtx" data-i18n="vos_cfg_esc_max">Escrow Cap (XLM)</label><input id="vos-esc-maxtx" type="number" min="1" step="1" value="10"></div>
+            <div class="field"><label for="vos-esc-dispute" data-i18n="vos_cfg_esc_win">Dispute (ledgers)</label><input id="vos-esc-dispute" type="number" min="1" step="1" value="60"></div>
+          </div>
+        </div>
+        <ul id="vos-catalog-list" class="list"></ul>
+      </div>
+
+      <div class="card stagger-3">
+        <h3 data-i18n="vos_custom_h">Inspect &amp; Install Custom Plugin</h3>
+        <div class="field"><input id="vos-custom-addr" type="text" placeholder="Plugin Contract ID (C…)" data-i18n-ph="vos_custom_ph" spellcheck="false"></div>
+        <div class="grid2">
+          <button type="button" id="btn-vos-inspect-custom" class="btn secondary pill-btn sm" data-i18n="vos_btn_inspect">Inspect Manifest</button>
+          <button type="button" id="btn-vos-install-custom" class="btn primary pill-btn sm" disabled data-i18n="vos_btn_install_custom">Install Plugin</button>
+        </div>
+        <div id="vos-custom-preview" class="pf-box hidden mt-sm"></div>
       </div>
     </section>
   </main>

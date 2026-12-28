@@ -1,0 +1,25 @@
+[package]
+name = "bell_vault_os"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Bell Vault OS v1.0 — Modular, capability-scoped Post-Quantum Smart Account micro-kernel on Stellar Soroban"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+bell_vault_sdk = { path = "../bell_vault_sdk" }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+fips204 = { workspace = true }
+bell_module_registry = { path = "../bell_module_registry" }
+bell_mod_adaptive_policy = { path = "../bell_mod_adaptive_policy" }
+bell_mod_canary_guard = { path = "../bell_mod_canary_guard" }
+bell_mod_agent_escrow = { path = "../bell_mod_agent_escrow" }
+bell_mod_passkey_validator = { path = "../bell_mod_passkey_validator" }
+bell_mod_velocity_guard = { path = "../bell_mod_velocity_guard" }
+p256 = { version = "0.13", features = ["ecdsa"] }
+sha2 = "0.10"

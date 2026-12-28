@@ -1,0 +1,16 @@
+[package]
+name = "bell_module_registry"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "On-chain module registry and audit-tier directory for Bell Vault OS plugins"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+bell_vault_sdk = { path = "../bell_vault_sdk" }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

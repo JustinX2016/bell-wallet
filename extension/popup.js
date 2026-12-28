@@ -4,6 +4,30 @@ import { shortAddr, statusBytesToHex as _statusBytesToHex } from "./modules/form
 import { activityIsNoise, activityMatchesScope } from "./modules/activity-helpers.js";
 import { isV45ContractStatus } from "./modules/vault-v45.js";
 import {
+  AUDIT_TIER as VOS_AUDIT_TIER,
+  CAP as VOS_CAP,
+  VOS_ACT,
+  buildVaultOsPqSig,
+  cancelVaultOsPending,
+  deployPersonalVaultOs,
+  describeCapabilities as vosDescribeCapabilities,
+  encodeAdaptivePolicyConfig,
+  encodeAgentEscrowConfig,
+  encodeCanaryConfig,
+  encodeVelocityConfig,
+  executeVaultOsPending,
+  installVaultOsModule,
+  readPluginManifest,
+  readRegistryModules,
+  readVaultOsModules,
+  readVaultOsPending,
+  readVaultOsStatus,
+  setVaultOsModuleEnabled,
+  unfreezeVaultOs,
+  uninstallVaultOsModule,
+  validateInstallRequest as vosValidateInstallRequest,
+} from "./modules/vault-os.js";
+import {
   decryptPayload,
   decryptPqSecret,
   encryptClaimKit,
@@ -221,7 +245,7 @@ function renderSafeQr(container, text) {
 }
 
 function showView(name) {
-  if (state.decoyMode && ["set-recovery", "set-legacy", "set-agents", "set-shield", "set-safety", "set-accounts", "set-passkey", "set-passcode", "set-pin", "set-dapps", "send", "swap"].includes(name)) {
+  if (state.decoyMode && ["set-recovery", "set-legacy", "set-agents", "set-plugins", "set-shield", "set-safety", "set-accounts", "set-passkey", "set-passcode", "set-pin", "set-dapps", "send", "swap"].includes(name)) {
     name = "home";
   }
   if (name !== "set-recovery") hideRecoverySecrets();
@@ -245,6 +269,7 @@ function showView(name) {
   if (name === "set-legacy") renderLegacyView();
   if (name === "set-safety") renderSafetyView();
   if (name === "set-agents") renderAgentsView();
+  if (name === "set-plugins") renderVaultOsView();
   if (name === "send") {
     renderSendContactChips();
     syncSendSelectorsUi();
@@ -5665,5 +5690,497 @@ el("btn-ag-copy-mcp")?.addEventListener("click", async () => {
   await navigator.clipboard.writeText(buildAgentMcpJson(include));
   toast(include ? "Copied MCP JSON with agent secret!" : "Copied MCP JSON (secret placeholder)");
 });
+
+// ---------- Vault OS v1.0 Plugin Manager ----------
+const VOS_MAP_KEY = "bell_ext_vos_map";
+const vosUi = {
+  inspectingDemo: false,
+  personalId: "",
+  status: null,
+  modules: [],
+  pending: [],
+  catalog: [],
+  customManifest: null,
+  customAddr: "",
+};
+
+async function loadPersonalVaultOsId(ownerPub) {
+  if (!ownerPub) return "";
+  try {
+    const got = await chrome.storage.local.get([VOS_MAP_KEY]);
+    const map = got?.[VOS_MAP_KEY] && typeof got[VOS_MAP_KEY] === "object" ? got[VOS_MAP_KEY] : {};
+    return String(map[ownerPub] || "");
+  } catch {
+    return "";
+  }
+}
+
+async function savePersonalVaultOsId(ownerPub, kernelId) {
+  if (!ownerPub || !kernelId) return;
+  try {
+    const got = await chrome.storage.local.get([VOS_MAP_KEY]);
+    const map = got?.[VOS_MAP_KEY] && typeof got[VOS_MAP_KEY] === "object" ? got[VOS_MAP_KEY] : {};
+    map[ownerPub] = kernelId;
+    await chrome.storage.local.set({ [VOS_MAP_KEY]: map });
+  } catch {}
+}
+
+function getActiveVosTargetId() {
+  const demoId = WALLET_CONFIG.vaultOs?.kernelId || "";
+  if (vosUi.inspectingDemo) return demoId;
+  return vosUi.personalId || demoId;
+}
+
+function isOwnedVos(statusObj) {
+  return Boolean(statusObj && state.ownerPub && String(statusObj.owner || "") === String(state.ownerPub));
+}
+
+function makeVosCapChips(mask) {
+  const wrap = document.createElement("div");
+  wrap.className = "vos-caps";
+  const info = vosDescribeCapabilities(mask, getExtLang());
+  for (const item of info.items) {
+    const chip = document.createElement("span");
+    chip.className = `vos-cap-chip is-${item.risk}`;
+    chip.textContent = `${item.key} · ${item.label}`;
+    wrap.appendChild(chip);
+  }
+  return wrap;
+}
+
+function auditTierLabel(tier) {
+  const t = Number(tier);
+  if (t === VOS_AUDIT_TIER.AUDITED) return { txt: "AUDITED", cls: "is-audited" };
+  if (t === VOS_AUDIT_TIER.VERIFIED) return { txt: "VERIFIED", cls: "is-verified" };
+  if (t === VOS_AUDIT_TIER.REVOKED) return { txt: "REVOKED", cls: "is-revoked" };
+  return { txt: "COMMUNITY", cls: "" };
+}
+
+async function signVosIfPq(kernelId, action, payload, statusObj) {
+  if (!statusObj?.pq_enabled) return { sig: null, passcode: "" };
+  const { passcode } = await authorizeTx({
+    badge: "VAULT OS · ML-DSA-44",
+    title: "Authorize Plugin Action",
+    rows: [["Vault OS", shortAddr(kernelId)], ["Nonce", String(statusObj.nonce ?? 0)]],
+    requirePasscode: true,
+    policyTitle: "Post-Quantum Governance Signature",
+    policyDesc: "Signs this Vault OS governance action with your ML-DSA-44 key.",
+    okLabel: "Sign & Execute",
+  });
+  const pqSkHex = await resolvePqSecretKey(passcode);
+  const net = activeNet();
+  const sig = await buildVaultOsPqSig(
+    ml_dsa44,
+    fromHex(pqSkHex),
+    net.passphrase,
+    kernelId,
+    action,
+    BigInt(statusObj.nonce ?? 0),
+    payload,
+  );
+  return { sig, passcode };
+}
+
+function buildVosInstallPayload(moduleId, caps, cfgBytes) {
+  return concatBytes(enc.encode(moduleId), u32be(caps), cfgBytes || new Uint8Array(0));
+}
+
+async function renderVaultOsView() {
+  const net = activeNet();
+  const S = sdk();
+  const isTestnet = Boolean(net.supportsQuantumVault);
+  el("vos-mainnet-banner")?.classList.toggle("hidden", isTestnet);
+  if (el("btn-vos-deploy")) el("btn-vos-deploy").disabled = !isTestnet || !state.ownerPub;
+  if (el("btn-vos-use-demo")) el("btn-vos-use-demo").disabled = !isTestnet || !WALLET_CONFIG.vaultOs?.kernelId;
+  if (el("btn-vos-inspect-custom")) el("btn-vos-inspect-custom").disabled = !isTestnet;
+
+  const canWatcher = el("vos-can-watcher");
+  if (canWatcher && !canWatcher.value && state.ownerPub) canWatcher.value = state.ownerPub;
+
+  const instList = el("vos-installed-list");
+  const catList = el("vos-catalog-list");
+  const pendList = el("vos-pending-list");
+  if (!isTestnet) {
+    if (el("vos-kernel-id")) el("vos-kernel-id").textContent = "Testnet Preview";
+    if (el("vos-status-badge")) el("vos-status-badge").textContent = "OFF";
+    if (el("vos-kernel-sub")) el("vos-kernel-sub").textContent = "Protocol 30 required";
+    if (instList) instList.replaceChildren();
+    if (catList) catList.replaceChildren();
+    el("vos-pending-card")?.classList.add("hidden");
+    return;
+  }
+
+  vosUi.personalId = await loadPersonalVaultOsId(state.ownerPub);
+  const targetId = getActiveVosTargetId();
+  const registryId = WALLET_CONFIG.vaultOs?.registryId || "";
+
+  if (el("btn-vos-use-demo")) {
+    el("btn-vos-use-demo").textContent = vosUi.personalId
+      ? (vosUi.inspectingDemo ? "Switch to My Vault OS" : te("vos_btn_demo"))
+      : te("vos_btn_demo");
+  }
+
+  if (targetId && el("vos-kernel-id")) {
+    el("vos-kernel-id").textContent = shortAddr(targetId);
+  } else if (el("vos-kernel-id")) {
+    el("vos-kernel-id").textContent = "Not deployed";
+  }
+
+  let st = null;
+  let mods = [];
+  let pending = [];
+  let catalog = [];
+  try {
+    if (targetId) {
+      [st, mods, pending] = await Promise.all([
+        readVaultOsStatus(S, targetId, net.id),
+        readVaultOsModules(S, targetId, net.id),
+        readVaultOsPending(S, targetId, net.id),
+      ]);
+    }
+    if (registryId) {
+      catalog = await readRegistryModules(S, registryId, net.id);
+    }
+  } catch (err) {
+    toast(`Vault OS RPC: ${err?.message || "unavailable"}`);
+  }
+  vosUi.status = st;
+  vosUi.modules = mods;
+  vosUi.pending = pending;
+  vosUi.catalog = catalog;
+
+  const owned = isOwnedVos(st);
+  const badge = el("vos-status-badge");
+  const sub = el("vos-kernel-sub");
+  if (st) {
+    if (badge) {
+      badge.textContent = st.frozen ? "FROZEN" : (st.pq_enabled ? "PQ ACTIVE" : "ACTIVE");
+      badge.className = `row-badge${st.frozen ? " off" : " on"}`;
+    }
+    if (sub) {
+      const label = targetId === WALLET_CONFIG.vaultOs?.kernelId ? "Testnet Demo" : "My Kernel";
+      sub.textContent = `${label} · Schema v${st.schema_version} · Nonce ${st.nonce}${st.require_registry ? " · Registry-gated" : ""}`;
+    }
+    el("btn-vos-unfreeze")?.classList.toggle("hidden", !(st.frozen && owned));
+  } else {
+    if (badge) {
+      badge.textContent = "IDLE";
+      badge.className = "row-badge";
+    }
+    if (sub) sub.textContent = "Deploy a personal Vault OS kernel or inspect the live Testnet demo.";
+    el("btn-vos-unfreeze")?.classList.add("hidden");
+  }
+  el("vos-readonly-note")?.classList.toggle("hidden", !st || owned);
+  if (el("vos-mod-count")) el("vos-mod-count").textContent = String(mods.length);
+
+  // Render installed plugins
+  if (instList) {
+    instList.replaceChildren();
+    if (!mods.length) {
+      const li = document.createElement("li");
+      li.className = "list-item muted";
+      li.textContent = te("vos_empty_installed");
+      instList.appendChild(li);
+    } else {
+      for (const m of mods) {
+        const li = document.createElement("li");
+        li.className = "list-item";
+        const top = document.createElement("div");
+        top.className = "row-between";
+        const title = document.createElement("strong");
+        title.textContent = `${String(m.id || "plugin")} v${Number(m.version || 1)}`;
+        const statePill = document.createElement("span");
+        statePill.className = `row-badge${m.enabled ? " on" : ""}`;
+        statePill.textContent = m.enabled ? "ON" : "PAUSED";
+        top.append(title, statePill);
+
+        const addrLine = document.createElement("div");
+        addrLine.className = "mono list-sub";
+        addrLine.textContent = shortAddr(String(m.addr || ""));
+
+        li.append(top, addrLine, makeVosCapChips(Number(m.granted_caps || 0)));
+
+        if (owned) {
+          const actions = document.createElement("div");
+          actions.className = "vos-mod-actions";
+
+          const btnTog = document.createElement("button");
+          btnTog.type = "button";
+          btnTog.className = "btn secondary xs";
+          btnTog.textContent = m.enabled ? te("vos_btn_pause") : te("vos_btn_resume");
+          btnTog.addEventListener("click", () => guard(async () => {
+            const nextEn = !m.enabled;
+            const modAddr = String(m.addr);
+            const payload = concatBytes(enc.encode(modAddr), new Uint8Array([nextEn ? 1 : 0]));
+            const { sig, passcode } = nextEn ? await signVosIfPq(targetId, VOS_ACT.SET_MOD_ENABLED, payload, vosUi.status) : { sig: null, passcode: "" };
+            const kp = await ownerKeypair(passcode);
+            await setVaultOsModuleEnabled(S, kp.secret(), targetId, modAddr, nextEn, sig, net.id);
+            toast(nextEn ? "Plugin resumed" : "Plugin paused");
+            await renderVaultOsView();
+          }));
+
+          const btnRm = document.createElement("button");
+          btnRm.type = "button";
+          btnRm.className = "btn ghost xs";
+          btnRm.textContent = te("vos_btn_uninstall");
+          btnRm.addEventListener("click", () => guard(async () => {
+            const modAddr = String(m.addr);
+            const payload = concatBytes(enc.encode(modAddr), new Uint8Array([0]));
+            const { sig, passcode } = await signVosIfPq(targetId, VOS_ACT.UNINSTALL_MOD, payload, vosUi.status);
+            const kp = await ownerKeypair(passcode);
+            await uninstallVaultOsModule(S, kp.secret(), targetId, modAddr, false, sig, net.id);
+            toast("Plugin uninstalled");
+            await renderVaultOsView();
+          }));
+
+          const btnEmg = document.createElement("button");
+          btnEmg.type = "button";
+          btnEmg.className = "btn danger xs";
+          btnEmg.textContent = te("vos_btn_emergency");
+          btnEmg.addEventListener("click", () => guard(async () => {
+            const modAddr = String(m.addr);
+            const payload = concatBytes(enc.encode(modAddr), new Uint8Array([1]));
+            const { sig, passcode } = await signVosIfPq(targetId, VOS_ACT.UNINSTALL_MOD, payload, vosUi.status);
+            const kp = await ownerKeypair(passcode);
+            await uninstallVaultOsModule(S, kp.secret(), targetId, modAddr, true, sig, net.id);
+            toast("Plugin force-removed");
+            await renderVaultOsView();
+          }));
+
+          actions.append(btnTog, btnRm, btnEmg);
+          li.appendChild(actions);
+        }
+        instList.appendChild(li);
+      }
+    }
+  }
+
+  // Render pending cooldown queue
+  el("vos-pending-card")?.classList.toggle("hidden", pending.length === 0);
+  if (pendList && pending.length > 0) {
+    pendList.replaceChildren();
+    for (const p of pending) {
+      const li = document.createElement("li");
+      li.className = "list-item";
+      const top = document.createElement("div");
+      top.className = "row-between";
+      const ttl = document.createElement("strong");
+      ttl.textContent = `#${p.id} · ${(Number(p.amount) / 1e7).toFixed(2)} units`;
+      const meta = document.createElement("span");
+      meta.className = "mono list-sub";
+      meta.textContent = `≥ ledger ${p.execute_after}`;
+      top.append(ttl, meta);
+
+      const rec = document.createElement("div");
+      rec.className = "mono list-sub";
+      rec.textContent = `→ ${shortAddr(String(p.recipient || ""))}`;
+      li.append(top, rec);
+
+      if (owned) {
+        const row = document.createElement("div");
+        row.className = "vos-mod-actions";
+        const btnCancel = document.createElement("button");
+        btnCancel.type = "button";
+        btnCancel.className = "btn danger xs";
+        btnCancel.textContent = te("vos_btn_cancel");
+        btnCancel.addEventListener("click", () => guard(async () => {
+          const kp = await ownerKeypair("");
+          await cancelVaultOsPending(S, kp.secret(), targetId, p.id, net.id);
+          toast("Pending action cancelled");
+          await renderVaultOsView();
+        }));
+        const btnExec = document.createElement("button");
+        btnExec.type = "button";
+        btnExec.className = "btn secondary xs";
+        btnExec.textContent = te("vos_btn_execute");
+        btnExec.addEventListener("click", () => guard(async () => {
+          const kp = await ownerKeypair("");
+          await executeVaultOsPending(S, kp.secret(), targetId, p.id, net.id);
+          toast("Pending action executed");
+          await renderVaultOsView();
+        }));
+        row.append(btnCancel, btnExec);
+        li.appendChild(row);
+      }
+      pendList.appendChild(li);
+    }
+  }
+
+  // Render on-chain registry catalog
+  if (catList) {
+    catList.replaceChildren();
+    if (!catalog.length) {
+      const li = document.createElement("li");
+      li.className = "list-item muted";
+      li.textContent = te("vos_empty_catalog");
+      catList.appendChild(li);
+    } else {
+      const installedSet = new Set(mods.map((m) => String(m.addr)));
+      for (const entry of catalog) {
+        const modAddr = String(entry.module || "");
+        const modId = String(entry.id || "plugin");
+        const li = document.createElement("li");
+        li.className = "list-item";
+        const top = document.createElement("div");
+        top.className = "row-between";
+        const ttl = document.createElement("strong");
+        ttl.textContent = `${modId} v${Number(entry.version || 1)}`;
+        const tierMeta = auditTierLabel(entry.audit_tier);
+        const pill = document.createElement("span");
+        pill.className = `vos-audit-pill ${tierMeta.cls}`;
+        pill.textContent = tierMeta.txt;
+        top.append(ttl, pill);
+
+        const addrLine = document.createElement("div");
+        addrLine.className = "mono list-sub";
+        addrLine.textContent = shortAddr(modAddr);
+        li.append(top, addrLine, makeVosCapChips(Number(entry.requested_caps || 0)));
+
+        const row = document.createElement("div");
+        row.className = "vos-mod-actions";
+        const btnInst = document.createElement("button");
+        btnInst.type = "button";
+        btnInst.className = "btn primary xs";
+        const already = installedSet.has(modAddr);
+        const revoked = Number(entry.audit_tier) === VOS_AUDIT_TIER.REVOKED;
+        btnInst.disabled = !owned || already || revoked;
+        btnInst.textContent = already ? "Installed" : (revoked ? "Revoked" : te("vos_btn_install"));
+        btnInst.addEventListener("click", () => guard(async () => {
+          let cfg = new Uint8Array(0);
+          if (modId === "adaptive") {
+            const soft = BigInt(Math.round(Number(el("vos-ad-soft")?.value || 5) * 1e7));
+            const hard = BigInt(Math.round(Number(el("vos-ad-hard")?.value || 15) * 1e7));
+            const cool = Number(el("vos-ad-cool")?.value || 6);
+            cfg = encodeAdaptivePolicyConfig({ softLimitStroops: soft, hardLimitStroops: hard, cooldownLedgers: cool });
+          } else if (modId === "canary") {
+            const watcher = String(el("vos-can-watcher")?.value || state.ownerPub || "").trim();
+            cfg = encodeCanaryConfig(watcher);
+          } else if (modId === "velocity") {
+            const maxTxCount = Number(el("vos-vel-maxtx")?.value || 10);
+            const maxVolumeStroops = BigInt(Math.round(Number(el("vos-vel-maxvol")?.value || 500) * 1e7));
+            cfg = encodeVelocityConfig({ windowLedgers: 17280, maxTxCount, maxVolumeStroops, cooldownLedgers: 360 });
+          } else if (modId === "x402escrow") {
+            const maxPerTxStroops = BigInt(Math.round(Number(el("vos-esc-maxtx")?.value || 10) * 1e7));
+            const disputeWindow = Number(el("vos-esc-dispute")?.value || 60);
+            cfg = encodeAgentEscrowConfig({ maxPerTxStroops, disputeWindow });
+          }
+          const caps = Number(entry.requested_caps || 0) >>> 0;
+          const payload = buildVosInstallPayload(modAddr, caps, cfg);
+          const { sig, passcode } = await signVosIfPq(targetId, VOS_ACT.INSTALL_MOD, payload, vosUi.status);
+          const kp = await ownerKeypair(passcode);
+          const res = await installVaultOsModule(S, kp.secret(), targetId, modAddr, caps, cfg, sig, net.id);
+          recordSessionTx(`Install Plugin (${modId})`, res.hash || "");
+          toast(`✓ Installed ${modId}`);
+          await renderVaultOsView();
+        }));
+        row.appendChild(btnInst);
+        li.appendChild(row);
+        catList.appendChild(li);
+      }
+    }
+  }
+}
+
+el("btn-vos-refresh")?.addEventListener("click", () => renderVaultOsView());
+
+el("btn-vos-use-demo")?.addEventListener("click", () => {
+  vosUi.inspectingDemo = vosUi.personalId ? !vosUi.inspectingDemo : true;
+  renderVaultOsView();
+});
+
+el("btn-vos-deploy")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const vosCfg = WALLET_CONFIG.vaultOs;
+  if (!net.supportsQuantumVault || !vosCfg?.kernelWasmHash) {
+    throw new Error("Vault OS deployment is available on Stellar Testnet.");
+  }
+  const { passcode } = await authorizeTx({
+    badge: "DEPLOY VAULT OS",
+    title: "Deploy Personal Vault OS v1.0",
+    rows: [
+      ["Network", "Stellar Testnet"],
+      ["Registry", shortAddr(vosCfg.registryId || "")],
+      ["PQ Security", state.pqPkHex ? "ML-DSA-44 Enabled" : "Owner Ed25519"],
+    ],
+    requirePasscode: !state.ownerSecret,
+    policyTitle: "Modular Smart-Account Kernel",
+    policyDesc: "Deploys your isolated 31.8 KB Vault OS instance linked to the on-chain Module Registry.",
+    okLabel: "Deploy Kernel",
+  });
+  const kp = await ownerKeypair(passcode);
+  const pqPkBytes = state.pqPkHex ? fromHex(state.pqPkHex) : null;
+  const { kernelId, hash } = await deployPersonalVaultOs(
+    S,
+    kp.secret(),
+    pqPkBytes,
+    vosCfg.kernelWasmHash,
+    vosCfg.registryId,
+    Boolean(vosCfg.registryId),
+    net.id,
+  );
+  await savePersonalVaultOsId(state.ownerPub, kernelId);
+  vosUi.personalId = kernelId;
+  vosUi.inspectingDemo = false;
+  recordSessionTx("Deploy Vault OS v1.0", hash);
+  toast(`✓ Vault OS deployed: ${shortAddr(kernelId)}`);
+  await renderVaultOsView();
+}));
+
+el("btn-vos-unfreeze")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const targetId = getActiveVosTargetId();
+  if (!targetId || !vosUi.status) return;
+  const { sig, passcode } = await signVosIfPq(targetId, VOS_ACT.UNFREEZE, new Uint8Array(0), vosUi.status);
+  const kp = await ownerKeypair(passcode);
+  await unfreezeVaultOs(S, kp.secret(), targetId, sig, net.id);
+  toast("✓ Vault OS unfrozen");
+  await renderVaultOsView();
+}));
+
+el("btn-vos-inspect-custom")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const addr = String(el("vos-custom-addr")?.value || "").trim();
+  if (!/^C[A-Z2-7]{55}$/.test(addr)) throw new Error("Enter a valid Plugin Contract ID (C…).");
+  const manifest = await readPluginManifest(S, addr, net.id);
+  const check = vosValidateInstallRequest(manifest, Number(manifest.requested_caps || 0));
+  vosUi.customManifest = manifest;
+  vosUi.customAddr = addr;
+  const box = el("vos-custom-preview");
+  if (box) {
+    box.replaceChildren();
+    const h = document.createElement("strong");
+    h.className = check.valid ? "is-ok" : "err-msg";
+    h.textContent = `${String(manifest.id || "plugin")} v${Number(manifest.version || 1)} · ABI v${Number(manifest.abi_version || 0)}`;
+    box.append(h, makeVosCapChips(Number(manifest.requested_caps || 0)));
+    if (!check.valid) {
+      const e = document.createElement("div");
+      e.className = "err-msg";
+      e.textContent = check.errors.join(", ");
+      box.appendChild(e);
+    }
+    box.classList.remove("hidden");
+  }
+  const btn = el("btn-vos-install-custom");
+  if (btn) btn.disabled = !check.valid || !isOwnedVos(vosUi.status);
+}));
+
+el("btn-vos-install-custom")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const targetId = getActiveVosTargetId();
+  if (!targetId || !vosUi.customManifest || !vosUi.customAddr) return;
+  const caps = Number(vosUi.customManifest.requested_caps || 0) >>> 0;
+  const cfg = new Uint8Array(0);
+  const payload = buildVosInstallPayload(vosUi.customAddr, caps, cfg);
+  const { sig, passcode } = await signVosIfPq(targetId, VOS_ACT.INSTALL_MOD, payload, vosUi.status);
+  const kp = await ownerKeypair(passcode);
+  const res = await installVaultOsModule(S, kp.secret(), targetId, vosUi.customAddr, caps, cfg, sig, net.id);
+  recordSessionTx(`Install Custom Plugin (${vosUi.customManifest.id})`, res.hash || "");
+  toast(`✓ Installed ${vosUi.customManifest.id}`);
+  await renderVaultOsView();
+}));
 
 boot();

@@ -1,0 +1,13 @@
+[package]
+name = "bell_mod_agent_escrow"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Reference multi-tenant Optimistic AI x402 Escrow plugin for Bell Vault OS"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+bell_vault_sdk = { path = "../bell_vault_sdk" }

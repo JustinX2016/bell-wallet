@@ -212,8 +212,80 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
+name = "bell_mod_adaptive_policy"
+version = "1.0.0"
+dependencies = [
+ "bell_vault_sdk",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "bell_mod_agent_escrow"
+version = "1.0.0"
+dependencies = [
+ "bell_vault_sdk",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "bell_mod_canary_guard"
+version = "1.0.0"
+dependencies = [
+ "bell_vault_sdk",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "bell_mod_passkey_validator"
+version = "1.0.0"
+dependencies = [
+ "bell_vault_sdk",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "bell_mod_velocity_guard"
+version = "1.0.0"
+dependencies = [
+ "bell_vault_sdk",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "bell_module_registry"
+version = "1.0.0"
+dependencies = [
+ "bell_vault_sdk",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "bell_swap_router"
 version = "4.5.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
+name = "bell_vault_os"
+version = "1.0.0"
+dependencies = [
+ "bell_mod_adaptive_policy",
+ "bell_mod_agent_escrow",
+ "bell_mod_canary_guard",
+ "bell_mod_passkey_validator",
+ "bell_mod_velocity_guard",
+ "bell_module_registry",
+ "bell_vault_sdk",
+ "fips204",
+ "p256",
+ "sha2",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "bell_vault_sdk"
+version = "1.0.0"
 dependencies = [
  "soroban-sdk",
 ]

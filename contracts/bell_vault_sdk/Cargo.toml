@@ -1,0 +1,12 @@
+[package]
+name = "bell_vault_sdk"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Canonical no_std ABI types, capability bitmasks, and cross-contract invoke helpers for Bell Vault OS plugins on Stellar Soroban"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
