@@ -11,6 +11,8 @@ import {
   buildMcpConfig,
   createBellAgentClient,
   loadAgentConfig,
+  readEscrowRecord,
+  readMerchantBond,
   redactSecrets,
 } from "./soroban-subcard.mjs";
 
@@ -140,6 +142,33 @@ export const MCP_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "bell_escrow_status",
+    description: "Inspect an Agent Trust Protocol (ATP) x402 escrow record (OPEN, SETTLED, DISPUTED, PENDING_AUDITOR) on Stellar Soroban.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        escrow_id: { type: "string", description: "Numeric escrow record ID." },
+        escrow_contract: { type: "string", description: "Optional x402escrow contract ID (C...)." },
+      },
+      required: ["escrow_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "bell_merchant_reputation",
+    description: "Read a merchant's on-chain ATP bond stake, locked balance, settled/disputed counts, slashed total, and reputationBps score (0..10000).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        merchant: { type: "string", description: "Merchant Stellar address (G... or C...)." },
+        token: { type: "string", description: "Optional token SAC address (defaults to native XLM SAC)." },
+        escrow_contract: { type: "string", description: "Optional x402escrow contract ID (C...)." },
+      },
+      required: ["merchant"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function toolJson(payload, isError = false, redactFn = redactSecrets) {
@@ -231,6 +260,24 @@ export function createMcpHandler({ env = process.env, clientFactory, serverPath 
           dryRun: Boolean(args.dry_run),
         });
         return toolJson(result, false, client.config.redact);
+      }
+
+      if (name === "bell_escrow_status") {
+        const rec = await readEscrowRecord(args.escrow_id, {
+          ...(args.escrow_contract ? { escrowContract: String(args.escrow_contract) } : {}),
+          network: String(env.BELL_NETWORK || "testnet"),
+          rpcUrl: String(env.BELL_RPC_URL || "https://soroban-testnet.stellar.org"),
+        });
+        return toolJson({ ok: true, escrow: rec }, false, safeRedact);
+      }
+
+      if (name === "bell_merchant_reputation") {
+        const rep = await readMerchantBond(args.merchant, args.token, {
+          ...(args.escrow_contract ? { escrowContract: String(args.escrow_contract) } : {}),
+          network: String(env.BELL_NETWORK || "testnet"),
+          rpcUrl: String(env.BELL_RPC_URL || "https://soroban-testnet.stellar.org"),
+        });
+        return toolJson({ ok: true, reputation: rep }, false, safeRedact);
       }
 
       return toolJson({ ok: false, error: `Unknown tool: ${name}` }, true, safeRedact);

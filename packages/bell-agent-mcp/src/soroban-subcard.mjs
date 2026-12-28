@@ -17,6 +17,7 @@ import {
 } from "@stellar/stellar-sdk";
 
 export const DEFAULT_WALLET_ID = "CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS";
+export const DEFAULT_ESCROW_ID = "CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC";
 export const DEFAULT_TESTNET_RPC = "https://soroban-testnet.stellar.org";
 export const DEFAULT_MAINNET_RPC = "https://mainnet.sorobanrpc.com";
 export const DEFAULT_MAX_PAY_XLM = "2.0";
@@ -1166,4 +1167,77 @@ export function extractPaidStroopsFromTx(
   const hasSubcardEvent = subcardPaidStroops > 0n;
 
   return { totalPaid, classicPaid, eventPaid, subcardPaidStroops, hasSubcardEvent, subcardMeta };
+}
+
+// ---------- Agent Trust Protocol (ATP) v2 Read Helpers ----------
+
+export async function readEscrowRecord(escrowId, { escrowContract = DEFAULT_ESCROW_ID, rpcUrl = DEFAULT_TESTNET_RPC, network = "testnet", server: injectedServer } = {}) {
+  const id = BigInt(escrowId);
+  if (id <= 0n) throw new Error("escrowId must be positive");
+  const s = injectedServer || new rpc.Server(rpcUrl);
+  const passphrase = network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET;
+  const tx = new TransactionBuilder(new Account(DUMMY_READER_ACCOUNT, "0"), { fee: "100", networkPassphrase: passphrase })
+    .addOperation(new Contract(escrowContract).call("get_escrow", xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString()))))
+    .setTimeout(30)
+    .build();
+  const sim = await s.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`get_escrow failed: ${sim.error}`);
+  const raw = sim.result?.retval ? scValToNative(sim.result.retval) : null;
+  if (!raw) return null;
+  const statusMap = { 1: "OPEN", 2: "SETTLED", 3: "DISPUTED", 4: "PENDING_AUDITOR" };
+  return {
+    id: String(raw.id),
+    vault: String(raw.vault),
+    agent: String(raw.agent),
+    token: String(raw.token),
+    merchant: String(raw.merchant),
+    amountStroops: String(raw.amount),
+    amount: stroopsToDecimal(raw.amount),
+    settleAfter: Number(raw.settle_after),
+    statusCode: Number(raw.status),
+    status: statusMap[Number(raw.status)] || "UNKNOWN",
+    bondedInstant: Boolean(raw.bonded_instant),
+  };
+}
+
+export async function readMerchantBond(merchant, tokenAddr, { escrowContract = DEFAULT_ESCROW_ID, rpcUrl = DEFAULT_TESTNET_RPC, network = "testnet", server: injectedServer } = {}) {
+  if (!ADDRESS_RE.test(String(merchant || ""))) throw new Error("Invalid merchant address");
+  const passphrase = network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET;
+  const tok = tokenAddr || Asset.native().contractId(passphrase);
+  const s = injectedServer || new rpc.Server(rpcUrl);
+  const tx = new TransactionBuilder(new Account(DUMMY_READER_ACCOUNT, "0"), { fee: "100", networkPassphrase: passphrase })
+    .addOperation(new Contract(escrowContract).call("get_merchant_bond", Address.fromString(merchant).toScVal(), Address.fromString(tok).toScVal()))
+    .setTimeout(30)
+    .build();
+  const sim = await s.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`get_merchant_bond failed: ${sim.error}`);
+  const raw = sim.result?.retval ? scValToNative(sim.result.retval) : null;
+  if (!raw) {
+    return {
+      merchant,
+      token: tok,
+      stakedStroops: "0",
+      lockedStroops: "0",
+      settledCount: 0,
+      disputedCount: 0,
+      totalVolumeStroops: "0",
+      slashedTotalStroops: "0",
+      reputationBps: 10000,
+    };
+  }
+  const settled = Number(raw.settled_count ?? 0);
+  const disputed = Number(raw.disputed_count ?? 0);
+  const total = settled + disputed;
+  const reputationBps = total > 0 ? Math.round((settled * 10000) / total) : 10000;
+  return {
+    merchant,
+    token: tok,
+    stakedStroops: String(raw.staked ?? 0),
+    lockedStroops: String(raw.locked ?? 0),
+    settledCount: settled,
+    disputedCount: disputed,
+    totalVolumeStroops: String(raw.total_volume ?? 0),
+    slashedTotalStroops: String(raw.slashed_total ?? 0),
+    reputationBps,
+  };
 }

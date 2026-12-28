@@ -42,11 +42,19 @@ Bell Vault OS decouples Bell Wallet's monolithic smart-contract vault (`contract
 | `contracts/bell_module_registry` | On-chain manifest check, audit tiers, revocation directory | **5,329 B** | `CA3QG4GWFWT4DNB3PMQDDKUHJ73OZWCQMZ4ALYTHEX4YIR5TF72RTZ4E` |
 | `contracts/bell_mod_adaptive_policy` | Reference multi-tenant Adaptive Security Gravity plugin | **6,130 B** | `CCH2USUZF2SCWZUNHNFXIDQUCHQKCMIHQN47SUOXWCRWPR2F7KP5PF5P` |
 | `contracts/bell_mod_canary_guard` | Reference multi-tenant Canary Honeypot guardian plugin | **3,337 B** | `CACY4O23CNUWFA6JEEGT2QGXEMYZU7VDDHVZWB4NM2LIDQBBDLWZ3VTZ` |
-| `contracts/bell_mod_agent_escrow` | Optimistic AI x402 Escrow (`x402escrow`, allowlist, auditor dispute, kill-switch) | **10,772 B** | `CCLFWJRPYZJU6N3GIDRJSH7LJBAN6ZI3CBC5DRV6YJ4RJ26HTPQCVAJI` |
+| `contracts/bell_mod_agent_escrow` | ATP v2: Optimistic AI x402 Escrow, Merchant Bond (20% slash), Dual-Agent Consensus, kill-switch | **17,588 B** | `CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC` (v1: `CCLFWJ…CVAJI`) |
 | `contracts/bell_mod_passkey_validator` | WebAuthn P-256 (`0x02`, strict JSON + `signCount`) & Raw P-256 (`0x01`) validator | **7,921 B** | `CCZPCMHFYKE564OAYJPUOLZFXAEU3AJPEAF4KU22OQAP4U5F4EXLUPGY` |
 | `contracts/bell_mod_velocity_guard` | Rolling-window TX-count & volume micro-drain guard (`pre_check` + `post_check`) | **6,660 B** | `CD7DPXXCLKVLZYFDZCCFCTYN7C7T2TMDSK7SRYK4YU67DUPZURBOEBP7` |
+| `contracts/bell_mod_gas_sponsor` | Gasless USDC/token paymaster reimbursement (replay-safe nonce + Kernel spend cap) | **5,820 B** | `CANARXBY3RW6JJUQFWE2TEX5D26QKJDOI5K3B7CW66MDWCNKN7TN4OJ7` |
 
-Plugin sandbox instance (live Testnet verification of `velocity` + `passkey` + `x402escrow` dispute refund): `CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY`.
+Plugin sandbox instances (live Testnet):
+- Round 1 (`velocity` + `passkey` + `x402escrow v1` dispute refund): `CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY`
+- Package A + B (`x402escrow v2` bond slash 24M stroops + `gassponsor v1`): `CBJ5K3G67GK7WUIGH47CV6M5Z4RPHTGPKJ6XCZGVQQLQAWCKO5YN7T27`
+
+Companion Client Tools:
+- **Air-Gapped Quantum Cold Signer** (`web/cold-signer.html`, strict `connect-src 'none'` offline CSP, RAM-only ML-DSA-44 + low-S P-256 Tag `0x01`).
+- **Pre-Sign Risk Radar** (`extension/modules/risk-radar.js` wired into `extension/approve.html`).
+- **ATP MCP Tools** (`bell_escrow_status`, `bell_merchant_reputation` in `packages/bell-agent-mcp`).
 
 All contracts compile with `soroban-sdk = 30.0.0` (`wasm32v1-none`), well below Soroban's 64 KB contract limit.
 

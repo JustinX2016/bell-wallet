@@ -1,0 +1,262 @@
+/* Bell Air-Gapped Quantum Cold Signer — uses shared ./tokens.css (zero duplicate :root) */
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: radial-gradient(900px 420px at 50% -120px, rgba(20, 102, 255, 0.2), transparent 65%), #070b13;
+  color: var(--text);
+  font-family: var(--font-sans, "Inter", system-ui, sans-serif);
+  min-height: 100vh;
+}
+
+.cs-wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.cs-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(7, 11, 19, 0.92);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.cs-head-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+}
+
+.cs-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cs-brand small {
+  display: block;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.cs-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cs-offline-pill {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 5px 10px;
+  border-radius: 999px;
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+}
+
+.cs-main {
+  padding: 28px 20px 56px;
+}
+
+.cs-hero h1 {
+  margin: 0 0 8px;
+  font-size: clamp(24px, 3.6vw, 34px);
+  letter-spacing: -0.025em;
+}
+
+.cs-lead {
+  margin: 0 0 24px;
+  color: var(--text-2);
+  max-width: 720px;
+  line-height: 1.55;
+}
+
+.cs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.cs-card {
+  background: rgba(15, 22, 37, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 18px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.cs-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.cs-card-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.cs-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-2);
+}
+
+.cs-chip.is-ok {
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.14);
+}
+
+.cs-field {
+  margin-bottom: 12px;
+}
+
+.cs-field label {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+  margin-bottom: 6px;
+}
+
+.cs-field input,
+.cs-field select,
+.cs-field textarea {
+  width: 100%;
+  background: rgba(6, 9, 15, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+}
+
+.cs-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.cs-kv {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 8px;
+}
+
+.cs-kv span {
+  display: block;
+  font-size: 11px;
+  color: var(--text-3);
+  margin-bottom: 4px;
+}
+
+.cs-kv code {
+  display: block;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  word-break: break-all;
+  color: var(--text);
+}
+
+.cs-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.cs-review {
+  background: rgba(20, 102, 255, 0.1);
+  border: 1px solid rgba(43, 119, 255, 0.35);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+
+.cs-err {
+  color: #f87171;
+  font-size: 12.5px;
+  margin: 6px 0 0;
+}
+
+.cs-out-grid {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 680px) {
+  .cs-out-grid { grid-template-columns: 1fr; }
+}
+
+.cs-qr-box {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+}
+
+.cs-qr-box svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.cs-pre {
+  background: rgba(5, 8, 14, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 11.5px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin: 0;
+}
+
+.cs-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 18px 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.cs-foot-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cs-foot-links {
+  display: flex;
+  gap: 16px;
+}
+
+.cs-foot-links a {
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.hidden { display: none !important; }

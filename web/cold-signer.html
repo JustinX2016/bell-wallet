@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Bell Air-Gapped Quantum Cold Signer</title>
+  <link rel="icon" type="image/png" href="./assets/icon-32.png">
+  <link rel="stylesheet" href="./tokens.css?v=4.7.0">
+  <link rel="stylesheet" href="./cold-signer.css?v=4.7.0">
+</head>
+<body>
+  <header class="cs-header">
+    <div class="cs-wrap cs-head-inner">
+      <div class="cs-brand">
+        <img src="./assets/icon-48.png" alt="Bell Wallet" width="28" height="28">
+        <div>
+          <strong>Bell Cold Signer</strong>
+          <small data-i18n="cs_sub">Air-Gapped Post-Quantum Hardware Mode</small>
+        </div>
+      </div>
+      <div class="cs-head-actions">
+        <span class="cs-offline-pill" data-i18n="cs_offline_badge">OFFLINE · connect-src 'none'</span>
+        <button type="button" id="btn-cs-lang" class="btn ghost sm">VI</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="cs-wrap cs-main">
+    <section class="cs-hero">
+      <h1 data-i18n="cs_h1">Turn any phone into a $0 Quantum Cold Signer</h1>
+      <p class="cs-lead" data-i18n="cs_lead">Strict browser-enforced offline sandbox (zero network access). Generate ML-DSA-44 and P-256 keys in RAM, review Vault OS requests, and export QR signatures.</p>
+    </section>
+
+    <div class="cs-grid">
+      <!-- Panel 1: Offline Key Vault -->
+      <article class="cs-card">
+        <div class="cs-card-head">
+          <h2 data-i18n="cs_keys_h">1. Offline Key Vault (RAM Only)</h2>
+          <span class="cs-chip" id="cs-key-status" data-i18n="cs_no_keys">No keys loaded</span>
+        </div>
+        <div class="cs-field">
+          <label for="cs-seed-in" data-i18n="cs_seed_lbl">ML-DSA-44 Seed (64 hex chars, optional)</label>
+          <input id="cs-seed-in" type="password" placeholder="Leave blank to generate fresh CSPRNG seed" data-i18n-ph="cs_seed_ph" autocomplete="off">
+        </div>
+        <div class="cs-btn-row">
+          <button type="button" id="btn-cs-gen" class="btn primary" data-i18n="cs_btn_gen">Generate PQ + P-256 Keys</button>
+          <button type="button" id="btn-cs-wipe" class="btn secondary" data-i18n="cs_btn_wipe">Wipe RAM</button>
+        </div>
+        <div class="cs-kv">
+          <span data-i18n="cs_pq_fp">ML-DSA-44 Public Key Fingerprint</span>
+          <code id="cs-pq-fp">—</code>
+        </div>
+        <div class="cs-kv">
+          <span data-i18n="cs_p256_pk">P-256 Public Key (65 B uncompressed, hex)</span>
+          <code id="cs-p256-pk">—</code>
+        </div>
+        <p class="cs-note" data-i18n="cs_ram_warn">Keys stay strictly inside browser RAM and are erased when this tab closes. Zero servers, zero telemetry.</p>
+      </article>
+
+      <!-- Panel 2: Request Review & Offline Sign -->
+      <article class="cs-card">
+        <div class="cs-card-head">
+          <h2 data-i18n="cs_sign_h">2. Review &amp; Sign Request</h2>
+          <button type="button" id="btn-cs-sample" class="btn ghost sm" data-i18n="cs_btn_sample">Load Sample</button>
+        </div>
+        <div class="cs-field">
+          <label for="cs-mode" data-i18n="cs_mode_lbl">Signature Protocol</label>
+          <select id="cs-mode">
+            <option value="mldsa-vault-os">ML-DSA-44 · bell-vault-os-v1 (Governance / Step-Up)</option>
+            <option value="p256-raw-tag1">Raw P-256 · Tag 0x01 bell-passkey-raw-v1 (__check_auth)</option>
+          </select>
+        </div>
+        <div class="cs-field">
+          <label for="cs-req-json" data-i18n="cs_req_lbl">Unsigned Request JSON</label>
+          <textarea id="cs-req-json" rows="7" spellcheck="false" placeholder='{"network":"testnet","vaultId":"C...","action":9,"nonce":0,"payloadHex":""}'></textarea>
+        </div>
+        <div id="cs-review-box" class="cs-review hidden"></div>
+        <div class="cs-btn-row">
+          <button type="button" id="btn-cs-sign" class="btn primary" disabled data-i18n="cs_btn_sign">Sign Offline</button>
+        </div>
+        <p id="cs-err" class="cs-err hidden"></p>
+      </article>
+    </div>
+
+    <!-- Panel 3: Signed QR Output -->
+    <article id="cs-out-card" class="cs-card cs-out-card hidden">
+      <div class="cs-card-head">
+        <h2 data-i18n="cs_out_h">3. Signed QR Payload (Scan from Online Device)</h2>
+        <span class="cs-chip is-ok" id="cs-alg-badge">ML-DSA-44</span>
+      </div>
+      <div class="cs-out-grid">
+        <div id="cs-qr-wrap" class="cs-qr-box"></div>
+        <div class="cs-out-meta">
+          <div class="cs-kv">
+            <span data-i18n="cs_sig_digest">Signed Envelope SHA-256</span>
+            <code id="cs-sig-digest">—</code>
+          </div>
+          <div class="cs-kv">
+            <span data-i18n="cs_sig_len">Signature Size</span>
+            <code id="cs-sig-len">—</code>
+          </div>
+          <div class="cs-btn-row">
+            <button type="button" id="btn-cs-copy" class="btn primary" data-i18n="cs_btn_copy">Copy Signed JSON</button>
+          </div>
+          <pre id="cs-sig-json" class="cs-pre"></pre>
+        </div>
+      </div>
+    </article>
+  </main>
+
+  <footer class="cs-footer">
+    <div class="cs-wrap cs-foot-inner">
+      <span>Bell Wallet v4.7.0 · <span data-i18n="cs_foot">Air-Gapped Quantum Cold Signer</span></span>
+      <div class="cs-foot-links">
+        <a href="./" data-i18n="nav_home">Homepage</a>
+        <a href="./x402.html" data-i18n="nav_x402">x402 &amp; ATP</a>
+        <a href="./docs/" data-i18n="nav_docs">Docs</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./cold-signer.js?v=4.7.0"></script>
+</body>
+</html>

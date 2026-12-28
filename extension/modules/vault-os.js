@@ -152,6 +152,50 @@ export function encodeAgentEscrowConfig({ maxPerTxStroops, disputeWindow = 60 })
   return concatBytes(i128be(max), u32be(win));
 }
 
+export function encodeGasSponsorConfig(feeTokenAddr, maxFeeStroops) {
+  const clean = String(feeTokenAddr || "").trim();
+  if (!/^C[A-Z2-7]{55}$/.test(clean)) {
+    throw new Error("Fee token must be a valid SAC contract ID (C…)");
+  }
+  const max = BigInt(maxFeeStroops);
+  if (max <= 0n) throw new Error("Max fee per TX must be > 0");
+  return concatBytes(enc.encode(clean), i128be(max));
+}
+
+export async function readEscrowRecord(S, escrowContractId, escrowId, netId = "testnet") {
+  return simRead(S, escrowContractId, "get_escrow", [scU64(S, escrowId)], getNet(netId));
+}
+
+export async function readMerchantBond(S, escrowContractId, merchantAddr, tokenAddr, netId = "testnet") {
+  return simRead(S, escrowContractId, "get_merchant_bond", [scAddr(merchantAddr, S), scAddr(tokenAddr, S)], getNet(netId));
+}
+
+export async function disputeEscrow(S, callerSecret, escrowContractId, escrowId, netId = "testnet") {
+  const net = getNet(netId);
+  const kp = S.Keypair.fromSecret(callerSecret);
+  const c = new S.Contract(escrowContractId);
+  return submitSorobanTx(S, kp, [c.call("dispute", scU64(S, escrowId), scAddr(kp.publicKey(), S))], "Dispute Escrow", net);
+}
+
+export async function settleEscrow(S, callerSecret, escrowContractId, escrowId, netId = "testnet") {
+  const net = getNet(netId);
+  const kp = S.Keypair.fromSecret(callerSecret);
+  const c = new S.Contract(escrowContractId);
+  return submitSorobanTx(S, kp, [c.call("settle", scU64(S, escrowId))], "Settle Escrow", net);
+}
+
+export async function killEscrowAgent(S, ownerSecret, kernelId, escrowContractId, agentAddr, netId = "testnet") {
+  const net = getNet(netId);
+  const kp = S.Keypair.fromSecret(ownerSecret);
+  const c = new S.Contract(kernelId);
+  const execCall = S.xdr.ScVal.scvMap([
+    new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("args"), val: S.xdr.ScVal.scvVec([scAddr(kernelId, S), scAddr(agentAddr, S)]) }),
+    new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("fn_name"), val: S.xdr.ScVal.scvSymbol("kill_agent") }),
+    new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("target"), val: scAddr(escrowContractId, S) }),
+  ]);
+  return submitSorobanTx(S, kp, [c.call("execute", execCall, scOpt(S, null))], "Kill Escrow Agent", net);
+}
+
 function scU64(S, v) {
   return S.xdr.ScVal.scvU64(S.xdr.Uint64.fromString(BigInt(v).toString()));
 }

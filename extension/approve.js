@@ -1,6 +1,8 @@
 import { ml_dsa44 } from "./vendor/pq-bundle.js";
 import { fromHex, getAccountKey, hasPinVault, toHex, unlockPinVault } from "./crypto-ux.js";
 import { CONTEXT_BYTES, CONTEXT_STR, getNet } from "./soroban-client.js";
+import { WALLET_CONFIG } from "./config.js";
+import { assessApprovalRisk } from "./modules/risk-radar.js";
 
 const params = new URLSearchParams(location.search);
 const reqId = params.get("reqId") || "";
@@ -89,6 +91,52 @@ function requestSigningSecret() {
       resolve(String(r.ownerSecret));
     });
   });
+}
+
+function renderRiskRadar(input) {
+  const box = el("risk-radar-box");
+  if (!box) return;
+  const known = {
+    walletId: WALLET_CONFIG.walletId,
+    nativeSac: WALLET_CONFIG.nativeSac,
+    circleUsdcSac: WALLET_CONFIG.circleUsdcSac,
+    kernelId: WALLET_CONFIG.vaultOs?.kernelId,
+    registryId: WALLET_CONFIG.vaultOs?.registryId,
+    adaptive: WALLET_CONFIG.vaultOs?.modules?.adaptivePolicy?.id,
+    canary: WALLET_CONFIG.vaultOs?.modules?.canaryGuard?.id,
+    escrow: WALLET_CONFIG.vaultOs?.modules?.agentEscrow?.id,
+    passkey: WALLET_CONFIG.vaultOs?.modules?.passkeyValidator?.id,
+    velocity: WALLET_CONFIG.vaultOs?.modules?.velocityGuard?.id,
+    gasSponsor: WALLET_CONFIG.vaultOs?.modules?.gasSponsor?.id,
+  };
+  const res = assessApprovalRisk({ ...input, knownContracts: known });
+  box.classList.remove("hidden", "is-safe", "is-caution", "is-danger");
+  box.classList.add(res.level === "DANGER" ? "is-danger" : (res.level === "CAUTION" ? "is-caution" : "is-safe"));
+  const head = el("risk-radar-head");
+  const pill = el("risk-radar-pill");
+  if (head) head.textContent = res.headline;
+  if (pill) {
+    pill.textContent = `${res.level} · ${res.score}`;
+    pill.className = `row-badge${res.level === "SAFE" ? " on" : (res.level === "DANGER" ? " off" : "")}`;
+  }
+  const sumUl = el("risk-radar-summary");
+  if (sumUl) {
+    sumUl.replaceChildren();
+    for (const s of res.plainSummary) {
+      const li = document.createElement("li");
+      li.textContent = s;
+      sumUl.appendChild(li);
+    }
+  }
+  const rUl = el("risk-radar-reasons");
+  if (rUl) {
+    rUl.replaceChildren();
+    for (const r of res.reasons) {
+      const li = document.createElement("li");
+      li.textContent = r;
+      rUl.appendChild(li);
+    }
+  }
 }
 
 function init() {
@@ -203,6 +251,7 @@ function init() {
       }
       const preview = describeTx(decoded);
       el("req-payload").textContent = JSON.stringify(preview, null, 2);
+      renderRiskRadar({ method: "signTransaction", origin: pending.origin, network: activeNet.id, preview });
       if (Array.isArray(preview.warnings) && preview.warnings.length) {
         el("guard-status").textContent = "DANGER · Ownership-Altering Operation";
         el("guard-status").className = "is-danger";
@@ -227,12 +276,15 @@ function init() {
         return;
       }
       const entryB64 = String(pending.params?.entryPreimageXdr || pending.params?.authEntryXdr || "");
-      el("req-payload").textContent = JSON.stringify(describeAuthEntry(entryB64), null, 2);
+      const parsedEntry = describeAuthEntry(entryB64);
+      el("req-payload").textContent = JSON.stringify(parsedEntry, null, 2);
+      renderRiskRadar({ method: "signAuthEntry", origin: pending.origin, network: activeNet.id, authEntry: parsedEntry });
       el("btn-approve").textContent = "Sign Auth Entry";
     } else if (pending.method === "signMessage") {
       el("req-action-title").textContent = "Sign Message (Ed25519 / ML-DSA-44)";
       el("req-badge").textContent = "SIGN MSG";
       el("req-payload").textContent = String(pending.params?.message || "");
+      renderRiskRadar({ method: "signMessage", origin: pending.origin, network: activeNet.id });
       el("btn-approve").textContent = "Sign Message";
     }
   });

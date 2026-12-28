@@ -193,6 +193,8 @@ test("MCP stdio server: initialize, ping, tools/list, and secret-free mcp_config
       "bell_agent_mcp_config",
       "bell_agent_pay_subcard",
       "bell_agent_status",
+      "bell_escrow_status",
+      "bell_merchant_reputation",
     ]);
 
     const cfgRes = await sendRpc({
@@ -861,4 +863,62 @@ test("v1.1.0 Streamable HTTP (2025-03-26) MCP server & Origin guard + v4.7b subc
     httpServer.closeAllConnections?.();
     await new Promise((resolve) => httpServer.close(resolve));
   }
+});
+
+test("ATP v2 tools: bell_escrow_status & bell_merchant_reputation exposed and structured", async () => {
+  const { readEscrowRecord, readMerchantBond } = await import("../src/soroban-subcard.mjs");
+  const { createMcpHandler } = await import("../src/mcp-server.mjs");
+  const { handleMessage } = createMcpHandler({ env: {} });
+  const listRes = await handleMessage({ jsonrpc: "2.0", id: 99, method: "tools/list" });
+  const names = listRes.result.tools.map((t) => t.name);
+  assert.ok(names.includes("bell_escrow_status"), "tools/list must include bell_escrow_status");
+  assert.ok(names.includes("bell_merchant_reputation"), "tools/list must include bell_merchant_reputation");
+
+  const merchant = Keypair.random().publicKey();
+  const mockBondServer = {
+    async simulateTransaction() {
+      return {
+        result: {
+          retval: xdr.ScVal.scvMap([
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("disputed_count"), val: xdr.ScVal.scvU32(1) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("locked"), val: xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: xdr.Int64.fromString("0"), lo: xdr.Uint64.fromString("0") })) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("settled_count"), val: xdr.ScVal.scvU32(3) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("slashed_total"), val: xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: xdr.Int64.fromString("0"), lo: xdr.Uint64.fromString("24000000") })) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("staked"), val: xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: xdr.Int64.fromString("0"), lo: xdr.Uint64.fromString("26000000") })) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("total_volume"), val: xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: xdr.Int64.fromString("0"), lo: xdr.Uint64.fromString("60000000") })) }),
+          ]),
+        },
+      };
+    },
+  };
+  const rep = await readMerchantBond(merchant, null, { server: mockBondServer });
+  assert.equal(rep.settledCount, 3);
+  assert.equal(rep.disputedCount, 1);
+  assert.equal(rep.reputationBps, 7500);
+  assert.equal(rep.slashedTotalStroops, "24000000");
+
+  const { Address } = await import("@stellar/stellar-sdk");
+  const mockEscrowServer = {
+    async simulateTransaction() {
+      return {
+        result: {
+          retval: xdr.ScVal.scvMap([
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("agent"), val: Address.fromString(Keypair.random().publicKey()).toScVal() }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("amount"), val: xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: xdr.Int64.fromString("0"), lo: xdr.Uint64.fromString("20000000") })) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("bonded_instant"), val: xdr.ScVal.scvBool(true) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("id"), val: xdr.ScVal.scvU64(xdr.Uint64.fromString("1")) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("merchant"), val: Address.fromString(merchant).toScVal() }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("settle_after"), val: xdr.ScVal.scvU32(500) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("status"), val: xdr.ScVal.scvU32(3) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("token"), val: Address.fromString(Keypair.random().publicKey()).toScVal() }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("vault"), val: Address.fromString(Keypair.random().publicKey()).toScVal() }),
+          ]),
+        },
+      };
+    },
+  };
+  const esc = await readEscrowRecord("1", { server: mockEscrowServer });
+  assert.equal(esc.status, "DISPUTED");
+  assert.equal(esc.bondedInstant, true);
+  assert.equal(esc.amount, "2.00");
 });

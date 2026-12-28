@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { parseStellarQr } from "../web/qr-uri.js";
 import { activityIsNoise } from "../extension/modules/activity-helpers.js";
+import { assessApprovalRisk } from "../extension/modules/risk-radar.js";
 import {
   decryptClaimKit,
   decryptPayload,
@@ -91,6 +92,7 @@ const htmlTargets = [
   path.join(webDir, "p.html"),
   path.join(webDir, "claim.html"),
   path.join(webDir, "x402.html"),
+  path.join(webDir, "cold-signer.html"),
 ];
 for (const f of htmlTargets) {
   const html = readFileSync(f, "utf8");
@@ -108,6 +110,8 @@ const jsTargets = [
   path.join(extDir, "modules", "activity-helpers.js"),
   path.join(extDir, "modules", "vault-v45.js"),
   path.join(extDir, "modules", "vault-os.js"),
+  path.join(extDir, "modules", "risk-radar.js"),
+  path.join(webDir, "cold-signer.js"),
   path.join(extDir, "onboarding.js"),
   path.join(extDir, "ext-i18n.js"),
   path.join(extDir, "approve.js"),
@@ -183,6 +187,14 @@ for (const f of jsTargets) {
   assert.ok(popHtml.includes('id="v-set-plugins"') && popHtml.includes('data-nav="set-plugins"'), "popup.html must include Vault OS Plugins screen");
   const cfgSrc = readFileSync(path.join(extDir, "config.js"), "utf8");
   assert.ok(cfgSrc.includes('"vaultOs"') && cfgSrc.includes('"kernelId"') && cfgSrc.includes('"registryId"'), "extension/config.js must include deployed vaultOs config");
+  // Gói A + B: Pre-Sign Risk Radar & Air-Gapped Cold Signer invariants
+  assert.ok(approveHtml.includes('id="risk-radar-box"'), "approve.html must include #risk-radar-box");
+  const csHtml = readFileSync(path.join(webDir, "cold-signer.html"), "utf8");
+  assert.ok(csHtml.includes("connect-src 'none'"), "cold-signer.html MUST enforce connect-src 'none' offline CSP");
+  assert.ok(!/:root\s*\{/.test(readFileSync(path.join(webDir, "cold-signer.css"), "utf8")), "duplicate :root found in web/cold-signer.css");
+  assert.equal(assessApprovalRisk({ method: "requestAccess", origin: "https://bell.astroteam.site" }).level, "SAFE");
+  assert.equal(assessApprovalRisk({ method: "signTransaction", origin: "http://evil.example", preview: { operations: [{ type: "accountMerge" }] } }).level, "DANGER");
+  assert.equal(assessApprovalRisk({ method: "signMessage", origin: "https://xn--stllar-abc.example" }).level, "DANGER");
   // v4.5.0+: verify zero native dialogs in claim.js, x402.js and wallet.js
   for (const webJs of ["claim.js", "x402.js", "wallet.js"]) {
     const ws = readFileSync(path.join(webDir, webJs), "utf8");

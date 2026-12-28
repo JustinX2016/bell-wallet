@@ -1101,6 +1101,7 @@
         <div class="stack-sm">
           <button type="button" id="btn-vos-deploy" class="btn primary pill-btn sm full" data-i18n="vos_btn_deploy">Deploy My Vault OS (1-TX)</button>
           <button type="button" id="btn-vos-use-demo" class="btn secondary pill-btn sm full" data-i18n="vos_btn_demo">Inspect Testnet Demo</button>
+          <button type="button" id="btn-vos-cold-signer" class="btn ghost pill-btn sm full" data-i18n="vos_btn_cold">Open Air-Gapped Cold Signer ↗</button>
           <button type="button" id="btn-vos-unfreeze" class="btn ok pill-btn sm full hidden" data-i18n="vos_btn_unfreeze">Unfreeze Vault OS (PQ)</button>
         </div>
       </div>
@@ -1139,8 +1140,25 @@
             <div class="field"><label for="vos-esc-maxtx" data-i18n="vos_cfg_esc_max">Escrow Cap (XLM)</label><input id="vos-esc-maxtx" type="number" min="1" step="1" value="10"></div>
             <div class="field"><label for="vos-esc-dispute" data-i18n="vos_cfg_esc_win">Dispute (ledgers)</label><input id="vos-esc-dispute" type="number" min="1" step="1" value="60"></div>
           </div>
+          <div class="field"><label for="vos-gas-max" data-i18n="vos_cfg_gas_max">Gas Sponsor Max Fee (XLM)</label><input id="vos-gas-max" type="number" min="0.1" step="0.1" value="1"></div>
         </div>
         <ul id="vos-catalog-list" class="list"></ul>
+      </div>
+
+      <div id="vos-escrow-card" class="card stagger-3">
+        <h3 data-i18n="vos_esc_h">Agent Trust Escrow &amp; Kill-Switch</h3>
+        <div class="field"><input id="vos-esc-id-in" type="number" min="1" step="1" value="1" placeholder="Escrow ID" data-i18n-ph="vos_esc_id_ph"></div>
+        <button type="button" id="btn-vos-esc-lookup" class="btn secondary pill-btn sm full" data-i18n="vos_btn_esc_lookup">Lookup Escrow</button>
+        <div id="vos-esc-preview" class="pf-box hidden mt-sm"></div>
+        <div class="cap-divider mt-sm">
+          <div class="field"><input id="vos-rep-addr" type="text" placeholder="Merchant G… / C… reputation" data-i18n-ph="vos_rep_ph" spellcheck="false"></div>
+          <button type="button" id="btn-vos-rep-check" class="btn ghost pill-btn sm full" data-i18n="vos_btn_rep_check">Check Merchant Bond</button>
+          <div id="vos-rep-preview" class="pf-box hidden mt-sm"></div>
+        </div>
+        <div class="danger-block">
+          <div class="field"><input id="vos-kill-agent-in" type="text" placeholder="Agent G… to revoke" data-i18n-ph="vos_kill_ph" spellcheck="false"></div>
+          <button type="button" id="btn-vos-kill-agent" class="btn danger pill-btn sm full" data-i18n="vos_btn_kill_agent">Kill Agent (1-Tap)</button>
+        </div>
       </div>
 
       <div class="card stagger-3">

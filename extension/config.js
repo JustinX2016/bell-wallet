@@ -115,8 +115,9 @@ export const WALLET_CONFIG = {
         "wasmHash": "767dc955f8be17fe7381d2f0c2cbf6bbfed82b551c16095d4edccbfb07ce1cf7"
       },
       "agentEscrow": {
-        "id": "CCLFWJRPYZJU6N3GIDRJSH7LJBAN6ZI3CBC5DRV6YJ4RJ26HTPQCVAJI",
-        "wasmHash": "45239c7b734989bb9fa95bb3157707254032e6fc71994b5e6c8074c4d0380c33"
+        "id": "CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC",
+        "wasmHash": "83d47238ed7b644c2b3403ad6846e17524c885716238bbd241146276e98958c2",
+        "version": 2
       },
       "passkeyValidator": {
         "id": "CCZPCMHFYKE564OAYJPUOLZFXAEU3AJPEAF4KU22OQAP4U5F4EXLUPGY",
@@ -125,6 +126,20 @@ export const WALLET_CONFIG = {
       "velocityGuard": {
         "id": "CD7DPXXCLKVLZYFDZCCFCTYN7C7T2TMDSK7SRYK4YU67DUPZURBOEBP7",
         "wasmHash": "3e26eb653acfa527216c8cea71d01fcc1e2d1f1418a995771798cbb74c4d5eb6"
+      },
+      "agentEscrowV1": {
+        "id": "CCLFWJRPYZJU6N3GIDRJSH7LJBAN6ZI3CBC5DRV6YJ4RJ26HTPQCVAJI",
+        "wasmHash": "45239c7b734989bb9fa95bb3157707254032e6fc71994b5e6c8074c4d0380c33"
+      },
+      "agentEscrowV2": {
+        "id": "CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC",
+        "wasmHash": "83d47238ed7b644c2b3403ad6846e17524c885716238bbd241146276e98958c2",
+        "version": 2
+      },
+      "gasSponsor": {
+        "id": "CANARXBY3RW6JJUQFWE2TEX5D26QKJDOI5K3B7CW66MDWCNKN7TN4OJ7",
+        "wasmHash": "42c088a6d13aaeb6a8ce68cf6bd27951748ec8821b78b1f7fdb67d025fb4d549",
+        "version": 1
       }
     },
     "labeledTxs": [
@@ -287,8 +302,77 @@ export const WALLET_CONFIG = {
       {
         "step": "vos_escrow_dispute_refund",
         "hash": "04f0f563c127d0fbad7a7758667ecbe6ec03094aba2942a01f864c3a4980e66f"
+      },
+      {
+        "step": "vos_escrow_v2_upload",
+        "hash": "76f771804fed2c4dc6c4c785f67cb7e93906819b85989b935dc4c9cb53f49a18"
+      },
+      {
+        "step": "vos_escrow_v2_deploy",
+        "hash": "708dded7da3ca4e3f4ded268bc5dff26a11f36499cec337d469ac4fa1c6f1125"
+      },
+      {
+        "step": "vos_gassponsor_upload",
+        "hash": "751ad61e94f644720fb5e265df28299256ccf288f1e0b2ad887ebc872d8875dc"
+      },
+      {
+        "step": "vos_gassponsor_deploy",
+        "hash": "b740bb2dc295f4140e434b975d41c2610af8c6fc694cad08af1c423fd51b8880"
+      },
+      {
+        "step": "vos_register_escrow_v2",
+        "hash": "aa8e4cfb149180141dd552ac725002173d3e6a8b929a9171fee789661a384727"
+      },
+      {
+        "step": "vos_register_gassponsor",
+        "hash": "074884731958393d1357636ad0f14031f3a35f271e10883f5f36a1edacedebe6"
+      },
+      {
+        "step": "vos_ab_sandbox_deploy",
+        "hash": "5be19d152d6d4f57bcaae60deb8f345717a610f2b1108de35bd67eb94bd3bdd6"
+      },
+      {
+        "step": "vos_ab_sandbox_init",
+        "hash": "62b2936ac8610be97a2c8045a3def104e831db158b9a52df6575b271d33fc0d9"
+      },
+      {
+        "step": "vos_ab_sandbox_deposit_10xlm",
+        "hash": "5ca4d65dc8c439e003ce50e79ae8ae3f9b0e4a3499c4c24d8d61c7bd74994feb"
+      },
+      {
+        "step": "vos_ab_install_escrow_v2",
+        "hash": "81eb010823cf5d30552b59fd9aa9f4efef2d2c54281d7275942569fec1e793e7"
+      },
+      {
+        "step": "vos_ab_set_escrow_cap",
+        "hash": "2d2e417ac47fa8b3a369f33920e70d57148d14de5124c303d8146c2b59bc8edc"
+      },
+      {
+        "step": "vos_ab_install_gassponsor",
+        "hash": "2179ac8403d81756dddec7db863ab5711c5ff08eed0b4467a5c92c9a22d65ed9"
+      },
+      {
+        "step": "vos_ab_set_gassponsor_cap",
+        "hash": "8363f65a52e7e42b0f9b46bf88868c761c3386dd0b16d879e2bde14be99ae7ef"
+      },
+      {
+        "step": "vos_ab_set_agent",
+        "hash": "abd532b723cea18ba0399cf5392586277e8476b9f5cfb7744fcd98abe92f3582"
+      },
+      {
+        "step": "vos_ab_merchant_stake_5xlm",
+        "hash": "ea67b4b21a41c8b38fa8c65da1d84f4ea46f78d8ebd5b4a5a8d11c180a515fdf"
+      },
+      {
+        "step": "vos_ab_propose_bonded_2xlm",
+        "hash": "8054215db3cc393888b85cfc11f608e784042dbd3c04ca37086f7911027d9a6a"
+      },
+      {
+        "step": "vos_ab_dispute_slash",
+        "hash": "f708ea6f37fd104c3c99c1718804055cc9ed13d623173c3a69cb5547a23381a2"
       }
     ],
-    "pluginSandboxId": "CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY"
+    "pluginSandboxId": "CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY",
+    "abSandboxId": "CBJ5K3G67GK7WUIGH47CV6M5Z4RPHTGPKJ6XCZGVQQLQAWCKO5YN7T27"
   }
 };

@@ -1,7 +1,11 @@
 use super::*;
 use bell_mod_adaptive_policy::{AdaptivePolicyModule, AdaptivePolicyModuleClient};
-use bell_mod_agent_escrow::{AgentEscrowModule, AgentEscrowModuleClient, STATUS_DISPUTED, STATUS_SETTLED};
+use bell_mod_agent_escrow::{
+    AgentEscrowModule, AgentEscrowModuleClient, STATUS_DISPUTED, STATUS_PENDING_AUDITOR,
+    STATUS_SETTLED,
+};
 use bell_mod_canary_guard::{CanaryGuardModule, CanaryGuardModuleClient};
+use bell_mod_gas_sponsor::{GasSponsorModule, GasSponsorModuleClient};
 use bell_mod_passkey_validator::{PasskeyValidatorModule, DEFAULT_RP_ID, RAW_DOMAIN};
 use bell_mod_velocity_guard::{VelocityGuardModule, VelocityGuardModuleClient};
 use bell_module_registry::{BellModuleRegistry, BellModuleRegistryClient};
@@ -946,4 +950,101 @@ fn test_velocity_guard_blocks_micro_drain_splits() {
     set_seq(&env, 1_100);
     assert_eq!(vault.transfer(&tok, &to, &40, &None), 0);
     assert_eq!(vel.get_state(&vault_id).unwrap().tx_count, 1);
+}
+
+#[test]
+fn test_agent_escrow_v2_merchant_bond_slashing_and_dual_consensus() {
+    let env = Env::default();
+    env.mock_all_auths();
+    set_seq(&env, 200);
+
+    let owner = Address::generate(&env);
+    let agent = Address::generate(&env);
+    let auditor = Address::generate(&env);
+    let merchant = Address::generate(&env);
+    let tok = setup_token(&env, &owner);
+    let tc = token::TokenClient::new(&env, &tok);
+
+    let vault_id = env.register(BellVaultOs, ());
+    let vault = BellVaultOsClient::new(&env, &vault_id);
+    vault.init(&owner, &None, &None, &false);
+    mint(&env, &tok, &vault_id, 2_000);
+    mint(&env, &tok, &merchant, 500);
+
+    let esc_id = env.register(AgentEscrowModule, ());
+    let esc = AgentEscrowModuleClient::new(&env, &esc_id);
+    vault.install_module(&esc_id, &(CAP_EXEC_TRANSFER | CAP_PRE_EXEC_HOOK), &Bytes::new(&env), &None);
+    vault.set_module_spend_cap(&esc_id, &tok, &1_500, &200, &None);
+    esc.set_agent(&vault_id, &agent, &400, &30, &Some(auditor.clone()), &vec![&env, merchant.clone()], &true);
+
+    // Merchant stakes 500 bond
+    esc.stake_bond(&merchant, &tok, &500);
+    assert_eq!(esc.get_merchant_bond(&merchant, &tok).unwrap().staked, 500);
+
+    // Instant bonded payment of 200 -> merchant gets 200 right away, 200 bond locked
+    let memo = BytesN::from_array(&env, &[9u8; 32]);
+    let id1 = esc.propose_bonded_payment(&vault_id, &agent, &tok, &merchant, &200, &memo, &true);
+    assert_eq!(tc.balance(&merchant), 200);
+    assert_eq!(esc.get_merchant_bond(&merchant, &tok).unwrap().locked, 200);
+
+    // Auditor disputes -> vault receives 200 principal + 40 (20% slash penalty) = 240
+    esc.dispute(&id1, &auditor);
+    assert_eq!(tc.balance(&vault_id), 2_040);
+    let b = esc.get_merchant_bond(&merchant, &tok).unwrap();
+    assert_eq!(b.staked, 260);
+    assert_eq!(b.locked, 0);
+    assert_eq!(b.disputed_count, 1);
+    assert_eq!(b.slashed_total, 240);
+
+    // Dual-agent consensus: threshold = 150 -> payment of 200 lands in STATUS_PENDING_AUDITOR
+    esc.set_consensus_threshold(&vault_id, &agent, &150);
+    let id2 = esc.propose_payment(&vault_id, &agent, &tok, &merchant, &200, &memo);
+    assert_eq!(esc.get_escrow(&id2).unwrap().status, STATUS_PENDING_AUDITOR);
+    assert!(esc.try_settle(&id2).is_err());
+
+    esc.auditor_approve(&id2, &auditor);
+    set_seq(&env, 230);
+    esc.settle(&id2);
+    assert_eq!(esc.get_escrow(&id2).unwrap().status, STATUS_SETTLED);
+    assert_eq!(esc.get_merchant_bond(&merchant, &tok).unwrap().settled_count, 1);
+}
+
+#[test]
+fn test_gas_sponsor_reimburses_relayer_in_usdc_within_cap() {
+    let env = Env::default();
+    env.mock_all_auths();
+    set_seq(&env, 100);
+
+    let owner = Address::generate(&env);
+    let relayer = Address::generate(&env);
+    let usdc = setup_token(&env, &owner);
+    let uc = token::TokenClient::new(&env, &usdc);
+
+    let vault_id = env.register(BellVaultOs, ());
+    let vault = BellVaultOsClient::new(&env, &vault_id);
+    vault.init(&owner, &None, &None, &false);
+    mint(&env, &usdc, &vault_id, 1_000);
+
+    let gs_id = env.register(GasSponsorModule, ());
+    let gs = GasSponsorModuleClient::new(&env, &gs_id);
+    let mut cfg = strkey_bytes(&usdc);
+    cfg.extend_from_slice(&200i128.to_be_bytes());
+    vault.install_module(&gs_id, &CAP_EXEC_TRANSFER, &cfg, &None);
+    vault.set_module_spend_cap(&gs_id, &usdc, &500, &100, &None);
+
+    // Reimburse 150 USDC at nonce 0 (top-level call authorized by vault — zero re-entry!)
+    gs.reimburse_relayer(&vault_id, &relayer, &150, &0);
+    assert_eq!(uc.balance(&relayer), 150);
+    assert_eq!(gs.get_sponsor_stats(&vault_id).nonce, 1);
+
+    // Replay nonce 0 fails
+    assert!(gs.try_reimburse_relayer(&vault_id, &relayer, &150, &0).is_err());
+
+    // Fee above max_fee_per_tx (250 > 200) fails
+    assert!(gs.try_reimburse_relayer(&vault_id, &relayer, &250, &1).is_err());
+
+    // Two more 200 USDC reimbursements -> 1st succeeds (total 350), 2nd exceeds Kernel cap 500
+    gs.reimburse_relayer(&vault_id, &relayer, &200, &1);
+    assert!(gs.try_reimburse_relayer(&vault_id, &relayer, &200, &2).is_err());
+    assert_eq!(uc.balance(&relayer), 350);
 }

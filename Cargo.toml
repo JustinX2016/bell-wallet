@@ -12,6 +12,7 @@ members = [
     "contracts/bell_mod_agent_escrow",
     "contracts/bell_mod_passkey_validator",
     "contracts/bell_mod_velocity_guard",
+    "contracts/bell_mod_gas_sponsor",
 ]
 
 [workspace.dependencies]

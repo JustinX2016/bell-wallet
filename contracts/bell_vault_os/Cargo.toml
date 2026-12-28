@@ -21,5 +21,6 @@ bell_mod_canary_guard = { path = "../bell_mod_canary_guard" }
 bell_mod_agent_escrow = { path = "../bell_mod_agent_escrow" }
 bell_mod_passkey_validator = { path = "../bell_mod_passkey_validator" }
 bell_mod_velocity_guard = { path = "../bell_mod_velocity_guard" }
+bell_mod_gas_sponsor = { path = "../bell_mod_gas_sponsor" }
 p256 = { version = "0.13", features = ["ecdsa"] }
 sha2 = "0.10"

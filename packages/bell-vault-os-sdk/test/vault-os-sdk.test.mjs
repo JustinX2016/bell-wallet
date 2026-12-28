@@ -17,6 +17,8 @@ import {
   encodeAgentEscrowConfig,
   decodeAgentEscrowConfig,
   encodePasskeyConfig,
+  encodeGasSponsorConfig,
+  decodeGasSponsorConfig,
   createVaultOsWalletAdapter,
 } from "../src/index.mjs";
 
@@ -134,4 +136,9 @@ test("velocity, agent escrow, and passkey config codecs round-trip cleanly", () 
   const pkCfg = encodePasskeyConfig({ pkBytes: pk, rpId: "bell.astroteam.site" });
   assert.equal(pkCfg.length, 65 + "bell.astroteam.site".length);
   assert.throws(() => encodePasskeyConfig({ pkBytes: new Uint8Array(32) }));
+
+  const sac = "C" + "D".repeat(55);
+  const gs = encodeGasSponsorConfig({ feeToken: sac, maxFeePerTx: 10_000_000n });
+  assert.equal(gs.length, 72);
+  assert.deepEqual(decodeGasSponsorConfig(gs), { feeToken: sac, maxFeePerTx: 10_000_000n });
 });

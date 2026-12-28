@@ -156,3 +156,28 @@ export function encodePasskeyConfig({ pkBytes, rpId = "bell.astroteam.site" }) {
   out.set(rp, 65);
   return out;
 }
+
+/**
+ * Encodes `GasSponsorModule` config (72 bytes):
+ *   fee_token StrKey (56B UTF-8) || max_fee_per_tx (16B i128 BE)
+ */
+export function encodeGasSponsorConfig({ feeToken, maxFeePerTx }) {
+  const addr = String(feeToken || "").trim();
+  if (!/^C[A-Z2-7]{55}$/.test(addr)) {
+    throw new TypeError("feeToken must be a valid Stellar SAC contract ID (C...)");
+  }
+  const max = BigInt(maxFeePerTx);
+  if (max <= 0n) throw new RangeError("maxFeePerTx must be > 0");
+  const out = new Uint8Array(72);
+  out.set(new TextEncoder().encode(addr), 0);
+  out.set(i128ToBeBytes(max), 56);
+  return out;
+}
+
+export function decodeGasSponsorConfig(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (u8.length !== 72) throw new RangeError(`Expected 72-byte gas sponsor config, got ${u8.length}`);
+  const feeToken = new TextDecoder().decode(u8.slice(0, 56));
+  if (!/^C[A-Z2-7]{55}$/.test(feeToken)) throw new RangeError("Invalid feeToken StrKey");
+  return { feeToken, maxFeePerTx: beBytesToI128(u8, 56) };
+}

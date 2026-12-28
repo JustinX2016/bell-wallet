@@ -11,18 +11,24 @@ import {
   cancelVaultOsPending,
   deployPersonalVaultOs,
   describeCapabilities as vosDescribeCapabilities,
+  disputeEscrow,
   encodeAdaptivePolicyConfig,
   encodeAgentEscrowConfig,
   encodeCanaryConfig,
+  encodeGasSponsorConfig,
   encodeVelocityConfig,
   executeVaultOsPending,
   installVaultOsModule,
+  killEscrowAgent,
+  readEscrowRecord,
+  readMerchantBond,
   readPluginManifest,
   readRegistryModules,
   readVaultOsModules,
   readVaultOsPending,
   readVaultOsStatus,
   setVaultOsModuleEnabled,
+  settleEscrow,
   unfreezeVaultOs,
   uninstallVaultOsModule,
   validateInstallRequest as vosValidateInstallRequest,
@@ -6063,6 +6069,9 @@ async function renderVaultOsView() {
             const maxPerTxStroops = BigInt(Math.round(Number(el("vos-esc-maxtx")?.value || 10) * 1e7));
             const disputeWindow = Number(el("vos-esc-dispute")?.value || 60);
             cfg = encodeAgentEscrowConfig({ maxPerTxStroops, disputeWindow });
+          } else if (modId === "gassponsor") {
+            const maxFeeStroops = BigInt(Math.round(Number(el("vos-gas-max")?.value || 1) * 1e7));
+            cfg = encodeGasSponsorConfig(net.nativeSac, maxFeeStroops);
           }
           const caps = Number(entry.requested_caps || 0) >>> 0;
           const payload = buildVosInstallPayload(modAddr, caps, cfg);
@@ -6087,6 +6096,103 @@ el("btn-vos-use-demo")?.addEventListener("click", () => {
   vosUi.inspectingDemo = vosUi.personalId ? !vosUi.inspectingDemo : true;
   renderVaultOsView();
 });
+
+el("btn-vos-cold-signer")?.addEventListener("click", () => {
+  chrome.tabs.create({ url: `${FULL_APP_URL}cold-signer.html` });
+});
+
+el("btn-vos-esc-lookup")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const escrowId = String(el("vos-esc-id-in")?.value || "1").trim();
+  const escContract = WALLET_CONFIG.vaultOs?.modules?.agentEscrowV2?.id || WALLET_CONFIG.vaultOs?.modules?.agentEscrow?.id || "";
+  if (!escContract) throw new Error("Escrow contract not configured.");
+  const rec = await readEscrowRecord(S, escContract, escrowId, net.id);
+  const box = el("vos-esc-preview");
+  if (!box) return;
+  box.replaceChildren();
+  box.classList.remove("hidden");
+  if (!rec) {
+    box.textContent = `Escrow #${escrowId} not found.`;
+    return;
+  }
+  const stMap = { 1: "OPEN", 2: "SETTLED", 3: "DISPUTED", 4: "PENDING_AUDITOR" };
+  const stLabel = stMap[Number(rec.status)] || String(rec.status);
+  const head = document.createElement("strong");
+  head.className = Number(rec.status) === 3 ? "err-msg" : "is-ok";
+  head.textContent = `Escrow #${rec.id} · ${stLabel}${rec.bonded_instant ? " · BONDED" : ""}`;
+  const info = document.createElement("div");
+  info.className = "mono list-sub";
+  info.textContent = `${(Number(rec.amount) / 1e7).toFixed(2)} units → ${shortAddr(String(rec.merchant || ""))}`;
+  box.append(head, info);
+
+  if (Number(rec.status) === 1 || Number(rec.status) === 4) {
+    const acts = document.createElement("div");
+    acts.className = "vos-mod-actions";
+    const btnDisp = document.createElement("button");
+    btnDisp.type = "button";
+    btnDisp.className = "btn danger xs";
+    btnDisp.textContent = "Dispute";
+    btnDisp.addEventListener("click", () => guard(async () => {
+      const kp = await ownerKeypair("");
+      await disputeEscrow(S, kp.secret(), escContract, rec.id, net.id);
+      toast(`✓ Disputed escrow #${rec.id}`);
+    }));
+    const btnSet = document.createElement("button");
+    btnSet.type = "button";
+    btnSet.className = "btn secondary xs";
+    btnSet.textContent = "Settle";
+    btnSet.addEventListener("click", () => guard(async () => {
+      const kp = await ownerKeypair("");
+      await settleEscrow(S, kp.secret(), escContract, rec.id, net.id);
+      toast(`✓ Settled escrow #${rec.id}`);
+    }));
+    acts.append(btnDisp, btnSet);
+    box.appendChild(acts);
+  }
+}));
+
+el("btn-vos-rep-check")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const merchant = String(el("vos-rep-addr")?.value || "").trim();
+  if (!/^[GC][A-Z2-7]{55}$/.test(merchant)) throw new Error("Enter a valid merchant G…/C… address.");
+  const escContract = WALLET_CONFIG.vaultOs?.modules?.agentEscrowV2?.id || WALLET_CONFIG.vaultOs?.modules?.agentEscrow?.id || "";
+  if (!escContract) throw new Error("Escrow contract not configured.");
+  const bond = await readMerchantBond(S, escContract, merchant, net.nativeSac, net.id);
+  const box = el("vos-rep-preview");
+  if (!box) return;
+  box.replaceChildren();
+  box.classList.remove("hidden");
+  if (!bond) {
+    box.textContent = "No bond or escrow history yet (100% neutral).";
+    return;
+  }
+  const s = Number(bond.settled_count || 0);
+  const d = Number(bond.disputed_count || 0);
+  const score = s + d > 0 ? Math.round((s * 100) / (s + d)) : 100;
+  const h = document.createElement("strong");
+  h.className = score >= 80 ? "is-ok" : "err-msg";
+  h.textContent = `Reputation ${score}% (${s} settled / ${d} disputed)`;
+  const det = document.createElement("div");
+  det.className = "mono list-sub";
+  det.textContent = `Staked ${(Number(bond.staked || 0) / 1e7).toFixed(2)} · Slashed ${(Number(bond.slashed_total || 0) / 1e7).toFixed(2)}`;
+  box.append(h, det);
+}));
+
+el("btn-vos-kill-agent")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const targetId = getActiveVosTargetId();
+  const agent = String(el("vos-kill-agent-in")?.value || "").trim();
+  if (!/^[GC][A-Z2-7]{55}$/.test(agent)) throw new Error("Enter a valid Agent address (G…).");
+  const escContract = WALLET_CONFIG.vaultOs?.modules?.agentEscrowV2?.id || WALLET_CONFIG.vaultOs?.modules?.agentEscrow?.id || "";
+  if (!targetId || !escContract) throw new Error("Deploy your Vault OS first.");
+  const kp = await ownerKeypair("");
+  const res = await killEscrowAgent(S, kp.secret(), targetId, escContract, agent, net.id);
+  recordSessionTx("Kill Escrow Agent", res.hash || "");
+  toast("✓ Agent revoked immediately");
+}));
 
 el("btn-vos-deploy")?.addEventListener("click", () => guard(async () => {
   const net = activeNet();
