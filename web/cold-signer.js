@@ -250,11 +250,11 @@ el("btn-cs-sign")?.addEventListener("click", async () => {
     lastSignedJson = JSON.stringify(outObj, null, 2);
     if (el("cs-sig-digest")) el("cs-sig-digest").textContent = envelopeHashHex;
     if (el("cs-sig-json")) el("cs-sig-json").textContent = lastSignedJson;
-    // Render compact QR envelope (short reference for ML-DSA-44 2420B sigs, full wire for P-256 65B)
+    // Render compact QR envelope (<= 134B for pure-JS Version 6-L QR; full JSON stays in Copy box)
     const qrPayload = mode === "p256-raw-tag1"
-      ? JSON.stringify(outObj)
-      : JSON.stringify({ p: "vos1", v: req.vaultId, a: outObj.action, n: outObj.nonce, h: envelopeHashHex.slice(0, 32), s: outObj.sigHex.slice(0, 64) });
-    if (el("cs-qr-wrap")) renderSvgSafe(el("cs-qr-wrap"), renderQrSvg(qrPayload, 200));
+      ? `bcs:p1:${req.vaultId.slice(0, 8)}:${req.digestHex.slice(0, 16)}:${btoa(String.fromCharCode(...fromHex(outObj.wireHex))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`
+      : `bcs:m1:${req.vaultId.slice(0, 8)}:${outObj.action}:${outObj.nonce}:${envelopeHashHex.slice(0, 24)}:${outObj.sigHex.slice(0, 48)}`;
+    if (el("cs-qr-wrap")) renderSvgSafe(el("cs-qr-wrap"), renderQrSvg(qrPayload.slice(0, 132), 200));
     el("cs-out-card")?.classList.remove("hidden");
   } catch (err) {
     showError(err?.message || "Offline signing failed.");
