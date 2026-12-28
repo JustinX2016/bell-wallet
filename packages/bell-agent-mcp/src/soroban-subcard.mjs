@@ -16,7 +16,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 
-export const DEFAULT_WALLET_ID = "CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2";
+export const DEFAULT_WALLET_ID = "CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS";
 export const DEFAULT_TESTNET_RPC = "https://soroban-testnet.stellar.org";
 export const DEFAULT_MAINNET_RPC = "https://mainnet.sorobanrpc.com";
 export const DEFAULT_MAX_PAY_XLM = "2.0";
