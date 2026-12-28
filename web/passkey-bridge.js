@@ -1,4 +1,4 @@
-// Bell Wallet v4.1.0 — 0-Gas Passkey Signer Bridge (FIDO2 P-256, Zero CDN)
+// Bell Wallet v4.7.0 - 0-Gas Passkey Signer Bridge (FIDO2 P-256, Zero CDN)
 // Runs on verified HTTPS RP ID (bell.astroteam.site) so iPhone Face ID, Android Fingerprint,
 // or Chrome Bluetooth Hybrid QR can register (with Proof-of-Possession) and sign capped
 // Stellar Protocol 30 secp256r1 challenges for Bell Wallet Extension.
@@ -270,7 +270,7 @@ async function runWebAuthn(preferCrossPlatform) {
       setStatus("Passkey created. Tap the button above to complete Step 2/2 biometric proof of possession.", "is-info");
       return;
     }
-    setStatus(err?.name === "NotAllowedError" ? "Passkey prompt dismissed or timed out — tap to try again." : (err?.message || String(err)), "is-danger");
+    setStatus(err?.name === "NotAllowedError" ? "Passkey prompt dismissed or timed out. Tap to try again." : (err?.message || String(err)), "is-danger");
   }
 }
 

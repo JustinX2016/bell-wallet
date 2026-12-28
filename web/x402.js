@@ -1,4 +1,4 @@
-// Bell Wallet v4.7.0 — Public x402, ATP Escrow v2 & MCP Streamable HTTP (2025-03-26) Interactive Sandbox
+// Bell Wallet v4.7.0 - Public x402, ATP Escrow v2 & MCP Streamable HTTP (2025-03-26) Interactive Sandbox
 // Zero CDN, zero inline scripts, zero .innerHTML, 100% EN/VI parity.
 import { WALLET_CONFIG } from "./config.js?v=4.7.0";
 
@@ -169,7 +169,7 @@ async function probeUrl() {
       body: parsedBody,
     }, null, 2);
     if (res.status === 402) {
-      setStatus("x4-probe-status", "HTTP 402 Payment Required — x402 challenge detected.", "is-ok");
+      setStatus("x4-probe-status", "HTTP 402 Payment Required: x402 challenge detected.", "is-ok");
     } else {
       setStatus("x4-probe-status", `HTTP ${res.status} received (not a 402 paywall).`, "is-warn");
     }
@@ -236,8 +236,8 @@ function runPreflightSim() {
   setStatus(
     "x4-sim-status",
     ok
-      ? (lang === "vi" ? "PASS — Giao dịch subcard_pay hợp lệ." : "PASS — subcard_pay preflight approved.")
-      : (lang === "vi" ? `CHẶN — ${errors[0]}` : `BLOCKED — ${errors[0]}`),
+      ? (lang === "vi" ? "PASS: Giao dịch subcard_pay hợp lệ." : "PASS: subcard_pay preflight approved.")
+      : (lang === "vi" ? `CHẶN: ${errors[0]}` : `BLOCKED: ${errors[0]}`),
     ok ? "is-ok" : "is-err",
   );
 }

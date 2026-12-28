@@ -1,4 +1,4 @@
-// Bell Wallet — Quantum-Readiness & Wallet Health Scanner (Direct Horizon + Soroban RPC)
+// Bell Wallet - Quantum-Readiness & Wallet Health Scanner (Direct Horizon + Soroban RPC)
 // Zero CDN, zero inline scripts, zero .innerHTML, 100% EN/VI parity.
 import { WALLET_CONFIG } from "./config.js?v=4.7.0";
 
@@ -114,7 +114,7 @@ function addFinding(list, status, titleEn, titleVi, descEn, descVi) {
 async function scanClassicAccount(addr, netId) {
   const net = NETS[netId];
   const res = await fetch(`${net.horizon}/accounts/${encodeURIComponent(addr)}`);
-  if (!res.ok) throw new Error(`Horizon HTTP ${res.status} — account not funded on ${netId}`);
+  if (!res.ok) throw new Error(`Horizon HTTP ${res.status}: account not funded on ${netId}`);
   const acct = await res.json();
   const signers = Array.isArray(acct.signers) ? acct.signers.filter((s) => Number(s.weight) > 0) : [];
   const thresholds = acct.thresholds || {};

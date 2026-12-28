@@ -1,4 +1,4 @@
-# Bell Wallet v4.6.0 — Chrome Web Store Submission Guide (Copy-Paste Ready)
+# Bell Wallet v4.6.0 - Chrome Web Store Submission Guide (Copy-Paste Ready)
 
 > Upload package: **`dist/bell-wallet-extension-v4.6.0-cws.zip`** (`561,165 bytes`, also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.6.0-cws.zip`, SHA-256 `3F71EE4FB6F79A134D7B551E8442077657232DADD09FEC56F0F0B1CA2D62E924`).
 > Graphic assets folder: **`store-assets/`** (refreshed from live `v4.6.0` Adena-style UI; all 24-bit RGB PNG, zero alpha on screenshots & promo tiles).
@@ -8,7 +8,7 @@
 ## 1. Store Listing Tab
 
 - **Extension Name (auto-read from `manifest.json`, 41/45 chars):**
-  `Bell Wallet — Post-Quantum Stellar Wallet`
+  `Bell Wallet - Post-Quantum Stellar Wallet`
 - **Summary (auto-read from `manifest.json`, 127/132 chars):**
   `Non-custodial Stellar wallet: Mainnet & Testnet Checking, Post-Quantum ML-DSA-44 Vault, per-asset caps & 1-TX Horizon DEX swap.`
 - **Category:** `Productivity` (or `Tools` / `Workflow & Planning`; Google recommends Productivity / Tools for Web3 wallets)
@@ -31,10 +31,10 @@ KEY FEATURES
 • Optional Seed-Removed Watch Mode (Cold-PQ) & Hardened Fast Exit: Optionally remove your ML-DSA-44 secret key from Chrome entirely so any browser compromise stays trapped inside on-chain daily caps. Full-exit supports instant ML-DSA-44 sweeps or a hardened timelocked cooldown (>= 24 hours / 17,280 ledgers) that never bypasses 2-of-3 Guardians.
 • Atomic Vault Swap (BellSwapRouter) & On-Chain Undo Send: Swap directly inside your Quantum Vault (C…) with zero lingering token allowance, verified balance deltas, slippage/deadline guards, and configurable Undo Send delay (up to 1 hour / 720 ledgers) with CAP-46 reservation protection.
 • Zero-Privilege Duress Key & Travel Mode: Configure a separate encrypted decoy slot (zero duressHash in storage) plus an optional zero-privilege on-chain DuressKey that freezes the vault even under 2-of-3 Guardians. Temporarily clamp XLM/USDC caps with Travel Mode and restore exact pre-travel settings anytime.
-• 1-TX Direct Horizon DEX Swap (XLM ⇄ USDC): Swap directly against Stellar Horizon strict-send path payments from Checking (G…) in one atomic transaction — auto-creating the USDC trustline with zero relayer dependency.
+• 1-TX Direct Horizon DEX Swap (XLM ⇄ USDC): Swap directly against Stellar Horizon strict-send path payments from Checking (G…) in one atomic transaction. The wallet creates the USDC trustline automatically with no relayer dependency.
 • Optional 0-Gas Mobile Passkey Convenience: Pair iPhone Face ID, Android Fingerprint, or Bluetooth Hybrid Passkey (FIDO2 P-256) with local WebCrypto Proof-of-Possession and on-chain User Verification (UV) for optional 0-gas within-cap daily spends and passive check-ins.
 • On-Chain Named Address Book: Save trusted contacts by name and automatically revoke trust on-chain when removing a contact under Quantum Shield.
-• Hardened Local Encryption & Session Isolation: Keys never leave your browser — protected locally with Memory-Hard 4 MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM and portable via unified encrypted .bellkey.json v3 backups. Plaintext mnemonics and ML-DSA-44 private keys never enter chrome.storage.session and are wiped on lock.
+• Hardened Local Encryption & Session Isolation: Keys stay in your browser, protected with Memory-Hard 4 MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM and portable via encrypted .bellkey.json backups. Plaintext mnemonics and ML-DSA-44 private keys never enter chrome.storage.session and are wiped on lock.
 • Direct Stellar Mainnet & Testnet RPC + Freighter-Compatible dApp Provider: Queries horizon.stellar.org and mainnet.sorobanrpc.com directly, injects window.bellWallet (and a non-clobbering Freighter shim), and verifies Chrome sender origins before opening the Pre-Flight approval window.
 
 100% OPEN SOURCE & PRIVACY-FIRST

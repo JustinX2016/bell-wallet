@@ -1,4 +1,4 @@
-// Bell Legacy v4.6.0 — Standalone Heir Claim Portal (Zero CDN, Zero innerHTML, Zero native dialogs)
+// Bell Legacy v4.7.0 - Standalone Heir Claim Portal (Zero CDN, Zero innerHTML, Zero native dialogs)
 // Supports plaintext (bell-claimkit-v1 / bell-vault-claimkit-v1 / bell-wallet-claimkit-v2)
 // and encrypted (bell-claimkit-enc-v1) .claimkit.json bundles for both Bell Wallet & Bell Vault.
 import { WALLET_CONFIG } from "./config.js?v=4.7.0";
@@ -37,7 +37,7 @@ const enc = new TextEncoder();
 
 const CK_I18N = {
   vi: {
-    page_title: "Bell Legacy — Cổng Nhận Thừa Kế",
+    page_title: "Bell Legacy - Cổng Nhận Thừa Kế",
     ck_nav_home: "Trang chủ",
     ck_nav_docs: "Tài liệu",
     ck_nav_ext: "Extension",
@@ -45,7 +45,7 @@ const CK_I18N = {
     ck_ext_on: "Extension đã sẵn sàng",
     ck_eyebrow: "BELL LEGACY · CỔNG NHẬN THỪA KẾ",
     ck_h1: "Nhận tài sản thừa kế",
-    ck_sub: "Thả file .claimkit.json, kết nối Bell Wallet Extension và xác minh bằng chứng Merkle trực tiếp trên hợp đồng Stellar — hoàn toàn cục bộ trên trình duyệt.",
+    ck_sub: "Thả file .claimkit.json, kết nối Bell Wallet Extension và xác minh bằng chứng Merkle trực tiếp trên hợp đồng Stellar. Mọi thao tác chạy ngay trong trình duyệt của bạn.",
     ck_st1: "Tải ClaimKit",
     ck_st2: "Kết nối Extension",
     ck_st3: "Xác minh & Nhận",
@@ -67,7 +67,7 @@ const CK_I18N = {
     ck_btn_ext: "Kết nối Extension",
     ck_btn_install: "Tải Extension (.zip)",
     ck_adv_sk: "Tùy chọn khẩn cấp: Nhập khóa bí mật người thừa kế (S… chỉ giữ trong RAM)",
-    ck_sk_lbl: "Khóa bí mật trực tiếp (S… — tự xóa khi đóng trang)",
+    ck_sk_lbl: "Khóa bí mật trực tiếp (S…, tự xóa khi đóng trang)",
     ck_sk_warn: "Không có khóa nào được lưu hay gửi tới máy chủ.",
     ck_s3_h: "3 · Xác minh & nhận thừa kế",
     ck_lbl_vault: "Hợp đồng Vault",
@@ -84,7 +84,7 @@ const CK_I18N = {
     ck_log_sum: "Nhật ký hoạt động & mã giao dịch",
   },
   en: {
-    page_title: "Bell Legacy — Heir Claim Portal",
+    page_title: "Bell Legacy - Heir Claim Portal",
     ck_nav_home: "Homepage",
     ck_nav_docs: "Docs",
     ck_nav_ext: "Extension",
@@ -92,7 +92,7 @@ const CK_I18N = {
     ck_ext_on: "Extension Ready",
     ck_eyebrow: "BELL LEGACY · HEIR CLAIM PORTAL",
     ck_h1: "Claim your inheritance",
-    ck_sub: "Drop your .claimkit.json file, connect your Bell Wallet Extension, and verify your Merkle proof directly against the Stellar contract — 100% locally in your browser.",
+    ck_sub: "Drop your .claimkit.json file, connect Bell Wallet Extension, and verify your Merkle proof directly against the Stellar contract. Everything runs locally in your browser.",
     ck_st1: "Load ClaimKit",
     ck_st2: "Connect Extension",
     ck_st3: "Verify & Claim",
@@ -114,7 +114,7 @@ const CK_I18N = {
     ck_btn_ext: "Connect Extension",
     ck_btn_install: "Download (.zip)",
     ck_adv_sk: "Emergency option: Use heir secret key (S…) in RAM only",
-    ck_sk_lbl: "Direct Heir Secret (S… — cleared on page close)",
+    ck_sk_lbl: "Direct Heir Secret (S…, cleared on page close)",
     ck_sk_warn: "No keys are stored or sent to any server.",
     ck_s3_h: "3 · Verify & claim",
     ck_lbl_vault: "Vault Contract",
@@ -400,8 +400,8 @@ function syncExtensionUi() {
     } else {
       extTitle.textContent = dict.ck_ext_card_t;
       extSub.textContent = state.lang === "vi"
-        ? "Chưa phát hiện Extension trên trình duyệt — tải .zip hoặc nhập khóa S… bên dưới."
-        : "Extension not detected — install .zip or use emergency secret key (S…) below.";
+        ? "Chưa phát hiện Extension trên trình duyệt. Hãy tải .zip hoặc nhập khóa S… bên dưới."
+        : "Extension not detected. Install the .zip or use the emergency secret key (S…) below.";
     }
   }
   if (btnConn) {
@@ -566,7 +566,7 @@ function populateKit(kit) {
       const opt = document.createElement("option");
       opt.value = String(idx);
       const bps = Number(h.share_bps ?? h.shareBps ?? 0);
-      opt.textContent = `${h.label || `Heir #${idx + 1}`} — ${String(h.heir || "").slice(0, 8)}… (${(bps / 100).toFixed(2)}%)`;
+      opt.textContent = `${h.label || `Heir #${idx + 1}`} - ${String(h.heir || "").slice(0, 8)}… (${(bps / 100).toFixed(2)}%)`;
       sel.appendChild(opt);
     });
     selWrap.hidden = heirs.length <= 1;
@@ -677,7 +677,7 @@ el("ck-heir-select")?.addEventListener("change", (e) => {
 
 el("btn-ck-connect-ext")?.addEventListener("click", () => runAction(async () => {
   if (!window.bellWallet?.isBellWallet) {
-    throw new Error("Bell Wallet Extension not detected — use emergency heir secret (S…) below");
+    throw new Error("Bell Wallet Extension not detected. Use the emergency heir secret (S…) below");
   }
   const acc = await window.bellWallet.requestAccess();
   const addr = String(acc?.address || acc?.publicKey || "").trim();

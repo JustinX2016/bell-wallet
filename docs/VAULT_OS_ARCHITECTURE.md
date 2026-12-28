@@ -1,53 +1,78 @@
-# Bell Vault OS v1.0 — Modular Smart-Account Architecture
+# Bell Vault OS v1.1 - Modular Smart-Account Architecture
 
-Bell Vault OS decouples Bell Wallet's monolithic smart-contract vault (`contracts/bell_wallet`, `63,999 B / 64,000 B` Soroban ceiling) into a lean, auditable **micro-kernel** plus independently upgradable **multi-tenant plugin contracts**.
+Bell Vault OS splits Bell Wallet's monolithic smart-contract vault (`contracts/bell_wallet`, `64,312 B / 65,536 B` Soroban limit) into a small **micro-kernel** plus independently upgradable **multi-tenant plugin contracts**.
 
-> Existing `v4.7.0` `bell_wallet` remains untouched and backward-compatible. Bell Vault OS ships alongside it as the extensible foundation for Adaptive Security Gravity, Canary Honeypots, Reactive Money-Pipes, Optimistic AI Escrows, and community plugins.
+> Existing `v4.7.0` `bell_wallet` remains intact and backward-compatible. Bell Vault OS ships alongside it as the foundation for Adaptive Security Gravity, Canary Honeypots, Reactive Money-Pipes, Optimistic AI Escrows, and community plugins.
 
 ## Architecture Overview
 
-```text
-+-------------------------------------------------------------------+
-|                   Apps / dApps / AI Agents (x402)                 |
-|      packages/bell-wallet-kit (SEP-43)  |  bell-vault-os-sdk      |
-+---------------------------------+---------------------------------+
-                                  |
-                                  v
-+-------------------------------------------------------------------+
-|               bell_vault_os (Micro-Kernel, 31,825 B)              |
-|  - Owner + ML-DSA-44 Post-Quantum Root Auth                       |
-|  - CustomAccountInterface (__check_auth)                          |
-|  - Module Registry Hook & Capability Bitmask Enforcer             |
-|  - Temporary-Storage Reentrancy Lock (InExec)                     |
-|  - Kernel-Enforced Per-(Module, Token) Rolling Spend Caps         |
-|  - PendingAction Delay Queue & Balance Reservation Guard          |
-|  - 2-Phase Timelocked Module Install + Emergency Uninstall        |
-|  - Self-Sovereign Timelocked WASM Upgrade + Permanent Lock        |
-+-----+------------------+--------------------+---------------------+
-      |                  |                    |
-      v                  v                    v
-+------------+  +------------------+  +------------------+
-| Module     |  | Policy Hook      |  | Guardian Plugin  |
-| Registry   |  | adaptive_policy  |  | canary_guard     |
-| (5,329 B)  |  | (6,130 B)        |  | (3,337 B)        |
-+------------+  +------------------+  +------------------+
+```mermaid
+flowchart TB
+  APP["Apps / dApps / AI Agents (x402)"]
+  SDK["bell-wallet-kit (SEP-43) & bell-vault-os-sdk"]
+  APP --> SDK
+  SDK --> KERNEL["bell_vault_os Micro-Kernel (33,576 B)"]
+
+  subgraph KERNEL_BOX["Kernel Enforcers"]
+    K1["Owner + ML-DSA-44 Root Auth"]
+    K2["__check_auth Router & Reentrancy Lock"]
+    K3["Capability Bitmask & 24h Spend Caps"]
+    K4["PendingAction Queue & Timelocked Upgrades"]
+  end
+
+  KERNEL --> K1
+  KERNEL --> REG["BellModuleRegistry (5,476 B)"]
+  KERNEL --> P1["Policy Hooks: adaptive, velocity"]
+  KERNEL --> P2["Validators: passkey, socialrec"]
+  KERNEL --> P3["Executors: x402escrow, gassponsor, moneypipes"]
+  KERNEL --> P4["Guardians: canary, socialrec"]
+```
+
+### Execution Pipeline
+
+```mermaid
+flowchart LR
+  CALL["Caller (Owner / Passkey / Agent / Keeper)"] --> AUTH["1. Validator (__check_auth)"]
+  AUTH --> PRE["2. Pre-Exec Hooks (Adaptive / Velocity)"]
+  PRE --> CAP["3. Capability Mask & 24h Spend Cap"]
+  CAP --> EXE["4. Execute or Queue PendingAction"]
+  EXE --> POST["5. Post-Exec Hooks & Freeze Check"]
+```
+
+### Agent Escrow v2 & Social Recovery Flows
+
+```mermaid
+sequenceDiagram
+  participant A as AI Agent (Sub-Card)
+  participant V as Vault OS Kernel
+  participant E as AgentEscrow v2
+  participant M as Merchant (1.2x Bond)
+  A->>E: Propose Escrow (x402 invoice)
+  E->>V: module_transfer (within cap)
+  alt Normal Delivery
+    M->>E: settle() after dispute window
+    E->>M: Release payment + Reputation++
+  else Fraud / Dispute
+    V->>E: dispute() or kill_agent()
+    E->>V: Refund buyer + 20% bond slash
+  end
 ```
 
 ## Workspace Crates & Verified WASM Sizes
 
 | Crate | Role | Optimized WASM | Testnet Contract ID |
 |---|---|---:|---|
-| `contracts/bell_vault_sdk` | Canonical `#![no_std]` ABI types, capability bitmasks, invoke helpers | `rlib` | — |
-| `contracts/bell_vault_os` | Smart-account micro-kernel & `__check_auth` router | **31,825 B** | `CBDWC5FDHXTFRCU2D2ZBT56KNWPUFYLJUFN2GOLY3B3MF6EGCCTYUU53` |
-| `contracts/bell_module_registry` | On-chain manifest check, audit tiers, revocation directory | **5,329 B** | `CA3QG4GWFWT4DNB3PMQDDKUHJ73OZWCQMZ4ALYTHEX4YIR5TF72RTZ4E` |
-| `contracts/bell_mod_adaptive_policy` | Reference multi-tenant Adaptive Security Gravity plugin | **6,130 B** | `CCH2USUZF2SCWZUNHNFXIDQUCHQKCMIHQN47SUOXWCRWPR2F7KP5PF5P` |
-| `contracts/bell_mod_canary_guard` | Reference multi-tenant Canary Honeypot guardian plugin | **3,337 B** | `CACY4O23CNUWFA6JEEGT2QGXEMYZU7VDDHVZWB4NM2LIDQBBDLWZ3VTZ` |
-| `contracts/bell_mod_agent_escrow` | ATP v2: Optimistic AI x402 Escrow, Merchant Bond (20% slash), Dual-Agent Consensus, kill-switch | **17,588 B** | `CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC` (v1: `CCLFWJ…CVAJI`) |
-| `contracts/bell_mod_passkey_validator` | WebAuthn P-256 (`0x02`, strict JSON + `signCount`) & Raw P-256 (`0x01`) validator | **7,921 B** | `CCZPCMHFYKE564OAYJPUOLZFXAEU3AJPEAF4KU22OQAP4U5F4EXLUPGY` |
-| `contracts/bell_mod_velocity_guard` | Rolling-window TX-count & volume micro-drain guard (`pre_check` + `post_check`) | **6,660 B** | `CD7DPXXCLKVLZYFDZCCFCTYN7C7T2TMDSK7SRYK4YU67DUPZURBOEBP7` |
-| `contracts/bell_mod_gas_sponsor` | Gasless USDC/token paymaster reimbursement (replay-safe nonce + Kernel spend cap) | **5,820 B** | `CANARXBY3RW6JJUQFWE2TEX5D26QKJDOI5K3B7CW66MDWCNKN7TN4OJ7` |
-| `contracts/bell_mod_money_pipes` | Reactive Money-Pipes (permissionless recurring transfers, capped keeper tip ≤5%) | **7,940 B** | `CBFJH2AUVAQHC4AKFWUUZ77ZHPVVR42FWUT56DRJRSCSDZX6UOX5VS5Z` |
-| `contracts/bell_mod_social_recovery` | Social Recovery (M-of-N guardian quorum, timelock, single-use digest, instant freeze) | **9,593 B** | `CAJW6QQ6IMIY263BQKMQ5X2XRQE7BSD2BNLPXULWPBZOFRORTUOAK3ZX` |
+| `contracts/bell_vault_sdk` | Canonical `#![no_std]` ABI types, capability bitmasks, invoke helpers | `rlib` | N/A |
+| `contracts/bell_vault_os` | Smart-account micro-kernel & `__check_auth` router (v1.1) | **33,576 B** | `CBIJR25ECCD3QXLBXW34I4BRYMPTAHSOLG46QGBWRWWAYVYV2IHDD72U` |
+| `contracts/bell_module_registry` | On-chain manifest check, audit tiers, revocation directory (v1.1) | **5,476 B** | `CCP6DIEIX6FMFJAMUTHHWNMZAAZ7HXLWUVI3NYXS7YA6MRWQ7VMBGVPD` |
+| `contracts/bell_mod_adaptive_policy` | Reference multi-tenant Adaptive Security Gravity plugin | **6,413 B** | `CDUK2UQPOCNWSBQM5WAVQ66WX57NCHK2ZPZQFZK57D4A7QFJJWLFR5D3` |
+| `contracts/bell_mod_canary_guard` | Reference multi-tenant Canary Honeypot guardian plugin | **3,445 B** | `CC5NKVNLQG4VR5V7L6VNRY6OUBV3XAIFOZ7IPPH46CX53TVDPDRLVNQQ` |
+| `contracts/bell_mod_agent_escrow` | ATP v2: Optimistic AI x402 Escrow, Merchant Bond (20% slash), Dual-Agent Consensus, kill-switch | **18,050 B** | `CDQH37F6UGZ3ZGKVRZVW7GP5RO4YYOUKW3HUEWCIO2UGNW7PISUVILMC` |
+| `contracts/bell_mod_passkey_validator` | WebAuthn P-256 (`0x02`, strict JSON + `signCount`) & Raw P-256 (`0x01` + `network_id`) validator | **8,654 B** | `CARHNE2LTWHMSVTXBLNTUMBJUNGYEF6DT2X5VM5WZLK4ZFFNGPMFZ6YK` |
+| `contracts/bell_mod_velocity_guard` | Rolling-window TX-count & volume micro-drain guard (`pre_check` + `post_check`) | **8,544 B** | `CAGYREVM2EFUEKGYQKZME2LRLK42JDXNDAQREAKK7QUB4RI4ZL42OVDI` |
+| `contracts/bell_mod_gas_sponsor` | Gasless USDC/token paymaster reimbursement (replay-safe nonce + Kernel spend cap) | **5,951 B** | `CA55LJQZGXMOMSTHLJPRSW3O6SE72ER7JNYOOSHYCRTEFPMJJMFSYXLB` |
+| `contracts/bell_mod_money_pipes` | Reactive Money-Pipes (permissionless recurring transfers, capped keeper tip ≤5%) | **8,350 B** | `CBHFVOSYJG7S5JYYNAR2CMSKVCQB6Y5LRBQ4TIFRXTRGP5VY522ZOTVQ` |
+| `contracts/bell_mod_social_recovery` | Social Recovery v2 (M-of-N guardian quorum, `CAP_RECOVERY`, timelock, instant freeze) | **10,832 B** | `CDK7ABGJW2F23MRRQYLTAG3F6DV6B5TNLONH2S34LZIMVKMKZLIUC6LK` |
 
 Plugin sandbox instances (live Testnet):
 - Round 1 (`velocity` + `passkey` + `x402escrow v1` dispute refund): `CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY`
@@ -55,7 +80,7 @@ Plugin sandbox instances (live Testnet):
 - Package C (`moneypipes` keeper run + `socialrec` 2-of-3 quorum & freeze): `CABXJ4XZMMI4YBMAGZPITKDQRKXX5RRAHW5D7KTHQNZR4DX5KN4SDDYP`
 
 Companion Client Tools:
-- **Vault OS Plugin Store** (`web/plugins/`, reads live `BellModuleRegistry` with 9 audited modules).
+- **Vault OS Plugin Store** (`web/plugins/`, reads live `BellModuleRegistry` with 8 internally tested modules).
 - **Quantum-Readiness & Wallet Health Scanner** (`web/scanner.html`, audits any `G…` or `C…` address live).
 - **Air-Gapped Quantum Cold Signer** (`web/cold-signer.html`, strict `connect-src 'none'` offline CSP, RAM-only ML-DSA-44 + low-S P-256 Tag `0x01`).
 - **Pre-Sign Risk Radar** (`extension/modules/risk-radar.js` wired into `extension/approve.html`).

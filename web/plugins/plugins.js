@@ -1,4 +1,4 @@
-// Bell Vault OS — Live On-Chain Plugin Store & Config Simulator
+// Bell Vault OS - Live On-Chain Plugin Store & Config Simulator
 // Zero CDN, zero inline scripts, zero .innerHTML, 100% EN/VI parity.
 import { WALLET_CONFIG } from "../config.js?v=4.7.0";
 
@@ -370,7 +370,7 @@ function updateInspectorCode(entry) {
       return;
     }
     const hex = toHex(res.bytes);
-    el("ps-out-hex").textContent = hex || "(empty — configure after install)";
+    el("ps-out-hex").textContent = hex || "(empty: configure after install)";
     const kernelId = WALLET_CONFIG?.vaultOs?.kernelId || "<KERNEL_ID>";
     el("ps-out-cli").textContent = [
       "stellar contract invoke \\",
@@ -384,7 +384,7 @@ function updateInspectorCode(entry) {
     return;
   }
   const hex = toHex(res);
-  el("ps-out-hex").textContent = hex || "(empty — configure after install)";
+  el("ps-out-hex").textContent = hex || "(empty: configure after install)";
   const kernelId = WALLET_CONFIG?.vaultOs?.kernelId || "<KERNEL_ID>";
   el("ps-out-cli").textContent = [
     "stellar contract invoke \\",

@@ -1,4 +1,4 @@
-# Bell Wallet v4.6.0 — Privacy Policy (Chrome Web Store)
+# Bell Wallet v4.6.0 - Privacy Policy (Chrome Web Store)
 
 **Last Updated:** 2026-12-28  
 **Live URL:** https://bell.astroteam.site/wallet/privacy.html  
@@ -28,7 +28,7 @@ Bell Wallet queries Stellar public networks directly and contacts external endpo
 - **`storage`**: Stores the user's locally encrypted vault metadata, selected network (Mainnet/Testnet), display language preference (EN/VI), auto-lock timeout, named address book, and the list of website origins the user explicitly approved via `window.bellWallet.requestAccess()`.
 - **`alarms`**: Automatically locks the unlocked extension session and wipes in-memory state after the user-configured inactivity period (default: 15 minutes).
 - **`host_permissions` (`horizon.stellar.org`, `mainnet.sorobanrpc.com`, `soroban-testnet.stellar.org`, `horizon-testnet.stellar.org`, `friendbot.stellar.org`, `bell.astroteam.site`)**: Enables direct Stellar Mainnet & Testnet RPC/Horizon queries and optional 0-gas Passkey Bridge relays.
-- **`content_scripts` (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`)**: Injects the lightweight `window.bellWallet` (and non-clobbering Freighter shim) provider object so Stellar dApps can request user-approved connections and transaction signatures — matching standard Web3 wallet architecture. Internal IPC validates Chrome's trusted `sender.id` and `sender.url`; the content script does **not** read page forms, passwords, browsing history, or personal webpage content.
+- **`content_scripts` (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`)**: Injects the lightweight `window.bellWallet` (and non-clobbering Freighter shim) provider object so Stellar dApps can request user-approved connections and transaction signatures, matching standard Web3 wallet architecture. Internal IPC validates Chrome's trusted `sender.id` and `sender.url`; the content script does **not** read page forms, passwords, browsing history, or personal webpage content.
 
 ## 5. Mobile & Retired Web App Status
 - The legacy Web PWA (`/wallet/app/`) has been retired and redirects (`301`) to https://bell.astroteam.site/wallet/.
