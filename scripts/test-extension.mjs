@@ -25,7 +25,9 @@ import {
 import {
   computeMerkleTree,
   deriveDeterministicVaultSalt,
+  getDirectActivity,
   getNet,
+  isV45VaultStatus,
   predictContractId,
 } from "../web/soroban-client.js";
 import {
@@ -491,6 +493,109 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf}`);
   await assert.rejects(() => decryptClaimKit({ ...encKit, walletId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4" }, "LegacyPass#2026"), "tampered walletId AAD must fail decryptClaimKit");
   await assert.rejects(() => decryptClaimKit({ ...encKit, root: "0".repeat(64) }, "LegacyPass#2026"), "tampered root AAD must fail decryptClaimKit");
   console.log("CLAIMKIT_ENC_OK roundtrip=OK wrongPass=REJECT tamperedAad=REJECT minLen=6");
+
+  // 9h. v4.5.1 regression tests: isV45VaultStatus, getDirectActivity/topics/asset_balance_changes, activityIsNoise
+  assert.equal(isV45VaultStatus({ mode: 1 }), false, "pre-v4.5 status without swap_router_set must be detected as legacy");
+  assert.equal(isV45VaultStatus(null), false, "null status must not be v4.5");
+  assert.equal(isV45VaultStatus({ mode: 1, swap_router_set: false }), true, "v4.5 status with swap_router_set=false must be detected as v4.5");
+  assert.equal(isV45VaultStatus({ mode: 1, swap_router_set: true }), true, "v4.5 status with swap_router_set=true must be detected as v4.5");
+
+  const scSrc = readFileSync(path.join(webDir, "soroban-client.js"), "utf8");
+  for (const topic of ["sent", "swapped", "pending_send", "subcard_paid", "yield_moved", "checked_in", "duress"]) {
+    assert.ok(scSrc.includes(topic), `soroban-client.js must handle bell_wallet topic '${topic}'`);
+  }
+  assert.ok(scSrc.includes("asset_balance_changes"), "soroban-client.js must parse Horizon asset_balance_changes");
+
+  // Mock fetch test for getDirectActivity parsing asset_balance_changes + bell_wallet topics
+  const prevFetch = globalThis.fetch;
+  try {
+    const testOwner = sampleAcct;
+    const testVault = sampleContract;
+    const swapHash = "a".repeat(64);
+    const depHash = "b".repeat(64);
+    const pendingHash = "c".repeat(64);
+    const mockSymbolB64 = (sym) => {
+      // Minimal ScVal XDR for scvSymbol (type=15, len u32, ascii bytes padded to 4)
+      const s = Buffer.from(sym, "ascii");
+      const pad = (4 - (s.length % 4)) % 4;
+      const buf = Buffer.alloc(8 + s.length + pad);
+      buf.writeUInt32BE(15, 0);
+      buf.writeUInt32BE(s.length, 4);
+      s.copy(buf, 8);
+      return buf.toString("base64");
+    };
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      if (u.includes("/operations?")) {
+        return new Response(JSON.stringify({
+          _embedded: {
+            records: [
+              {
+                type: "invoke_host_function",
+                function: "HostFunctionTypeInvokeContract",
+                transaction_hash: swapHash,
+                created_at: "2026-12-28T03:00:00Z",
+                transaction_successful: true,
+                asset_balance_changes: [
+                  { asset_type: "native", type: "transfer", from: testVault, to: "CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR", amount: "10.0000000" },
+                  { asset_type: "credit_alphanum4", asset_code: "USDC", type: "transfer", from: "CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR", to: testVault, amount: "1.8100000" },
+                ],
+              },
+              {
+                type: "invoke_host_function",
+                function: "HostFunctionTypeInvokeContract",
+                transaction_hash: depHash,
+                created_at: "2026-12-28T02:55:00Z",
+                transaction_successful: true,
+                asset_balance_changes: [
+                  { asset_type: "native", type: "transfer", from: testOwner, to: testVault, amount: "25.0000000" },
+                ],
+              },
+            ],
+          },
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      const body = init?.body ? JSON.parse(init.body) : {};
+      if (body.method === "getLatestLedger") {
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { sequence: 50000 } }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (body.method === "getEvents") {
+        return new Response(JSON.stringify({
+          jsonrpc: "2.0",
+          id: body.id,
+          result: {
+            events: [
+              { txHash: pendingHash, ledger: 49999, ledgerClosedAt: "2026-12-28T03:05:00Z", topic: [mockSymbolB64("checked_in")] },
+              { txHash: pendingHash, ledger: 49999, ledgerClosedAt: "2026-12-28T03:05:00Z", topic: [mockSymbolB64("pending_send")] },
+              { txHash: swapHash, ledger: 49990, ledgerClosedAt: "2026-12-28T03:00:00Z", topic: [mockSymbolB64("swapped")] },
+            ],
+            cursor: "",
+          },
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response("{}", { status: 200 });
+    };
+    const act = await getDirectActivity(testOwner, testVault, "testnet", 15);
+    const swapRow = act.find((x) => x.hash === swapHash);
+    const depRow = act.find((x) => x.hash === depHash);
+    const pendRow = act.find((x) => x.hash === pendingHash);
+    assert.ok(swapRow && swapRow.direction === "swap" && swapRow.amount === "1.8100000" && swapRow.asset === "USDC", `getDirectActivity must preserve swap asset_balance_changes (got ${JSON.stringify(swapRow)})`);
+    assert.ok(depRow && depRow.type === "deposit" && depRow.amount === "25.0000000" && depRow.asset === "XLM", `getDirectActivity must parse deposit asset_balance_changes (got ${JSON.stringify(depRow)})`);
+    assert.ok(pendRow && pendRow.type === "pending_send", `getDirectActivity must prefer pending_send over checked_in on same txHash (got ${JSON.stringify(pendRow)})`);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+
+  // Extract and execute extension/popup.js activityIsNoise logic directly
+  const extPopSrc = readFileSync(path.join(extDir, "popup.js"), "utf8");
+  const noiseMatch = extPopSrc.match(/function activityIsNoise\(ev\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(noiseMatch, "extension/popup.js must define activityIsNoise(ev)");
+  const activityIsNoiseFn = new Function(`${noiseMatch[0]}; return activityIsNoise;`)();
+  assert.equal(activityIsNoiseFn({ session: true, kind: "trustline", title: "Enabled Trustline", amountText: "" }), false, "activityIsNoise must NEVER hide ev.session === true");
+  assert.equal(activityIsNoiseFn({ session: true, kind: "vault_action", title: "Connect Router", amountText: "" }), false, "activityIsNoise must NEVER hide session vault_action");
+  assert.equal(activityIsNoiseFn({ session: false, kind: "vault_action", title: "Quantum Vault Call", amountText: "" }), false, "activityIsNoise must NEVER hide vault_action rows");
+  assert.equal(activityIsNoiseFn({ session: false, kind: "trustline", title: "Enabled USDC Trustline", amountText: "" }), true, "activityIsNoise should still hide empty trustline noise");
+  console.log("V451_REGRESSION_OK isV45VaultStatus=OK directActivity=OK activityIsNoise=OK");
 }
 
 // 8. Verify Chrome Web Store Store Assets (PNG IHDR dimensions + 24-bit RGB no-alpha) & Documentation

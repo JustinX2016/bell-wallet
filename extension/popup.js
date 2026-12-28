@@ -70,6 +70,7 @@ import {
   getNet,
   getVaultSwapQuote,
   i128be,
+  isV45VaultStatus,
   predictContractId,
   scAddr,
   scBool,
@@ -485,6 +486,19 @@ function recordSessionTx(label, hash) {
     network: state.networkId,
     ts: Date.now(),
   });
+  if (state.sessionTxs.length > 25) state.sessionTxs.length = 25;
+  try {
+    chrome.storage.session.set({ bellSessionTxs: state.sessionTxs.slice(0, 25) }).catch(() => {});
+  } catch { /* session storage unavailable */ }
+  const norm = normaliseSessionTx(state.sessionTxs[0]);
+  if (norm && Array.isArray(state.activityEvents)) {
+    state.activityEvents = mergeActivityEvents([norm, ...state.activityEvents]).slice(0, ACTIVITY_LIMIT);
+    state.activityState = state.activityEvents.length ? "ok" : state.activityState;
+  }
+  renderActivityFeed();
+  if (el("v-activity")?.classList.contains("active")) {
+    refreshActivity();
+  }
 }
 
 // ---------- UI Rendering: Topbar, Unified Net Worth, Dual-Bucket Cards ----------
@@ -1781,6 +1795,29 @@ async function activateQuantumVaultFlow(initialDepositXlm = 0) {
   state.coldPqMode = false;
   state.hasPqKey = true;
 
+  // v4.5.1: auto-connect Swap Router on newly initialized Quantum Vaults (non-fatal)
+  const defaultRouterId = String(WALLET_CONFIG.swapRouterId || "").trim();
+  if (/^C[A-Z2-7]{55}$/.test(defaultRouterId) && !alreadyInit) {
+    try {
+      const freshSt = await simRead(S, predictedCid, "status", [], net);
+      if (isV45VaultStatus(freshSt) && !freshSt.swap_router_set) {
+        let rSigVal = S.xdr.ScVal.scvVoid();
+        if (Number(freshSt.mode) === 1 && pqSkHex) {
+          const rMsg = await walletMsg(predictedCid, ACT_SET_SWAP_ROUTER, BigInt(freshSt.nonce), enc.encode(defaultRouterId), net.passphrase);
+          rSigVal = scBytes(ml_dsa44.sign(rMsg, fromHex(pqSkHex), { context: CONTEXT_BYTES }));
+        }
+        const { hash: rHash } = await submitSorobanTx(
+          S,
+          kp,
+          [new S.Contract(predictedCid).call("set_swap_router", scAddr(defaultRouterId), rSigVal)],
+          "Connect Swap Router",
+          net,
+        );
+        recordSessionTx("Connect Swap Router", rHash);
+      }
+    } catch { /* non-fatal: user can connect router later from Swap view */ }
+  }
+
   if (initialDepositXlm > 0) {
     const depStroops = BigInt(Math.round(initialDepositXlm * 1e7));
     const { hash: fundHash } = await submitSorobanTx(
@@ -1932,6 +1969,20 @@ function activityCounterpartyLabel(addr) {
 // Contract-event topics that unambiguously move value in or out of the vault. A deposit into the
 // user's own vault is "self" (net-worth neutral internal move), not income.
 const ACTIVITY_VAULT_DIR = Object.freeze({
+  sent: "out",
+  received: "in",
+  swapped: "out",
+  pending_send: "out",
+  subcard_paid: "out",
+  yield_moved: "self",
+  checked_in: "self",
+  shield: "self",
+  frozen: "self",
+  duress: "self",
+  exit_req: "out",
+  exit_done: "out",
+  rec_prop: "self",
+  rec_exec: "self",
   deposit: "self",
   yield_deposit: "self",
   claim: "in",
@@ -1945,8 +1996,10 @@ const ACTIVITY_VAULT_DIR = Object.freeze({
 });
 
 function activityEventKind(type, direction, source) {
-  const t = String(type || "");
-  if (t === "swap" || /path_payment/.test(t)) return "swap";
+  const t = String(type || "").toLowerCase();
+  if (t === "swapped" || t === "swap" || /path_payment/.test(t)) return "swap";
+  if (t === "received") return "receive";
+  if (t === "sent") return "send";
   if (t === "payment") return direction === "in" ? "receive" : "send";
   if (t === "change_trust") return "trustline";
   if (t === "create_account") return "create_account";
@@ -1956,10 +2009,22 @@ function activityEventKind(type, direction, source) {
   return "other";
 }
 
-// A row with no amount and no real money movement (generic contract call / trustline) is noise in
-// a wallet history: hide it instead of padding the feed with "Quantum Vault Call" entries.
+// Keep every real transaction (Standard, Quantum Vault, session echoes, v4.5 actions) visible.
+// Only drop pure zero-amount trustline clutter.
 function activityIsNoise(ev) {
-  return (ev.kind === "trustline" || ev.kind === "vault_call" || ev.kind === "other") && !ev.amountText;
+  if (!ev) return true;
+  if (ev.session) return false;
+  if (
+    ev.kind === "vault_action"
+    || ev.kind === "deposit"
+    || ev.kind === "swap"
+    || ev.kind === "send"
+    || ev.kind === "receive"
+    || ev.kind === "create_account"
+  ) {
+    return false;
+  }
+  return ev.kind === "trustline" && !ev.amountText;
 }
 
 // v4.4.0 wallet scope: one feed, explicit Standard (G…) vs Quantum Vault (C…) scope.
@@ -2021,7 +2086,7 @@ function normaliseSessionTx(s) {
   if (!hash || !ts) return null;
   const title = String(s.label || "").trim() || "Transaction";
   const isDeposit = /deposit/i.test(title);
-  const isVault = isDeposit || /vault|pq spend|0-gas|instant exit/i.test(title);
+  const isVault = isDeposit || /router|undo|delay|duress|legacy|heir|sub-card|subcard|passkey|shield|freeze|unfreeze|check-in|travel|vault|pq spend|0-gas|instant exit/i.test(title);
   // A deposit into the user's own vault is an internal move: "self", never "in" (income).
   const direction = isDeposit
     ? "self"
@@ -2404,6 +2469,15 @@ function swapVaultState() {
   if (!SWAP_VAULT_USABLE) {
     return { usable: false, routerSet: false, kind: "unavailable", reason: te("swap_vault_off_p") };
   }
+  if (!isV45VaultStatus(state.status)) {
+    return {
+      usable: false,
+      routerSet: false,
+      legacyVault: true,
+      kind: "legacy-vault",
+      reason: te("swap_vault_legacy_p"),
+    };
+  }
   const routerSet = Boolean(state.status.swap_router_set);
   return {
     usable: true,
@@ -2452,21 +2526,33 @@ function renderSwapSourceUi() {
   // (unavailable | no-vault | frozen) with translated copy; reveal exactly one of them.
   const note = ensureSwapSourceNote();
   if (note) {
-    note.classList.toggle("hidden", vault.usable);
+    note.classList.toggle("hidden", vault.usable || Boolean(vault.legacyVault));
     const panels = note.querySelectorAll("[data-swap-note]");
     if (panels.length) {
       const head = note.querySelector(".swap-note-h");
       if (head) head.classList.toggle("hidden", (vault.kind || "unavailable") !== "unavailable");
       panels.forEach((p) => {
-        p.classList.toggle("hidden", vault.usable || (p.dataset.swapNote || "") !== (vault.kind || "unavailable"));
+        p.classList.toggle("hidden", vault.usable || Boolean(vault.legacyVault) || (p.dataset.swapNote || "") !== (vault.kind || "unavailable"));
       });
     } else {
-      note.textContent = vault.usable ? "" : vault.reason;
+      note.textContent = vault.usable || vault.legacyVault ? "" : vault.reason;
     }
   }
 
   const routerBox = el("swap-router-setup");
-  if (routerBox) routerBox.classList.toggle("hidden", !(state.swapFrom === "vault" && vault.usable && !vault.routerSet));
+  const showRouterSetup = Boolean(
+    vault.legacyVault
+    || (state.swapFrom === "vault" && vault.usable && !vault.routerSet)
+  );
+  if (routerBox) routerBox.classList.toggle("hidden", !showRouterSetup);
+  const routerCopy = el("swap-router-setup-p");
+  if (routerCopy) {
+    routerCopy.textContent = vault.legacyVault ? te("swap_vault_legacy_p") : te("swap_vault_no_router");
+  }
+  const routerBtn = el("btn-swap-connect-router");
+  if (routerBtn) {
+    routerBtn.textContent = vault.legacyVault ? te("btn_upgrade_v45_vault") : te("btn_swap_connect_router");
+  }
   const twoFaHint = el("swap-vault-2fa-hint");
   if (twoFaHint) {
     const need2fa = Boolean(state.swapFrom === "vault" && vault.usable && state.status?.passkey_enabled && Number(state.status?.passkey_policy || 0) === PASSKEY_POLICY_REQUIRED_2FA);
@@ -4377,7 +4463,10 @@ async function boot() {
   renderSwapSourceUi();
   renderNetworkPill();
 
-  const sess = await chrome.storage.session.get(["activeWallet", "sessionAccounts"]);
+  const sess = await chrome.storage.session.get(["activeWallet", "sessionAccounts", "bellSessionTxs"]);
+  if (Array.isArray(sess.bellSessionTxs)) {
+    state.sessionTxs = sess.bellSessionTxs.slice(0, 25);
+  }
   if (Array.isArray(sess.sessionAccounts) && sess.sessionAccounts.length) {
     state.accounts = mergeVaultAccounts([], sess.sessionAccounts);
   }
@@ -4493,11 +4582,150 @@ async function applyDecoySession(decoy) {
   triggerSilentDuressLock(decoy);
 }
 
-// 1. Vault Swap Router Connection
+// 1. Vault Swap Router Connection & Non-Destructive v4.5 Vault Upgrade
+async function upgradeToV45Vault() {
+  const net = activeNet();
+  if (!net.supportsQuantumVault) throw new Error("Quantum Vaults are only available on Testnet.");
+  if (!state.ownerPub) throw new Error("Create or unlock a wallet first.");
+  const oldVaultId = state.walletId || "";
+  const nextIndex = Number(state.vaultIndex || 0) + 1;
+  const routerId = String(WALLET_CONFIG.swapRouterId || "").trim();
+  const dailyDefault = 100;
+  const untrustedDefault = 25;
+
+  const { passcode } = await authorizeTx({
+    badge: "UPGRADE TO V4.5 VAULT",
+    title: "Deploy v4.5 Quantum Vault",
+    rows: [
+      ...(oldVaultId ? [["Old Vault (Safe)", shortAddr(oldVaultId)]] : []),
+      ["New Vault Index", `#${nextIndex}`],
+      ["Swap Router", /^C[A-Z2-7]{55}$/.test(routerId) ? shortAddr(routerId) : "Optional"],
+      ["Caps (XLM)", `${dailyDefault} daily / ${untrustedDefault} unknown`],
+    ],
+    requirePasscode: !state.ownerSecret || !state.pqSkHex,
+    policyTitle: "Non-Destructive Upgrade",
+    policyDesc: "Your previous Vault remains completely safe and untouched so you can transfer funds out anytime. Deploys a new deterministic v4.5.1 Quantum Vault with Swap Router, Undo Send & Duress Key support.",
+    okLabel: te("btn_upgrade_v45_vault"),
+  });
+
+  const S = sdk();
+  const kp = await ownerKeypair(passcode);
+  const salt = await deriveDeterministicVaultSalt(kp.publicKey(), nextIndex);
+  const predictedCid = predictContractId(S, kp.publicKey(), salt, net.passphrase);
+
+  let pqPkHex = state.pqPkHex;
+  let pqSkHex = state.pqSkHex;
+  let pqSeedHex = state.pqSeedHex;
+  try {
+    const { account } = await unlockAccountSecretFromVault(passcode);
+    if (account?.mnemonic) {
+      const seed = await derivePqSeedFromMnemonic(account.mnemonic, nextIndex);
+      const pq = ml_dsa44.keygen(seed);
+      pqSeedHex = toHex(seed);
+      pqPkHex = toHex(pq.publicKey);
+      pqSkHex = toHex(pq.secretKey);
+    } else if ((!pqPkHex || !pqSkHex) && account?.pqPkHex && account?.pqSkHex) {
+      pqPkHex = account.pqPkHex;
+      pqSkHex = account.pqSkHex;
+      pqSeedHex = account.pqSeedHex || "";
+    }
+  } catch { /* fallback below */ }
+  if (!pqPkHex || !pqSkHex) {
+    const seed = crypto.getRandomValues(new Uint8Array(32));
+    const pq = ml_dsa44.keygen(seed);
+    pqSeedHex = toHex(seed);
+    pqPkHex = toHex(pq.publicKey);
+    pqSkHex = toHex(pq.secretKey);
+  }
+
+  let alreadyInit = false;
+  try {
+    const existingSt = await simRead(S, predictedCid, "status", [], net);
+    if (existingSt && existingSt.owner) alreadyInit = true;
+  } catch { /* not deployed yet */ }
+
+  if (!alreadyInit) {
+    toast("Deploying v4.5 Quantum Vault…");
+    try {
+      const { hash: depHash } = await submitSorobanTx(
+        S,
+        kp,
+        [S.Operation.createCustomContract({ address: new S.Address(kp.publicKey()), wasmHash: fromHex(WALLET_CONFIG.wasmHash), salt })],
+        "Deploy v4.5 Quantum Vault",
+        net,
+      );
+      recordSessionTx("Deploy v4.5 Quantum Vault", depHash);
+    } catch (e) {
+      if (!/already exists|existing/i.test(String(e.message || e))) throw e;
+    }
+
+    toast("Initializing v4.5 Quantum Shield…");
+    const dailyStroops = BigInt(Math.round(dailyDefault * 1e7));
+    const untrustedStroops = BigInt(Math.round(untrustedDefault * 1e7));
+    const { hash: initHash } = await submitSorobanTx(
+      S,
+      kp,
+      [new S.Contract(predictedCid).call(
+        "init_shielded",
+        scAddr(kp.publicKey()),
+        scAddr(WALLET_CONFIG.circleUsdcSac),
+        scAddr(WALLET_CONFIG.nativeSac),
+        scBytes(fromHex(pqPkHex)),
+        scI128(dailyStroops),
+        scI128(untrustedStroops),
+        scU32(17280),
+        scU32(MIN_EXIT_COOLDOWN),
+      )],
+      "Init v4.5 Quantum Shield",
+      net,
+    );
+    recordSessionTx("Init v4.5 Quantum Shield", initHash);
+  }
+
+  if (/^C[A-Z2-7]{55}$/.test(routerId)) {
+    try {
+      const freshSt = await simRead(S, predictedCid, "status", [], net);
+      if (isV45VaultStatus(freshSt) && !freshSt.swap_router_set) {
+        let rSigVal = S.xdr.ScVal.scvVoid();
+        if (Number(freshSt.mode) === 1 && pqSkHex) {
+          const rMsg = await walletMsg(predictedCid, ACT_SET_SWAP_ROUTER, BigInt(freshSt.nonce), enc.encode(routerId), net.passphrase);
+          rSigVal = scBytes(ml_dsa44.sign(rMsg, fromHex(pqSkHex), { context: CONTEXT_BYTES }));
+        }
+        const { hash: rHash } = await submitSorobanTx(
+          S,
+          kp,
+          [new S.Contract(predictedCid).call("set_swap_router", scAddr(routerId), rSigVal)],
+          "Connect Swap Router",
+          net,
+        );
+        recordSessionTx("Connect Swap Router", rHash);
+      }
+    } catch { /* non-fatal: user can connect router from Swap view */ }
+  }
+
+  state.walletId = predictedCid;
+  state.vaultIndex = nextIndex;
+  state.pqPkHex = pqPkHex;
+  state.pqSkHex = pqSkHex;
+  state.pqSeedHex = pqSeedHex;
+  state.coldPqMode = false;
+  state.hasPqKey = true;
+
+  await persistActiveVault("Save upgraded v4.5 Quantum Vault.", null, passcode);
+  await refreshAll();
+  await refreshSwapQuote();
+  toast(`✓ v4.5 Quantum Vault ready (${shortAddr(predictedCid)})`);
+}
+
 el("btn-swap-connect-router")?.addEventListener("click", () => guard(async () => {
   const net = activeNet();
   const S = sdk();
   if (!state.walletId || !net.supportsQuantumVault) throw new Error("Activate a Quantum Vault on Testnet first.");
+  const st = await simRead(S, state.walletId, "status", [], net);
+  if (!isV45VaultStatus(st)) {
+    await upgradeToV45Vault();
+    return;
+  }
   let routerId = String(WALLET_CONFIG.swapRouterId || "").trim();
   if (!/^C[A-Z2-7]{55}$/.test(routerId)) {
     const entered = await openModal({
@@ -4512,7 +4740,6 @@ el("btn-swap-connect-router")?.addEventListener("click", () => guard(async () =>
     routerId = entered.trim();
   }
   if (!/^C[A-Z2-7]{55}$/.test(routerId)) throw new Error("Invalid C… swap router contract ID.");
-  const st = await simRead(S, state.walletId, "status", [], net);
   const shield = Number(st.mode) === 1;
   const { passcode } = await authorizeTx({
     badge: "CONNECT SWAP ROUTER",
@@ -4619,6 +4846,9 @@ el("btn-save-undo-delay")?.addEventListener("click", () => guard(async () => {
     throw new Error(`Undo delay must be 0–${MAX_UNDO_DELAY} ledgers`);
   }
   const st = await simRead(S, state.walletId, "status", [], net);
+  if (!isV45VaultStatus(st)) {
+    throw new Error(te("v45_vault_required"));
+  }
   const shield = Number(st.mode) === 1;
   const { passcode } = await authorizeTx({
     badge: "UNDO SEND DELAY",
@@ -4947,6 +5177,9 @@ el("btn-save-stealth-pin")?.addEventListener("click", () => guard(async () => {
   const net = activeNet();
   const S = sdk();
   const st = await simRead(S, state.walletId, "status", [], net);
+  if (!isV45VaultStatus(st)) {
+    throw new Error(te("v45_vault_required"));
+  }
   const shield = Number(st.mode) === 1;
   const { passcode } = await authorizeTx({
     badge: "ARM DURESS PIN",

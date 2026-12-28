@@ -517,6 +517,10 @@ export async function discoverVaultsForOwner(S, ownerPub, rpcUrl, horizonUrl, pa
 
 // ---------- Direct Soroban RPC & Horizon Transaction Helpers ----------
 
+export function isV45VaultStatus(st) {
+  return Boolean(st && typeof st.swap_router_set === "boolean");
+}
+
 export async function simRead(S, walletId, method, args = [], net = NETWORKS.testnet) {
   let sdkArg = S;
   let widArg = walletId;
@@ -876,7 +880,20 @@ function decodeScValSymbolBase64(xdrB64) {
 function formatVaultEventTitle(topic) {
   const t = String(topic || "").toLowerCase();
   const map = {
+    sent: "Vault Send",
+    received: "Vault Received",
+    checked_in: "Vault Check-In",
+    yield_moved: "Vault Yield Transfer",
+    exit_req: "Fast Exit Requested",
+    exit_done: "Vault Exit Completed",
+    subcard_paid: "Agent Sub-Card Payment",
+    swapped: "Vault Swap",
+    pending_send: "Pending Send",
+    duress: "Duress Lock Alert",
     shield: "Quantum Shield Updated",
+    frozen: "Vault Frozen",
+    rec_prop: "Recovery Proposed",
+    rec_exec: "Recovery Executed",
     send: "Vault Send",
     send_pq: "Vault PQ Spend (ML-DSA-44)",
     deposit: "Deposit to Quantum Vault",
@@ -888,17 +905,18 @@ function formatVaultEventTitle(topic) {
     limit: "Spending Cap Updated",
     trusted: "Trusted Contact Updated",
     rotate: "Key Rotated",
-    swapped: "Vault Swap",
-    pending_send: "Pending Send",
-    duress: "Duress Lock Alert",
-    subcard_paid: "Agent Sub-Card Payment",
   };
   if (map[t]) return map[t];
   if (!t) return "Quantum Vault Event";
   return `Vault · ${t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}`;
 }
 
-function mapHorizonOp(op, ownerPub) {
+function horizonAssetLabel(entry) {
+  if (!entry) return "ASSET";
+  return entry.asset_type === "native" ? "XLM" : (entry.asset_code || "ASSET");
+}
+
+function mapHorizonOp(op, ownerPub, walletId = "") {
   const hash = op.transaction_hash || "";
   const createdAt = op.created_at || "";
   const ts = Date.parse(createdAt) || 0;
@@ -976,21 +994,91 @@ function mapHorizonOp(op, ownerPub) {
   }
   if (type === "invoke_host_function") {
     const fn = String(op.function || "");
-    const title = /CreateContract/i.test(fn)
+    let evType = "invoke_host_function";
+    let title = /CreateContract/i.test(fn)
       ? "Deploy Quantum Vault"
       : /UploadContractWasm/i.test(fn)
         ? "Upload Contract Wasm"
         : "Quantum Vault Call";
+    let amount = "";
+    let asset = "";
+    let direction = "contract";
+    let counterparty = "";
+
+    const rawChanges = Array.isArray(op.asset_balance_changes) ? op.asset_balance_changes : [];
+    const transfers = rawChanges.filter((c) => {
+      const ct = String(c?.type || "").toLowerCase();
+      return (ct === "transfer" || ct === "mint" || ct === "burn") && c?.amount != null && Number(c.amount) > 0;
+    });
+
+    const wid = String(walletId || "").trim();
+    const outLeg = wid ? transfers.find((c) => c.from === wid) : null;
+    const inLeg = wid ? transfers.find((c) => c.to === wid) : null;
+
+    if (outLeg && inLeg && horizonAssetLabel(outLeg) !== horizonAssetLabel(inLeg)) {
+      const outAsset = horizonAssetLabel(outLeg);
+      const inAsset = horizonAssetLabel(inLeg);
+      const outAmt = Number(outLeg.amount || 0).toFixed(2);
+      const inAmt = Number(inLeg.amount || 0).toFixed(2);
+      evType = "swapped";
+      direction = "swap";
+      amount = String(inLeg.amount);
+      asset = inAsset;
+      title = `Vault Swap ${outAmt} ${outAsset} -> ${inAmt} ${inAsset}`;
+    } else {
+      const depositLeg = transfers.find((c) => c.from === ownerPub && ((wid && c.to === wid) || /^C[A-Z2-7]{55}$/.test(String(c.to || ""))));
+      if (depositLeg) {
+        const a = horizonAssetLabel(depositLeg);
+        const amt = Number(depositLeg.amount || 0).toFixed(2);
+        evType = "deposit";
+        direction = "self";
+        amount = String(depositLeg.amount);
+        asset = a;
+        counterparty = String(depositLeg.to || "");
+        title = `Deposit ${amt} ${a} to Vault`;
+      } else if (outLeg) {
+        const a = horizonAssetLabel(outLeg);
+        const amt = Number(outLeg.amount || 0).toFixed(2);
+        evType = "sent";
+        direction = "out";
+        amount = String(outLeg.amount);
+        asset = a;
+        counterparty = String(outLeg.to || "");
+        title = `Vault Send ${amt} ${a}`;
+      } else if (inLeg) {
+        const a = horizonAssetLabel(inLeg);
+        const amt = Number(inLeg.amount || 0).toFixed(2);
+        evType = "received";
+        direction = "in";
+        amount = String(inLeg.amount);
+        asset = a;
+        counterparty = String(inLeg.from || "");
+        title = `Vault Received ${amt} ${a}`;
+      } else {
+        const ownerLeg = transfers.find((c) => c.from === ownerPub || c.to === ownerPub);
+        if (ownerLeg) {
+          const isOut = ownerLeg.from === ownerPub;
+          const a = horizonAssetLabel(ownerLeg);
+          const amt = Number(ownerLeg.amount || 0).toFixed(2);
+          direction = isOut ? "out" : "in";
+          amount = String(ownerLeg.amount);
+          asset = a;
+          counterparty = String(isOut ? (ownerLeg.to || "") : (ownerLeg.from || ""));
+          title = `${isOut ? "Vault Send" : "Vault Received"} ${amt} ${a}`;
+        }
+      }
+    }
+
     return {
       source: "vault",
-      type: "invoke_host_function",
+      type: evType,
       fn,
       title,
       hash,
-      amount: "",
-      asset: "",
-      direction: "contract",
-      counterparty: "",
+      amount,
+      asset,
+      direction,
+      counterparty,
       ok,
       createdAt,
       ts,
@@ -1011,6 +1099,31 @@ function mapHorizonOp(op, ownerPub) {
   };
 }
 
+const RICHER_VAULT_TOPICS = new Set([
+  "sent",
+  "swapped",
+  "pending_send",
+  "subcard_paid",
+  "yield_moved",
+  "duress",
+  "exit_req",
+  "exit_done",
+]);
+
+const UPGRADEABLE_VAULT_TOPICS = new Set([
+  "yield_moved",
+  "pending_send",
+  "subcard_paid",
+  "duress",
+  "exit_req",
+  "exit_done",
+  "rec_prop",
+  "rec_exec",
+  "swapped",
+  "shield",
+  "frozen",
+]);
+
 export async function getDirectActivity(ownerPub, walletId = "", net = NETWORKS.testnet, limit = 15) {
   const resolvedNet = getNet(net);
   const pub = String(ownerPub || "").trim();
@@ -1026,7 +1139,7 @@ export async function getDirectActivity(ownerPub, walletId = "", net = NETWORKS.
       if (!r.ok) return [];
       const d = await r.json();
       const recs = Array.isArray(d?._embedded?.records) ? d._embedded.records : [];
-      return recs.map((op) => mapHorizonOp(op, pub));
+      return recs.map((op) => mapHorizonOp(op, pub, wid));
     } catch {
       return [];
     }
@@ -1045,43 +1158,85 @@ export async function getDirectActivity(ownerPub, walletId = "", net = NETWORKS.
       const latestJson = await latestResp.json();
       const latestSeq = Number(latestJson?.result?.sequence || 0);
       if (!latestSeq) return [];
-      const startLedger = Math.max(1, latestSeq - 17_280);
 
-      const evResp = await fetch(resolvedNet.rpc, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 2,
-          method: "getEvents",
-          params: {
-            startLedger,
-            filters: [{ type: "contract", contractIds: [wid] }],
-            pagination: { limit: Math.max(maxItems, 20) },
-          },
-        }),
-        signal: AbortSignal.timeout(6500),
-      });
-      if (!evResp.ok) return [];
-      const evJson = await evResp.json();
-      const events = Array.isArray(evJson?.result?.events) ? evJson.result.events : [];
-      return events.map((ev) => {
-        const topicName = Array.isArray(ev.topic) && ev.topic[0] ? decodeScValSymbolBase64(ev.topic[0]) : "";
-        const createdAt = ev.ledgerClosedAt || "";
+      // Soroban RPC scans only a bounded ledger chunk forward from startLedger and may return
+      // { events: [], cursor } for wide ranges like 17,280. Query recent-first windows.
+      const windowDeltas = [2_000, 6_000, 14_000];
+      const dedup = new Map();
+      let reqId = 2;
+
+      const fetchEventsPage = async (params) => {
+        const resp = await fetch(resolvedNet.rpc, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: reqId++, method: "getEvents", params }),
+          signal: AbortSignal.timeout(6500),
+        });
+        if (!resp.ok) return { events: [], cursor: "" };
+        const json = await resp.json();
         return {
-          source: "vault",
-          type: topicName || "vault_event",
-          title: formatVaultEventTitle(topicName),
-          hash: ev.txHash || "",
-          amount: "",
-          asset: "",
-          direction: "contract",
-          counterparty: "",
-          ok: true,
-          createdAt,
-          ts: Date.parse(createdAt) || 0,
+          events: Array.isArray(json?.result?.events) ? json.result.events : [],
+          cursor: typeof json?.result?.cursor === "string" ? json.result.cursor : "",
         };
-      });
+      };
+
+      const recordEvents = (events) => {
+        for (const ev of events) {
+          const topicName = Array.isArray(ev.topic) && ev.topic[0] ? decodeScValSymbolBase64(ev.topic[0]) : "";
+          const ledger = Number(ev.ledger || 0);
+          const hash = ev.txHash || "";
+          if (!hash) continue;
+          const key = `${hash}:${topicName}:${ledger}`;
+          if (dedup.has(key)) continue;
+          const createdAt = ev.ledgerClosedAt || "";
+          dedup.set(key, {
+            source: "vault",
+            type: topicName || "vault_event",
+            title: formatVaultEventTitle(topicName),
+            hash,
+            ledger,
+            amount: "",
+            asset: "",
+            direction: "contract",
+            counterparty: "",
+            ok: true,
+            createdAt,
+            ts: Date.parse(createdAt) || 0,
+          });
+        }
+      };
+
+      for (const delta of windowDeltas) {
+        const startLedger = Math.max(1, latestSeq - delta);
+        let page = await fetchEventsPage({
+          startLedger,
+          filters: [{ type: "contract", contractIds: [wid] }],
+          pagination: { limit: 50 },
+        });
+        recordEvents(page.events);
+        // Follow up to 2 cursor hops when this window actually has events
+        let hops = 0;
+        while (page.events.length > 0 && page.cursor && hops < 2) {
+          hops += 1;
+          page = await fetchEventsPage({
+            filters: [{ type: "contract", contractIds: [wid] }],
+            pagination: { limit: 50, cursor: page.cursor },
+          });
+          recordEvents(page.events);
+        }
+        const uniqueHashes = new Set([...dedup.values()].map((e) => e.hash));
+        if (uniqueHashes.size >= maxItems) break;
+      }
+
+      const rawEvents = [...dedup.values()];
+      // Skip generic checked_in when the same txHash has a richer event
+      const richHashes = new Set();
+      for (const ev of rawEvents) {
+        if (RICHER_VAULT_TOPICS.has(String(ev.type || "").toLowerCase())) richHashes.add(ev.hash);
+      }
+      return rawEvents
+        .filter((ev) => !(String(ev.type || "").toLowerCase() === "checked_in" && richHashes.has(ev.hash)))
+        .sort((a, b) => (b.ledger - a.ledger) || (b.ts - a.ts));
     } catch {
       return [];
     }
@@ -1089,24 +1244,42 @@ export async function getDirectActivity(ownerPub, walletId = "", net = NETWORKS.
 
   const [horizonItems, vaultEvents] = await Promise.all([horizonPromise, sorobanEventsPromise]);
   const byHash = new Map();
-  // Horizon ops first (richest payment/swap details)
+  // Horizon ops first (richest payment/swap/asset_balance_changes details)
   for (const item of horizonItems) {
     if (!item.hash) continue;
     if (!byHash.has(item.hash)) byHash.set(item.hash, item);
   }
-  // Merge Soroban contract events: upgrade generic "Quantum Vault Call" labels AND add sponsored 0-gas TXs missing from ownerPub Horizon feed
+  // Merge Soroban contract events: upgrade generic labels & add sponsored 0-gas TXs while NEVER
+  // clobbering amount/asset/direction/counterparty already extracted from Horizon asset_balance_changes.
   for (const ev of vaultEvents) {
     if (!ev.hash) continue;
     const existing = byHash.get(ev.hash);
     if (!existing) {
       byHash.set(ev.hash, ev);
-    } else if (existing.type === "invoke_host_function" && ev.type !== "vault_event") {
-      byHash.set(ev.hash, { ...existing, title: ev.title, type: ev.type });
+      continue;
+    }
+    const evTopic = String(ev.type || "").toLowerCase();
+    const shouldUpgrade = (existing.type === "invoke_host_function" && evTopic !== "vault_event")
+      || (UPGRADEABLE_VAULT_TOPICS.has(evTopic) && existing.type !== "swapped" && existing.type !== "deposit");
+    if (shouldUpgrade) {
+      const hasAmt = Boolean(existing.amount && existing.asset);
+      const nextTitle = hasAmt && !/\d/.test(ev.title)
+        ? `${ev.title} (${Number(existing.amount).toFixed(2)} ${existing.asset})`
+        : ev.title;
+      byHash.set(ev.hash, {
+        ...existing,
+        title: nextTitle,
+        type: ev.type,
+        amount: existing.amount || ev.amount,
+        asset: existing.asset || ev.asset,
+        direction: existing.direction && existing.direction !== "contract" ? existing.direction : ev.direction,
+        counterparty: existing.counterparty || ev.counterparty,
+      });
     }
   }
 
   return [...byHash.values()]
-    .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0) || (Number(b.ledger || 0) - Number(a.ledger || 0)))
     .slice(0, maxItems);
 }
 

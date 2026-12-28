@@ -1,9 +1,9 @@
-# Bell Wallet (`v4.5.0`) — The Guarded Stellar Wallet
+# Bell Wallet (`v4.5.1`) — The Guarded Stellar Wallet
 
 **Open-source, non-custodial Stellar wallet combining everyday Mainnet & Testnet Checking (`G…`) with an opt-in Soroban Protocol 30 Quantum Vault (`C…`) — English Default + full EN/VI support — sibling product to [Bell Vault](https://github.com/JustinX2016/bell-vault).**
 
 - **Product Homepage**: https://bell.astroteam.site/wallet/
-- **Chrome / Brave / Edge Extension (`v4.5.0` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.5.0` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.5.0-cws.zip)
+- **Chrome / Brave / Edge Extension (`v4.5.1` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.5.1` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.5.1-cws.zip)
 - **Web App & Pro Vault Portal (Offline PWA)**: https://bell.astroteam.site/wallet/app/
 - **Bell Legacy Heir Claim Portal**: https://bell.astroteam.site/wallet/claim.html
 - **Bell Agent Wallet (`x402` / MCP Sub-Card Toolkit)**: [`packages/bell-agent-mcp/`](./packages/bell-agent-mcp)
@@ -11,6 +11,15 @@
 - **Mobile Native (`mobile/`)**: *Frozen / Coming Soon — use the Chrome Extension MV3 or Offline Web PWA while shared native plugins are developed.*
 - **Documentation**: [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) · [`docs/PRIVACY.md`](./docs/PRIVACY.md) · [`docs/CHROME_WEB_STORE_LISTING.md`](./docs/CHROME_WEB_STORE_LISTING.md) · [`docs/DORAHACKS_SUBMISSION.md`](./docs/DORAHACKS_SUBMISSION.md)
 - **SEP-55 Provenance & CI**: [`release.yml`](./.github/workflows/release.yml) · [`build-apps.yml`](./.github/workflows/build-apps.yml)
+
+---
+
+## v4.5.1 Hotfix (2026-12-28) — Vault Swap Legacy Upgrade & Live Activity
+
+- **Non-destructive Legacy Vault Upgrade (`web/wallet.js`, `extension/popup.js`, `soroban-client.js`)**: Exported `isV45VaultStatus(st)` (`typeof st.swap_router_set === "boolean"`) so pre-v4.5 vaults (`v4.0`–`v4.4`) are detected before calling `set_swap_router`/Undo Send/Duress — no more raw `HostError: Error(WasmVm, MissingValue)`. Instead, Legacy Vaults show a clear EN/VI upgrade prompt and deploy a fresh deterministic v4.5.0 Quantum Vault (`vaultIndex + 1`) while leaving the old vault intact and safe. Fresh vaults auto-connect `WALLET_CONFIG.swapRouterId` non-fatally after `init_shielded`.
+- **Live Testnet Swap Router Liquidity**: Seeded [`CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR`](https://stellar.expert/explorer/testnet/contract/CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR) with **`100 XLM / 20 USDC`** (`reserve_a = 1000000000`, `reserve_b = 200000000`, `fee_bps = 30`) via `scripts/seed-swap-router.mjs`. Live quote: **`10 XLM → 1.8132217 USDC`** and **`1 USDC → 4.7482973 XLM`**.
+- **Live Vault Activity Feed**: `mapHorizonOp()` now parses Horizon `op.asset_balance_changes` (`swapped` / `deposit` / `sent` / `received` with real amounts & counterparties), `getDirectActivity()` queries Soroban RPC `getEvents` in recent-first windows (`[2000, 6000, 14000]`) with dedup + richer-topic preference (`pending_send` over generic `checked_in`) + non-clobbering merge, and both Extension (`chrome.storage.session` `bellSessionTxs` ≤25) and Web App (`state.sessionTxs`) immediately display newly submitted transactions with on-chain persistence.
+- **Release**: Extension zips (`dist/bell-wallet-extension-v4.5.1-cws.zip`, `554,220 bytes`, SHA-256 `4BBEC3520FC1106685FC59DCA0A12EA00C86E59D99DCBA2997B2CE142EF7B3A3`) and aligned `?v=4.5.1` cache-busting params across Web/Extension/Mobile.
 
 ---
 
@@ -154,7 +163,7 @@ node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs
 # Run full Rust workspace security, per-asset cap, WebAuthn UV & fuzz test suite
 cargo test --workspace
 
-# Build Chrome Web Store MV3 Extension package (v4.5.0) & run automated regression tests
+# Build Chrome Web Store MV3 Extension package (v4.5.1) & run automated regression tests
 npm install
 node scripts/build-extension.mjs
 node scripts/test-extension.mjs
@@ -173,7 +182,7 @@ contracts/bell_wallet      Soroban Protocol 30 Quantum Vault contract (ML-DSA-44
 contracts/bell_swap_router Constant-product AMM swap router linked by Quantum Vault
 contracts/bell_yield_pool  Per-depositor locked yield adapter test contract (unused in consumer Extension UI)
 packages/bell-agent-mcp    Zero-dependency MCP stdio server, x402 client, merchant middleware & CLI
-extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.5.0 (Checking G... + Quantum Vault C...)
+extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.5.1 (Checking G... + Quantum Vault C...)
 web/                       Product Homepage (/), Offline Web PWA (/app/), Claim Portal (claim.html), Passkey Signer (p.html), shared soroban-client.js & crypto-ux.js
 mobile/                    Capacitor Native Mobile wrapper (frozen / coming soon)
 docs/                      PRIVACY.md, CHROME_WEB_STORE_LISTING.md, SECURITY_AUDIT.md, DORAHACKS_SUBMISSION.md

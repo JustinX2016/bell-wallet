@@ -1,5 +1,5 @@
 import { ml_dsa44 } from "./vendor/pq-bundle.js";
-import { WALLET_CONFIG } from "./config.js?v=4.5.0";
+import { WALLET_CONFIG } from "./config.js?v=4.5.1";
 import {
   decryptPayload,
   encryptClaimKit,
@@ -16,7 +16,7 @@ import {
   shamirSplit2of3,
   toHex,
   unlockPinVault,
-} from "./crypto-ux.js?v=4.5.0";
+} from "./crypto-ux.js?v=4.5.1";
 import {
   ACT_PASSKEY_SWAP,
   ACT_SET_DURESS_KEY,
@@ -27,9 +27,11 @@ import {
   PASSKEY_POLICY_REQUIRED_2FA,
   buildSwapPayload,
   computeMerkleTree,
+  getDirectActivity,
   getHorizonBalances,
   getVaultSwapQuote,
-} from "./soroban-client.js?v=4.5.0";
+  isV45VaultStatus,
+} from "./soroban-client.js?v=4.5.1";
 
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
 const CONTEXT_BYTES = new TextEncoder().encode("bell-wallet-v2");
@@ -128,6 +130,8 @@ const state = {
   lastAgentLimitXlm: "2.0",
   lastAgentMerchants: "",
   activeSwapRouterId: "",
+  sessionTxs: [],
+  lastActivityItems: [],
   busy: false,
 };
 
@@ -294,7 +298,25 @@ async function submitTx(kp, ops, label, silent = false) {
   for (let i = 0; i < 40; i += 1) {
     await sleep(1500);
     const got = await server.getTransaction(sent.hash);
-    if (got.status === "SUCCESS") { if (!silent && !state.decoyMode) log(`✓ ${label}`, sent.hash); return got; }
+    if (got.status === "SUCCESS") {
+      if (!silent && !state.decoyMode) {
+        log(`✓ ${label}`, sent.hash);
+        const entry = {
+          hash: sent.hash,
+          label,
+          title: label,
+          ts: Date.now(),
+          source: "vault",
+          direction: /send|swap|exit/i.test(label) ? "out" : "self",
+          ok: true,
+          session: true,
+        };
+        state.sessionTxs = [entry, ...state.sessionTxs.filter((x) => x.hash !== sent.hash)].slice(0, 25);
+        renderWebActivityList(mergeActivityWithSession(state.lastActivityItems, state.sessionTxs), state.ownerKp?.publicKey() || "");
+        loadWebActivity(true).catch(() => {});
+      }
+      return got;
+    }
     if (got.status === "FAILED") throw new Error(`TX failed on-chain (${sent.hash})`);
   }
   throw new Error(`Timeout (${sent.hash})`);
@@ -595,7 +617,8 @@ function updateButtons() {
   dis("btn-add-trusted", !hasW || (isShield && (!solo || !hasPq)));
   dis("btn-check-trusted", !hasW);
   dis("btn-travel-toggle", !hasW || !isShield || frozen || !solo || !hasPq);
-  dis("btn-web-connect-router", !hasW || frozen || (isShield && (!solo || !hasPq)));
+  const isLegacyV = Boolean(st && !isV45VaultStatus(st));
+  dis("btn-web-connect-router", !hasW || (!isLegacyV && (frozen || (isShield && (!solo || !hasPq)))));
   dis("btn-web-ps-undo", !hasW || !st?.pending_send);
   dis("btn-web-ps-exec", !hasW || frozen || !st?.pending_send);
 
@@ -679,7 +702,9 @@ el("btn-create").addEventListener("click", () => guard(async () => {
     mldsaPk: null, mldsaSk: null, g2Pk: null, g2Sk: null, g3Pk: null, g3Sk: null,
     recPropId: null, recPropPayload: null, subCardKp: null, shamirShares: null,
     webauthnCredId: null, softP256KeyPair: null, decoyMode: false,
+    sessionTxs: [], lastActivityItems: [],
   });
+  webActivityLoadedFor = "";
   state.trustedCache.clear();
   el("send-to").value = friend.publicKey();
   el("trust-addr").value = friend.publicKey();
@@ -688,9 +713,21 @@ el("btn-create").addEventListener("click", () => guard(async () => {
 
   log("3/3 Khởi tạo STANDARD mode & nạp 30 XLM…");
   const wallet = new sdk.Contract(walletId);
-  await submitTx(owner, [wallet.call("init", scAddr(owner.publicKey()), scAddr(WALLET_CONFIG.circleUsdcSac), scAddr(WALLET_CONFIG.nativeSac))], "init(STANDARD v2.0.0)");
+  await submitTx(owner, [wallet.call("init", scAddr(owner.publicKey()), scAddr(WALLET_CONFIG.circleUsdcSac), scAddr(WALLET_CONFIG.nativeSac))], "init(STANDARD v4.5.1)");
   await submitTx(owner, [wallet.call("deposit", scAddr(owner.publicKey()), scU32(ASSET_XLM), scI128(30_0000000n))], "deposit(30 XLM)");
-  toast("Bell Wallet v2 sẵn sàng!");
+  if (WALLET_CONFIG.swapRouterId && /^C[A-Z2-7]{55}$/.test(WALLET_CONFIG.swapRouterId)) {
+    try {
+      await submitTx(
+        owner,
+        [wallet.call("set_swap_router", scAddr(WALLET_CONFIG.swapRouterId), sdk.xdr.ScVal.scvVoid())],
+        `set_swap_router(${WALLET_CONFIG.swapRouterId.slice(0, 8)}…)`,
+      );
+      state.activeSwapRouterId = WALLET_CONFIG.swapRouterId;
+    } catch (routerErr) {
+      log(`⚠ Auto set_swap_router skipped: ${routerErr instanceof Error ? routerErr.message : String(routerErr)}`);
+    }
+  }
+  toast("Bell Wallet v4.5.1 sẵn sàng!");
 }));
 
 // Copy & Deposit Modal (v4.4.0)
@@ -794,6 +831,9 @@ function enterDecoyMode(decoy) {
   state.lastAgentMerchants = "";
   state.activeSwapRouterId = "";
   state.pendingSendObj = null;
+  state.sessionTxs = [];
+  state.lastActivityItems = [];
+  webActivityLoadedFor = "";
   try { sessionStorage.removeItem(SESSION_KEY); } catch {}
   renderStatus({ mode: 0, frozen: false, duress: false, phase: 0, ledger: 0, last_checkin: 0, period: 1, daily_limit: 0, spent: 0, balance_xlm: 0, balance_primary: 0, yield_deployed: 0 });
   // Silently trigger zero-privilege duress_lock_by_key on-chain + Watchdog alert (silent=true suppresses #wallet-log!)
@@ -821,6 +861,13 @@ el("btn-save-pin").addEventListener("click", () => guard(async () => {
   if (duressPin) {
     if (duressPin.length < 6) throw new Error("Duress PIN tối thiểu 6 ký tự");
     if (duressPin === pin) throw new Error("Duress PIN phải khác PIN chính");
+    const stCheck = await readStatus(state.walletId);
+    if (!isV45VaultStatus(stCheck)) {
+      const vi = typeof document !== "undefined" && document.documentElement.lang === "vi";
+      throw new Error(vi
+        ? "Tính năng Duress Key cần Quantum Vault v4.5 trở lên (ví hiện tại là bản cũ trước v4.5). Hãy chuyển tiền ra hoặc triển khai Quantum Vault v4.5."
+        : "Duress Key requires a v4.5+ Quantum Vault (current vault is pre-v4.5). Move funds out or deploy a fresh v4.5 Quantum Vault.");
+    }
     const sdk = getSdk();
     const ownerPub = state.ownerKp.publicKey();
     const decoyKp = sdk.Keypair.random();
@@ -916,8 +963,14 @@ el("btn-pin-confirm")?.addEventListener("click", async () => {
     }
     state.decoyMode = false;
     state.decoyInfo = null;
+    if (res.snapshot?.walletId !== state.walletId) {
+      state.sessionTxs = [];
+      state.lastActivityItems = [];
+      webActivityLoadedFor = "";
+    }
     applySnapshot(res.snapshot);
     renderStatus(await readStatus(state.walletId));
+    loadWebActivity(true).catch(() => {});
     log(`✓ Đã mở khóa PIN Vault cho ví ${state.walletId.slice(0, 10)}… (ML-DSA-44 sẵn sàng)!`);
     toast("Mở khóa PIN thành công!");
   } catch (e) {
@@ -1019,6 +1072,12 @@ el("btn-enable-shield").addEventListener("click", () => guard(async () => {
 el("btn-save-undo-delay")?.addEventListener("click", () => guard(async () => {
   const delay = Math.max(0, Math.min(720, Math.round(Number(el("cfg-undo-delay")?.value || 0))));
   const st = await readStatus(state.walletId);
+  if (!isV45VaultStatus(st)) {
+    const vi = typeof document !== "undefined" && document.documentElement.lang === "vi";
+    throw new Error(vi
+      ? "Undo Send cần Quantum Vault v4.5 trở lên (ví hiện tại là bản cũ trước v4.5). Hãy triển khai Quantum Vault v4.5."
+      : "Undo Send requires a v4.5+ Quantum Vault (current vault is pre-v4.5). Deploy a fresh v4.5 Quantum Vault.");
+  }
   const sdk = getSdk();
   const sigVal = Number(st.mode) === 1
     ? scBytes(ml_dsa44.sign(await walletMsg(state.walletId, ACT_SET_UNDO_DELAY, st.nonce, u32be(delay)), state.mldsaSk, { context: CONTEXT_BYTES }))
@@ -1700,8 +1759,12 @@ fileIn.addEventListener("change", () => guard(async () => {
     minLen: 1,
   });
   if (!pass) return;
+  state.sessionTxs = [];
+  state.lastActivityItems = [];
+  webActivityLoadedFor = "";
   applySnapshot(await decryptPayload(JSON.parse(await f.text()), pass));
   log(`✓ Khôi phục ví ${state.walletId} thành công!`);
+  loadWebActivity(true).catch(() => {});
 }));
 
 // Relayer, Watchdog & Verify (100% Safe DOM)
@@ -1873,10 +1936,35 @@ try { webSwapFrom = localStorage.getItem("bell_wallet_swap_from") === "vault" ? 
 let lastVaultQuoteOut = 0n;
 
 function syncVaultSwapUi(st = state.lastStatus) {
+  const vi = typeof document !== "undefined" && document.documentElement.lang === "vi";
   const setup = el("swap-router-setup");
+  const missingTxt = el("swap-router-missing-txt");
+  const connectBtn = el("btn-web-connect-router");
   const noteTxt = el("swap-note-txt");
+  const isLegacy = Boolean(st && !isV45VaultStatus(st));
   const routerSet = Boolean(st?.swap_router_set);
   if (webSwapFrom === "vault") {
+    if (isLegacy) {
+      if (setup) setup.classList.remove("hidden");
+      if (missingTxt) {
+        missingTxt.textContent = vi
+          ? `Quantum Vault này (${state.walletId ? `${state.walletId.slice(0, 6)}…${state.walletId.slice(-4)}` : "C…"}) được triển khai trên phiên bản hợp đồng cũ (trước v4.5) không có set_swap_router / swap_vault. Ví cũ vẫn an toàn để rút tiền; hãy triển khai Quantum Vault v4.5.`
+          : `This Quantum Vault (${state.walletId ? `${state.walletId.slice(0, 6)}…${state.walletId.slice(-4)}` : "C…"}) was deployed on an older contract version (pre-v4.5) without set_swap_router / swap_vault. Your existing vault stays safe for withdrawals; deploy a v4.5 Quantum Vault.`;
+      }
+      if (connectBtn) connectBtn.textContent = vi ? "Triển khai Quantum Vault v4.5" : "Deploy v4.5 Quantum Vault";
+      if (noteTxt) {
+        noteTxt.textContent = vi
+          ? "Vault cũ (trước v4.5) không hỗ trợ Vault Swap on-chain — hãy triển khai Quantum Vault v4.5 mới hoặc rút về Standard (G…)."
+          : "Pre-v4.5 vault does not support on-chain Vault Swap — deploy a v4.5 Quantum Vault or withdraw to Standard (G…).";
+      }
+      return;
+    }
+    if (missingTxt) {
+      missingTxt.textContent = vi
+        ? "Quantum Vault chưa kết nối router hoán đổi."
+        : "No swap router connected to this Quantum Vault yet.";
+    }
+    if (connectBtn) connectBtn.textContent = vi ? "Kết nối Swap Router" : "Connect Swap Router";
     if (setup) setup.classList.toggle("hidden", routerSet);
     if (noteTxt) {
       noteTxt.textContent = routerSet
@@ -1891,6 +1979,81 @@ function syncVaultSwapUi(st = state.lastStatus) {
       noteTxt.textContent = "Swap from Standard (G…) via Horizon DEX, or switch to Quantum Vault (C…) for atomic on-chain swaps via BellSwapRouter.";
     }
   }
+}
+
+async function deployV45Vault() {
+  const sdk = getSdk();
+  const vi = typeof document !== "undefined" && document.documentElement.lang === "vi";
+  if (!state.ownerKp) throw new Error(vi ? "Mở khóa ví trước" : "Unlock your wallet first");
+  const oldVaultId = state.walletId;
+  log(vi
+    ? `1/3 Triển khai Quantum Vault v4.5 mới (ví cũ ${oldVaultId ? `${oldVaultId.slice(0, 8)}…` : "—"} vẫn được giữ nguyên)…`
+    : `1/3 Deploying fresh v4.5 Quantum Vault (old vault ${oldVaultId ? `${oldVaultId.slice(0, 8)}…` : "—"} preserved)…`);
+  const cr = await submitTx(
+    state.ownerKp,
+    [sdk.Operation.createCustomContract({
+      address: new sdk.Address(state.ownerKp.publicKey()),
+      wasmHash: fromHex(WALLET_CONFIG.wasmHash),
+      salt: crypto.getRandomValues(new Uint8Array(32)),
+    })],
+    "Deploy Bell Wallet v4.5.1",
+  );
+  const rv = cr.returnValue ?? cr.result?.retval;
+  const newVaultId = typeof sdk.scValToNative(rv) === "string"
+    ? sdk.scValToNative(rv)
+    : sdk.Address.fromScVal(rv).toString();
+  const pqKp = ml_dsa44.keygen();
+  const dailyLimit = xlmToStroops(el("cfg-limit")?.value || 5);
+  const untrustedVal = Number(el("cfg-untrusted")?.value || 2);
+  const untrustedLimit = untrustedVal > 0 ? xlmToStroops(untrustedVal) : 0n;
+  const exitCd = Math.max(MIN_EXIT_COOLDOWN, Number(el("cfg-cooldown")?.value || MIN_EXIT_COOLDOWN));
+  const wallet = new sdk.Contract(newVaultId);
+  log(vi ? "2/3 Khởi tạo init_shielded (ML-DSA-44)…" : "2/3 Initializing init_shielded (ML-DSA-44)…");
+  await submitTx(
+    state.ownerKp,
+    [wallet.call(
+      "init_shielded",
+      scAddr(state.ownerKp.publicKey()),
+      scAddr(WALLET_CONFIG.circleUsdcSac),
+      scAddr(WALLET_CONFIG.nativeSac),
+      scBytes(pqKp.publicKey),
+      scI128(dailyLimit),
+      scI128(untrustedLimit),
+      scU32(DAY_LEDGERS),
+      scU32(exitCd),
+    )],
+    "init_shielded(v4.5.1 ML-DSA-44)",
+  );
+  state.walletId = newVaultId;
+  state.mldsaPk = pqKp.publicKey;
+  state.mldsaSk = pqKp.secretKey;
+  state.pendingSendObj = null;
+  state.activeSwapRouterId = "";
+  state.sessionTxs = [];
+  state.lastActivityItems = [];
+  webActivityLoadedFor = "";
+  if (el("inspect-id")) el("inspect-id").value = newVaultId;
+  if (WALLET_CONFIG.swapRouterId && /^C[A-Z2-7]{55}$/.test(WALLET_CONFIG.swapRouterId)) {
+    log(vi ? "3/3 Tự động kết nối BellSwapRouter…" : "3/3 Auto-connecting BellSwapRouter…");
+    try {
+      const stNew = await readStatus(newVaultId);
+      const sigVal = scBytes(ml_dsa44.sign(
+        await walletMsg(newVaultId, ACT_SET_SWAP_ROUTER, stNew.nonce, enc.encode(WALLET_CONFIG.swapRouterId)),
+        pqKp.secretKey,
+        { context: CONTEXT_BYTES },
+      ));
+      await submitTx(
+        state.ownerKp,
+        [wallet.call("set_swap_router", scAddr(WALLET_CONFIG.swapRouterId), sigVal)],
+        `set_swap_router(${WALLET_CONFIG.swapRouterId.slice(0, 8)}…)`,
+      );
+      state.activeSwapRouterId = WALLET_CONFIG.swapRouterId;
+    } catch (routerErr) {
+      log(`⚠ Auto set_swap_router skipped: ${routerErr instanceof Error ? routerErr.message : String(routerErr)}`);
+    }
+  }
+  toast(vi ? "Quantum Vault v4.5 sẵn sàng!" : "v4.5 Quantum Vault deployed!");
+  loadWebActivity(true).catch(() => {});
 }
 
 async function resolveActiveSwapRouter() {
@@ -1914,6 +2077,11 @@ async function resolveActiveSwapRouter() {
 }
 
 el("btn-web-connect-router")?.addEventListener("click", () => guard(async () => {
+  const st = await readStatus(state.walletId);
+  if (!isV45VaultStatus(st)) {
+    await deployV45Vault();
+    return;
+  }
   let routerId = WALLET_CONFIG.swapRouterId;
   if (!routerId || !/^C[A-Z2-7]{55}$/.test(routerId)) {
     const pasted = await openInlinePassphraseModal({
@@ -1930,7 +2098,6 @@ el("btn-web-connect-router")?.addEventListener("click", () => guard(async () => 
     throw new Error("Invalid Swap Router contract ID (must start with C)");
   }
   const sdk = getSdk();
-  const st = await readStatus(state.walletId);
   const sigVal = Number(st.mode) === 1
     ? scBytes(ml_dsa44.sign(await walletMsg(state.walletId, ACT_SET_SWAP_ROUTER, st.nonce, enc.encode(routerId)), state.mldsaSk, { context: CONTEXT_BYTES }))
     : sdk.xdr.ScVal.scvVoid();
@@ -1999,6 +2166,12 @@ el("btn-dex-swap")?.addEventListener("click", () => guard(async () => {
   if (webSwapFrom === "vault") {
     const sdk = getSdk();
     const st = await readStatus(state.walletId);
+    if (!isV45VaultStatus(st)) {
+      const vi = typeof document !== "undefined" && document.documentElement.lang === "vi";
+      throw new Error(vi
+        ? "Quantum Vault này là bản cũ trước v4.5 (chưa hỗ trợ swap_vault). Hãy bấm \"Triển khai Quantum Vault v4.5\"."
+        : "This Quantum Vault is pre-v4.5 (no swap_vault). Click \"Deploy v4.5 Quantum Vault\" first.");
+    }
     if (!st.swap_router_set) throw new Error("Connect BellSwapRouter first");
     const assetIn = pair[0] === "USDC" ? ASSET_PRIMARY : ASSET_XLM;
     const assetOut = pair[1] === "USDC" ? ASSET_PRIMARY : ASSET_XLM;
@@ -2092,31 +2265,65 @@ el("btn-ux-simple")?.addEventListener("click", () => applyUxMode("simple"));
 el("btn-ux-pro")?.addEventListener("click", () => applyUxMode("pro"));
 applyUxMode((typeof localStorage !== "undefined" && localStorage.getItem("bell_wallet_ux_mode")) || "simple");
 
-// v3.0 + v4.2: Live Persistent On-Chain History rendered into normalised #activity-list
+// v3.0 + v4.5.1: Live Persistent On-Chain History (direct Soroban/Horizon + session echo + fallback)
+function mergeActivityWithSession(onChainItems = [], sessionItems = []) {
+  const byHash = new Map();
+  const list = [];
+  for (const it of onChainItems) {
+    const h = String(it?.hash || "");
+    if (h && byHash.has(h)) continue;
+    if (h) byHash.set(h, it);
+    list.push(it);
+  }
+  for (const stx of sessionItems) {
+    const h = String(stx?.hash || "");
+    if (h && byHash.has(h)) {
+      const existing = byHash.get(h);
+      if (!existing.title && stx.label) existing.title = stx.label;
+      continue;
+    }
+    if (h) byHash.set(h, stx);
+    list.push(stx);
+  }
+  return list;
+}
+
 function renderWebActivityList(items, acct) {
   const list = el("activity-list");
-  if (!list) return false;
+  if (!list || state.decoyMode) return false;
   const seen = new Set();
   const rows = [];
   for (const it of items) {
     const hash = String(it.hash || "");
     if (hash && seen.has(hash)) continue;
     if (hash) seen.add(hash);
-    const ts = Date.parse(it.createdAt || it.ts || "") || Date.now();
+    const ts = typeof it.ts === "number" && it.ts > 0 ? it.ts : (Date.parse(it.createdAt || it.ts || "") || Date.now());
     const d = new Date(ts);
     const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    const isVault = Boolean(it.contractId || (it.fn && /vault|shield|deposit|yield|subcard|exit/i.test(String(it.fn))));
-    const isOut = Boolean(it.from && acct && it.from === acct && (!it.to || it.to !== acct));
-    const isIn = Boolean(it.to && acct && it.to === acct && (!it.from || it.from !== acct));
-    const dir = isVault && it.fn === "deposit" ? "self" : isOut ? "out" : isIn ? "in" : "self";
+    const rawSrc = String(it.source || "");
+    const isVault = rawSrc === "vault" || Boolean(it.contractId || (it.fn && /vault|shield|deposit|yield|subcard|exit|router|undo|duress/i.test(String(it.fn))));
+    let dir = "self";
+    if (it.direction === "out" || it.direction === "in" || it.direction === "self") {
+      dir = it.direction;
+    } else if (it.direction === "swap") {
+      dir = "out";
+    } else if (it.direction === "contract") {
+      dir = "self";
+    } else {
+      const isOut = Boolean(it.from && acct && it.from === acct && (!it.to || it.to !== acct));
+      const isIn = Boolean(it.to && acct && it.to === acct && (!it.from || it.from !== acct));
+      dir = isVault && it.fn === "deposit" ? "self" : isOut ? "out" : isIn ? "in" : "self";
+    }
     const src = isVault ? "vault" : "standard";
     const ok = it.successful !== false && it.ok !== false;
-    const amtNum = it.amount != null ? Number(it.amount) : NaN;
-    const amtText = Number.isFinite(amtNum)
+    const amtNum = it.amount !== "" && it.amount != null ? Number(it.amount) : NaN;
+    const amtText = Number.isFinite(amtNum) && amtNum > 0
       ? `${dir === "out" ? "−" : dir === "in" ? "+" : ""}${amtNum.toFixed(2)} ${it.asset || "XLM"}`
       : "—";
     const timeText = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-    rows.push({ hash, ts, dayKey, dir, src, ok, title: it.fn || it.type || "Transaction", amtText, timeText, cp: it.to && it.to !== acct ? it.to : (it.from && it.from !== acct ? it.from : "") });
+    const cp = it.counterparty || (it.to && it.to !== acct ? it.to : (it.from && it.from !== acct ? it.from : ""));
+    const title = it.title || it.label || it.fn || it.type || "Transaction";
+    rows.push({ hash, ts, dayKey, dir, src, ok, title, amtText, timeText, cp });
   }
   rows.sort((a, b) => b.ts - a.ts);
   list.replaceChildren();
@@ -2190,6 +2397,7 @@ function renderWebActivityList(items, acct) {
 
 let webActivityLoadedFor = "";
 async function loadWebActivity(silent = false) {
+  if (state.decoyMode) return;
   const acct = state.ownerKp?.publicKey();
   if (!acct) {
     if (!silent) throw new Error("Create or restore a wallet first to query its on-chain history");
@@ -2197,22 +2405,35 @@ async function loadWebActivity(silent = false) {
   }
   const list = el("activity-list");
   try {
-    const r = await fetch(`${API_BASE}/api/history?account=${encodeURIComponent(acct)}&limit=15`);
-    const d = await r.json();
-    if (!r.ok || !d.ok) throw new Error(d.error || "History fetch failed");
+    let items = [];
+    try {
+      items = await getDirectActivity(acct, state.walletId, WALLET_CONFIG.network || "testnet", 25);
+    } catch {
+      items = [];
+    }
+    if (!items.length) {
+      const r = await fetch(`${API_BASE}/api/history?account=${encodeURIComponent(acct)}&limit=15`);
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.ok && Array.isArray(d.items)) {
+        items = d.items;
+      }
+    }
+    if (state.decoyMode) return;
     webActivityLoadedFor = acct;
-    if (!d.items.length) {
+    state.lastActivityItems = items;
+    const merged = mergeActivityWithSession(items, state.sessionTxs);
+    if (!merged.length) {
       renderWebActivityList([], acct);
       if (!silent) toast("No on-chain operations yet");
       return;
     }
-    if (!renderWebActivityList(d.items, acct)) {
-      for (const it of d.items.reverse()) {
-        const lbl = it.amount ? `[Horizon] ${it.type} (${Number(it.amount).toFixed(2)} ${it.asset})` : `[Horizon] ${it.fn || it.type}`;
+    if (!renderWebActivityList(merged, acct)) {
+      for (const it of merged.reverse()) {
+        const lbl = it.title || (it.amount ? `[Horizon] ${it.type} (${Number(it.amount).toFixed(2)} ${it.asset})` : `[Horizon] ${it.fn || it.type}`);
         log(lbl, it.hash);
       }
     }
-    if (!silent) toast(`Loaded ${d.items.length} persistent on-chain operations!`);
+    if (!silent) toast(`Loaded ${merged.length} persistent on-chain operations!`);
   } catch (err) {
     if (list && !list.querySelector(".act-item")) {
       list.replaceChildren();

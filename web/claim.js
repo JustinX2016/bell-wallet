@@ -1,8 +1,8 @@
-// Bell Legacy v4.5.0 — Standalone Heir Claim Portal (Zero CDN, Zero innerHTML, Zero native dialogs)
+// Bell Legacy v4.5.1 — Standalone Heir Claim Portal (Zero CDN, Zero innerHTML, Zero native dialogs)
 // Supports plaintext (bell-claimkit-v1 / bell-vault-claimkit-v1 / bell-wallet-claimkit-v2)
 // and encrypted (bell-claimkit-enc-v1) .claimkit.json bundles for both Bell Wallet & Bell Vault.
-import { WALLET_CONFIG } from "./config.js?v=4.5.0";
-import { decryptClaimKit } from "./crypto-ux.js?v=4.5.0";
+import { WALLET_CONFIG } from "./config.js?v=4.5.1";
+import { decryptClaimKit } from "./crypto-ux.js?v=4.5.1";
 import {
   ASSET_PRIMARY,
   ASSET_XLM,
@@ -14,7 +14,7 @@ import {
   sha256,
   toHex,
   u32be,
-} from "./soroban-client.js?v=4.5.0";
+} from "./soroban-client.js?v=4.5.1";
 
 const LANG_KEY = "bell_wallet_lang";
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
