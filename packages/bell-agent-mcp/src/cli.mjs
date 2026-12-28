@@ -15,6 +15,7 @@ import {
   redactSecrets,
 } from "./soroban-subcard.mjs";
 import { createBellX402Middleware } from "./x402-middleware.mjs";
+import { startMcpHttpServer } from "./mcp-http.mjs";
 
 function parseArgs(argv) {
   const positionals = [];
@@ -59,6 +60,8 @@ Commands:
                                           Fetch a URL with automatic HTTP 402 (x402) handling
   mcp-config [--client claude-desktop|cursor|antigravity|generic] [--wallet-id C...] [--network testnet|mainnet] [--max-pay-xlm 2.0]
                                           Output ready-to-paste MCP JSON config (placeholders only)
+  serve-mcp-http [--host 127.0.0.1] [--port 8788]
+                                          Run MCP Streamable HTTP (2025-03-26) server (/mcp, /health)
   serve-demo [--port 8799] [--pay-to G...] [--amount-stroops 10000000] [--asset XLM]
                                           Run a local demo HTTP 402 x402-protected API server
 
@@ -97,6 +100,14 @@ async function runCli(argv = process.argv.slice(2)) {
       client: flags.client || "generic",
     });
     printJson(cfg);
+    return 0;
+  }
+
+  if (cmd === "serve-mcp-http") {
+    const host = String(flags.host || process.env.MCP_HOST || "127.0.0.1");
+    const port = Number(flags.port || process.env.MCP_PORT || 8788);
+    const { port: boundPort } = await startMcpHttpServer({ host, port });
+    process.stdout.write(`[bell-agent serve-mcp-http] http://${host}:${boundPort}/mcp (protocol 2025-03-26)\n`);
     return 0;
   }
 

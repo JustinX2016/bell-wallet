@@ -22,6 +22,7 @@ import {
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
+import { createMcpHttpServer } from "../src/mcp-http.mjs";
 import {
   buildX402PaymentHeaders,
   budgetEpoch,
@@ -743,4 +744,121 @@ test("Audit regressions: CAP-67 no double-count, subcard binding, cross-network,
     () => loadAgentConfig({ BELL_AGENT_MAX_PAY_STROOPS: "0x10" }),
     /BELL_AGENT_MAX_PAY_STROOPS/,
   );
+});
+
+test("v1.1.0 Streamable HTTP (2025-03-26) MCP server & Origin guard + v4.7b subcard multisig compat", async () => {
+  const agent = Keypair.random();
+  const owner = Keypair.random();
+  const merchant = Keypair.random();
+  const mockClient = makeMockServerClient({
+    agentKp: agent,
+    ownerPub: owner.publicKey(),
+    merchantPub: merchant.publicKey(),
+  });
+  const httpServer = createMcpHttpServer({
+    clientFactory: () => mockClient,
+    allowedOrigins: ["https://bell.astroteam.site", "http://127.0.0.1"],
+  });
+  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const { port } = httpServer.address();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    // 1. Health endpoint
+    const health = await fetch(`${base}/health`).then((r) => r.json());
+    assert.equal(health.ok, true);
+    assert.equal(health.protocolVersion, "2025-03-26");
+
+    // 2. Untrusted Origin rejected (403)
+    const evil = await fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://evil.example" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+    });
+    assert.equal(evil.status, 403);
+
+    // 3. Initialize returns Mcp-Session-Id & Mcp-Protocol-Version
+    const initRes = await fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://127.0.0.1" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-03-26", clientInfo: { name: "test", version: "1.0" } },
+      }),
+    });
+    assert.equal(initRes.status, 200);
+    assert.equal(initRes.headers.get("mcp-protocol-version"), "2025-03-26");
+    const sid = initRes.headers.get("mcp-session-id");
+    assert.ok(sid && sid.length > 8, "Mcp-Session-Id must be returned on initialize");
+    const initJson = await initRes.json();
+    assert.equal(initJson.result.protocolVersion, "2025-03-26");
+
+    // 4. tools/list and bell_agent_mcp_config streamable-http
+    const listRes = await fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "mcp-session-id": sid },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+    }).then((r) => r.json());
+    assert.ok(listRes.result.tools.some((t) => t.name === "bell_agent_mcp_config"));
+
+    const cfgRes = await fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "mcp-session-id": sid },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "bell_agent_mcp_config",
+          arguments: { transport: "streamable-http", http_url: "https://bell.astroteam.site/mcp" },
+        },
+      }),
+    }).then((r) => r.json());
+    const parsedCfg = JSON.parse(cfgRes.result.content[0].text);
+    assert.equal(parsedCfg.transport, "streamable-http");
+    assert.equal(parsedCfg.protocolVersion, "2025-03-26");
+    assert.equal(parsedCfg.mcpServers["bell-agent-wallet"].url, "https://bell.astroteam.site/mcp");
+
+    // 5. GET /mcp SSE stream emits ready event
+    const sseAbort = new AbortController();
+    const sseRes = await fetch(`${base}/mcp`, {
+      headers: { accept: "text/event-stream", "mcp-session-id": sid },
+      signal: sseAbort.signal,
+    });
+    assert.equal(sseRes.status, 200);
+    assert.ok(String(sseRes.headers.get("content-type")).includes("text/event-stream"));
+    const reader = sseRes.body.getReader();
+    const first = await reader.read();
+    const chunk = new TextDecoder().decode(first.value);
+    assert.ok(chunk.includes("event: ready") && chunk.includes(sid));
+    sseAbort.abort();
+
+    // 6. DELETE /mcp tears down session cleanly
+    const delRes = await fetch(`${base}/mcp`, { method: "DELETE", headers: { "mcp-session-id": sid } });
+    assert.equal(delRes.status, 204);
+    const delAgain = await fetch(`${base}/mcp`, { method: "DELETE", headers: { "mcp-session-id": sid } });
+    assert.equal(delAgain.status, 404);
+
+    // 7. v4.7b pre-authorized Sub-Card with get_subcard_spent allows threshold >= 2
+    const cfg = loadAgentConfig({ BELL_AGENT_SECRET: agent.secret(), BELL_AGENT_MAX_PAY_XLM: "5" });
+    const v47Multi = evaluatePreflightChecks({
+      config: cfg,
+      merchant: merchant.publicKey(),
+      assetIndex: 2,
+      amountStroops: 1_000_000n,
+      agentPublicKey: agent.publicKey(),
+      vaultStatus: { owner: owner.publicKey(), mode: 1, phase: 0, threshold: 2, frozen: false, duress: false },
+      subcard: {
+        enabled: true,
+        allowedRecipients: [merchant.publicKey()],
+        remainingStroops: "50000000",
+        assetSpentSource: "get_subcard_spent",
+      },
+    });
+    assert.equal(v47Multi.ok, true, "v4.7b get_subcard_spent sub-cards must work under threshold >= 2");
+  } finally {
+    httpServer.closeAllConnections?.();
+    await new Promise((resolve) => httpServer.close(resolve));
+  }
 });

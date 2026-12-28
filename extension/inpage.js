@@ -43,7 +43,7 @@
 
   const provider = Object.freeze({
     isBellWallet: true,
-    version: "4.6.0",
+    version: "4.7.0",
     protocol: "stellar-protocol-30",
     isConnected: () => request("isConnected"),
     isAllowed: async () => Boolean((await request("isConnected")).connected),
@@ -55,6 +55,7 @@
     getNetworkDetails: () => request("getNetwork"),
     getWalletState: () => request("getWalletState"),
     signTransaction: (xdr, opts = {}) => request("signTransaction", { xdr: String(xdr || ""), ...opts }),
+    signAuthEntry: (entryPreimageXdr, opts = {}) => request("signAuthEntry", { entryPreimageXdr: String(entryPreimageXdr || ""), ...opts }),
     signMessage: (message, opts = {}) => request("signMessage", { message: String(message || ""), ...opts }),
     on(event, cb) {
       if (!listeners.has(event)) listeners.set(event, new Set());
@@ -85,8 +86,12 @@
         const res = await request("signTransaction", { xdr: String(xdr || ""), ...opts });
         return { signedTxXdr: res.signedXdr, signerAddress: res.signerAddress };
       },
+      signAuthEntry: async (authEntry, opts = {}) => {
+        const res = await request("signAuthEntry", { entryPreimageXdr: String(authEntry || ""), ...opts });
+        return { signedAuthEntry: res.signedAuthEntry, signerAddress: res.signerAddress };
+      },
     });
   }
 
-  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "4.5.1" } }));
+  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "4.7.0" } }));
 })();

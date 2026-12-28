@@ -313,12 +313,19 @@ export function evaluatePreflightChecks({
     if (Number(vaultStatus.mode) === 1 && Number(vaultStatus.phase) !== 0) {
       errors.push(`VAULT_NOT_ACTIVE: Shielded wallet is in phase ${vaultStatus.phase} (must be Active=0).`);
     }
-    if (Number(vaultStatus.mode) === 1 && Number(vaultStatus.threshold ?? 1) > 1) {
+    if (
+      Number(vaultStatus.mode) === 1
+      && Number(vaultStatus.threshold ?? 1) > 1
+      && subcard?.assetSpentSource !== "get_subcard_spent"
+    ) {
       errors.push(
         `MULTISIG_ACTIVE: Shielded wallet has guardian threshold ${vaultStatus.threshold} > 1 (subcard_pay requires solo mode).`,
       );
     } else if (vaultStatus.threshold !== undefined) {
-      checks.push({ name: "solo_mode", ok: true });
+      checks.push({
+        name: Number(vaultStatus.threshold ?? 1) > 1 ? "multisig_subcard_v47" : "solo_mode",
+        ok: true,
+      });
     }
   }
 
@@ -484,6 +491,29 @@ export function createBellAgentClient(config, deps = {}) {
     return normalizeSubCard(raw, currentLedger);
   }
 
+  async function readSubCardAssetSpent(holderAddress = config.agentPublicKey, assetId = 2) {
+    if (!holderAddress) return { asset: Number(assetId), spentStroops: "0", source: "none" };
+    const idx = resolveAssetIndex(assetId);
+    try {
+      const raw = await simulateRead("get_subcard_spent", [scAddr(holderAddress), scU32(idx)]);
+      if (raw !== null && raw !== undefined) {
+        return { asset: idx, spentStroops: BigInt(raw).toString(), source: "get_subcard_spent" };
+      }
+    } catch {
+      // Fallback for pre-v4.7 contracts without get_subcard_spent
+    }
+    try {
+      const card = await getSubCard(holderAddress, 0);
+      return {
+        asset: idx,
+        spentStroops: card ? String(card.spentStroops || "0") : "0",
+        source: "legacy_subcard",
+      };
+    } catch {
+      return { asset: idx, spentStroops: "0", source: "fallback_zero" };
+    }
+  }
+
   async function getXlmBalance(accountId = config.agentPublicKey) {
     if (!accountId) return null;
     try {
@@ -513,9 +543,15 @@ export function createBellAgentClient(config, deps = {}) {
     const refLedger = latestLedger || Number(vaultStatus?.ledger || 0);
     let subcard = null;
     let subcardError = null;
+    let assetSpent = null;
     if (config.agentPublicKey) {
       try {
         subcard = await getSubCard(config.agentPublicKey, refLedger);
+        const [xlmSpent, usdcSpent] = await Promise.all([
+          readSubCardAssetSpent(config.agentPublicKey, 2),
+          readSubCardAssetSpent(config.agentPublicKey, 1),
+        ]);
+        assetSpent = { XLM: xlmSpent, USDC: usdcSpent };
       } catch (err) {
         subcardError = config.redact(err.message);
       }
@@ -554,6 +590,7 @@ export function createBellAgentClient(config, deps = {}) {
             owner: vaultStatus?.owner ?? null,
           },
       subcard,
+      assetSpent,
       subcardError,
     };
   }
@@ -575,13 +612,22 @@ export function createBellAgentClient(config, deps = {}) {
     ]);
     const refLedger = latestLedger || Number(vaultStatus?.ledger || 0);
     const subcard = await getSubCard(config.agentPublicKey, refLedger);
+    const assetSpentInfo = await readSubCardAssetSpent(config.agentPublicKey, assetIndex);
+    const effectiveSubcard = subcard && assetSpentInfo.source === "get_subcard_spent"
+      ? {
+          ...subcard,
+          spentStroops: assetSpentInfo.spentStroops,
+          remainingStroops: (BigInt(subcard.limitStroops || "0") - BigInt(assetSpentInfo.spentStroops)).toString(),
+          assetSpentSource: assetSpentInfo.source,
+        }
+      : subcard;
 
     const preflight = evaluatePreflightChecks({
       config,
       merchant,
       assetIndex,
       amountStroops: amt,
-      subcard,
+      subcard: effectiveSubcard,
       vaultStatus,
       currentLedger: refLedger,
       agentPublicKey: config.agentPublicKey,
@@ -839,6 +885,7 @@ export function createBellAgentClient(config, deps = {}) {
     getLatestLedger,
     getVaultStatus,
     getSubCard,
+    readSubCardAssetSpent,
     getXlmBalance,
     getStatus,
     paySubCard,
@@ -956,8 +1003,25 @@ export function buildMcpConfig({
   allowedMerchants = [],
   serverPath = "packages/bell-agent-mcp/src/mcp-server.mjs",
   client = "generic",
+  transport = "stdio",
+  httpUrl = "http://127.0.0.1:8788/mcp",
 } = {}) {
   const resolved = resolveNetwork(network, undefined, rpcUrl);
+  if (transport === "http" || transport === "streamable-http") {
+    return {
+      client,
+      transport: "streamable-http",
+      protocolVersion: "2025-03-26",
+      securityWarning:
+        "Protect the Streamable HTTP endpoint with Origin validation and localhost binding or TLS auth proxy. Use ONLY a scoped Sub-Card holder key.",
+      mcpServers: {
+        "bell-agent-wallet": {
+          url: String(httpUrl || "http://127.0.0.1:8788/mcp"),
+          transport: "streamable-http",
+        },
+      },
+    };
+  }
   const env = {
     BELL_WALLET_ID: CONTRACT_ID_RE.test(walletId) ? walletId : "<C..._BELL_WALLET_ID>",
     BELL_AGENT_SECRET: "<S..._SCOPED_SUBCARD_HOLDER_KEY_ONLY>",
@@ -971,6 +1035,7 @@ export function buildMcpConfig({
 
   return {
     client,
+    transport: "stdio",
     securityWarning:
       "Use ONLY a scoped Sub-Card holder key (BELL_AGENT_SECRET). NEVER insert your Vault owner secret, ML-DSA-44 key, or 12/24-word mnemonic.",
     mcpServers: {

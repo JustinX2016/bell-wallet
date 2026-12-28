@@ -19,14 +19,14 @@ if (!/^\d+\.\d+\.\d+$/.test(TARGET)) throw new Error(`bad param version: ${TARGE
 // NOTE: this is a cache key, not the release version. Bump it whenever shipped JS/CSS changes.
 const FILES = [
   "web/index.html",
-  "web/app/index.html",
   "web/p.html",
   "web/privacy.html",
   "web/landing.js",
   "mobile/www/index.html",
-  "web/app/sw.js",       // precache list: a stale entry serves the OLD wallet code offline
   "web/claim.html",
   "web/claim.js",
+  "web/x402.html",
+  "web/x402.js",
   "web/docs/index.html",
   "web/docs/docs.js",
   "web/wallet.js",       // ?v=2.0.0 config/crypto imports (legacy, never bumped since v2)

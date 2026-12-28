@@ -4,7 +4,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { parseStellarQr } from "../web/app/native-bridge.js";
+import { parseStellarQr } from "../web/qr-uri.js";
+import { activityIsNoise } from "../extension/modules/activity-helpers.js";
 import {
   decryptClaimKit,
   decryptPayload,
@@ -79,7 +80,7 @@ for (const reqFile of [
   assert.ok(existsSync(path.join(extDir, reqFile)), `missing extension file ${reqFile}`);
 }
 
-// 2. Strict MV3 CSP & DOM XSS checks across extension/, web/landing.js, web/app/
+// 2. Strict MV3 CSP & DOM XSS checks across extension/, web/landing.js, web/x402.js
 const htmlTargets = [
   path.join(extDir, "popup.html"),
   path.join(extDir, "onboarding.html"),
@@ -89,7 +90,7 @@ const htmlTargets = [
   path.join(webDir, "privacy.html"),
   path.join(webDir, "p.html"),
   path.join(webDir, "claim.html"),
-  path.join(webDir, "app", "index.html"),
+  path.join(webDir, "x402.html"),
 ];
 for (const f of htmlTargets) {
   const html = readFileSync(f, "utf8");
@@ -103,6 +104,9 @@ const jsTargets = [
   path.join(extDir, "content.js"),
   path.join(extDir, "inpage.js"),
   path.join(extDir, "popup.js"),
+  path.join(extDir, "modules", "format.js"),
+  path.join(extDir, "modules", "activity-helpers.js"),
+  path.join(extDir, "modules", "vault-v45.js"),
   path.join(extDir, "onboarding.js"),
   path.join(extDir, "ext-i18n.js"),
   path.join(extDir, "approve.js"),
@@ -110,14 +114,14 @@ const jsTargets = [
   path.join(webDir, "docs", "docs.js"),
   path.join(webDir, "passkey-bridge.js"),
   path.join(webDir, "claim.js"),
+  path.join(webDir, "x402.js"),
+  path.join(webDir, "qr-uri.js"),
   path.join(webDir, "wallet.js"),
   path.join(webDir, "crypto-ux.js"),
   path.join(webDir, "bip39-stellar.js"),
   path.join(webDir, "soroban-client.js"),
   path.join(webDir, "config.js"),
-  path.join(webDir, "app", "native-bridge.js"),
-  path.join(webDir, "app", "i18n.js"),
-  path.join(webDir, "app", "sw.js"),
+  path.join(root, "packages", "bell-wallet-kit", "index.js"),
 ];
 for (const f of jsTargets) {
   execFileSync(process.execPath, ["--check", f], { stdio: "inherit" });
@@ -165,23 +169,26 @@ for (const f of jsTargets) {
     const s = readFileSync(path.join(extDir, extJs), "utf8");
     assert.ok(!/\.style\.(?:color|fontSize|display)\s*=/.test(s), `inline .style.color/fontSize/display found in extension/${extJs}`);
   }
-  const appHtml = readFileSync(path.join(webDir, "app", "index.html"), "utf8");
-  const appI18n = readFileSync(path.join(webDir, "app", "i18n.js"), "utf8");
-  assert.ok(!/Bell Wallet (?:App )?v2\.2|Create Bell Wallet v2/i.test(appHtml + appI18n), "stale v2.2 copy found in web/app/");
-  // v4.5.0: verify #cfg-cooldown enforces MIN_EXIT_COOLDOWN >= 17280
-  const cdMatch = appHtml.match(/<select[^>]*id="cfg-cooldown"[^>]*>([\s\S]*?)<\/select>/);
-  assert.ok(cdMatch, "missing #cfg-cooldown select in web/app/index.html");
-  const cdVals = [...cdMatch[1].matchAll(/value="(\d+)"/g)].map((m) => Number(m[1]));
-  assert.ok(cdVals.length > 0 && cdVals.every((v) => v >= 17280), `#cfg-cooldown options must all be >= 17280 (got ${cdVals.join(",")})`);
-  // v4.5.0: verify zero native dialogs in claim.js and wallet.js
-  for (const webJs of ["claim.js", "wallet.js"]) {
+  // v4.7.0: verify retired web/app/ stays deleted and SEP-43 signAuthEntry + simulation preview are wired
+  assert.ok(!existsSync(path.join(webDir, "app")), "retired web/app/ must stay deleted");
+  const inpageSrc = readFileSync(path.join(extDir, "inpage.js"), "utf8");
+  assert.ok(inpageSrc.includes("signAuthEntry") && inpageSrc.includes(`version: "${manifest.version}"`), "inpage.js must expose signAuthEntry and matching manifest version");
+  assert.ok(inpageSrc.includes(`detail: { version: "${manifest.version}" }`), "inpage.js initialized event must emit matching version");
+  const approveSrc = readFileSync(path.join(extDir, "approve.js"), "utf8");
+  assert.ok(approveSrc.includes("simulateTransaction") && approveSrc.includes("signAuthEntry"), "approve.js must implement simulateTransaction preview and signAuthEntry");
+  const approveHtml = readFileSync(path.join(extDir, "approve.html"), "utf8");
+  assert.ok(approveHtml.includes("https://mainnet.sorobanrpc.com") && approveHtml.includes('id="sim-box"'), "approve.html must allow mainnet Soroban RPC and render #sim-box");
+  // v4.5.0+: verify zero native dialogs in claim.js, x402.js and wallet.js
+  for (const webJs of ["claim.js", "x402.js", "wallet.js"]) {
     const ws = readFileSync(path.join(webDir, webJs), "utf8");
     assert.ok(!/\bwindow\.(?:prompt|alert|confirm)\s*\(/.test(ws), `blocking browser dialog found in web/${webJs}`);
   }
   const claimJs = readFileSync(path.join(webDir, "claim.js"), "utf8");
   assert.ok(!/\.innerHTML\s*=/.test(claimJs), "web/claim.js must have zero .innerHTML assignments");
+  const x402Js = readFileSync(path.join(webDir, "x402.js"), "utf8");
+  assert.ok(!/\.innerHTML\s*=/.test(x402Js), "web/x402.js must have zero .innerHTML assignments");
   assert.ok(existsSync(path.join(webDir, "tokens.css")), "missing shared web/tokens.css");
-  for (const cssFile of ["landing.css", "styles.css", "claim.css", "docs/docs.css"]) {
+  for (const cssFile of ["landing.css", "styles.css", "claim.css", "x402.css", "docs/docs.css"]) {
     assert.ok(!/:root\s*\{/.test(readFileSync(path.join(webDir, cssFile), "utf8")), `duplicate :root found in web/${cssFile}`);
   }
   for (const cssFile of ["popup.css", "onboarding.css"]) {
@@ -239,7 +246,7 @@ function assertI18nParity(htmlPath, jsPath, label) {
   console.log(`I18N_PARITY_OK ${label} keys=${keys.length}`);
 }
 assertI18nParity(path.join(webDir, "index.html"), path.join(webDir, "landing.js"), "HOMEPAGE");
-assertI18nParity(path.join(webDir, "app", "index.html"), path.join(webDir, "app", "i18n.js"), "WEB_APP");
+assertI18nParity(path.join(webDir, "x402.html"), path.join(webDir, "x402.js"), "X402_SANDBOX");
 assertI18nParity(path.join(webDir, "claim.html"), path.join(webDir, "claim.js"), "CLAIM_PORTAL");
 assertI18nParity(path.join(webDir, "docs", "index.html"), path.join(webDir, "docs", "docs.js"), "DOCS");
 // Extension i18n parity check (EN default -> VI)
@@ -258,17 +265,17 @@ assertI18nParity(path.join(webDir, "docs", "index.html"), path.join(webDir, "doc
   console.log(`I18N_PARITY_OK EXTENSION keys=${keys.length}`);
 }
 
-// 7. Verify Hardened KDF v3 (4MB Memory-Hard ROMix + 600k PBKDF2-SHA256 + AES-256-GCM) & v4 Schema
+// 7. Verify Standard WebCrypto KDF v5 (PBKDF2-SHA256-600000 + AES-256-GCM + AAD) & v4 Schema
 const st = estimatePasscodeStrength("BellQuantum#2026!");
 assert.equal(st.score, 4, "expected strong passphrase score 4");
-const encV3 = await encryptPayload({ walletId: "CTEST", secret: "pq-ok" }, "BellQuantum#2026!");
-assert.equal(encV3.format, "bell-wallet-key-v4");
-assert.equal(encV3.kdf, "MEMHARD-4MB-PBKDF2-SHA256-600000-V2");
-assert.equal(encV3.aad, "bell-aad-v1", "v4.0.1 bundles must bind AES-GCM AAD metadata");
-const decV3 = await decryptPayload(encV3, "BellQuantum#2026!");
-assert.equal(decV3.secret, "pq-ok");
-await assert.rejects(() => decryptPayload(encV3, "wrong-pass"), "wrong password must fail GCM tag");
-console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf}`);
+const encV5 = await encryptPayload({ walletId: "CTEST", secret: "pq-ok" }, "BellQuantum#2026!");
+assert.equal(encV5.format, "bell-wallet-key-v5");
+assert.equal(encV5.kdf, "PBKDF2-SHA256-600000");
+assert.equal(encV5.aad, "bell-aad-v1", "v5 bundles must bind AES-GCM AAD metadata");
+const decV5 = await decryptPayload(encV5, "BellQuantum#2026!");
+assert.equal(decV5.secret, "pq-ok");
+await assert.rejects(() => decryptPayload(encV5, "wrong-pass"), "wrong password must fail GCM tag");
+console.log(`CRYPTO_KDF_V5_OK kdf=${encV5.kdf}`);
 
 // 9. Zero-Data-Loss Extension Upgrade, Multi-Account Merge & CoW Backup Regression Tests
 {
@@ -369,7 +376,18 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf}`);
 
     // Assert Copy-on-Write encrypted backup saved previous snapshot
     const backups = await listVaultBackups();
-    assert.ok(backups.length >= 1 && backups[0].record?.encrypted?.format === "bell-wallet-key-v4", "CoW encrypted backup missing");
+    assert.ok(backups.length >= 1 && backups[0].record?.encrypted?.format === "bell-wallet-key-v5", "CoW encrypted backup missing");
+
+    // 9c-v5. Indistinguishable fixed-size secondarySlot Duress PIN checks (1056 hex chars = 512B + 16B tag)
+    const disarmedSlot = memStore.bell_vault_active?.secondarySlot;
+    assert.ok(disarmedSlot && disarmedSlot.ciphertext.length === 1056, `disarmed v5 vault must ALWAYS carry fixed-size 1056-hex secondarySlot (got ${disarmedSlot?.ciphertext?.length})`);
+    assert.equal(unlocked.duressArmed, false, "newly created vault without duress must report duressArmed=false");
+    assert.equal(await hasSecondarySlot(unlocked.snapshot), false, "hasSecondarySlot(snapshot) must report false when disarmed");
+    // Routine save without duress keeps duressArmed === false
+    await savePinVault({ accounts: [w1, w2], activeWalletId: w2.walletId, ...w2 }, "MainPass#2026");
+    const unlockedStillDisarmed = await unlockPinVault("MainPass#2026");
+    assert.equal(unlockedStillDisarmed.duressArmed, false, "routine save on disarmed v5 vault must KEEP duressArmed=false");
+    assert.equal(memStore.bell_vault_active.secondarySlot.ciphertext.length, 1056);
 
     // 9c-v45. secondarySlot Duress PIN & key-separation tests
     const decoyPub = "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI";
@@ -404,11 +422,16 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf}`);
       duressPin: "Duress#99",
       decoy: { decoyName: "Daily Wallet", decoyPub, decoyBalanceXlm: 12.5, vaultId: w1.walletId, duressPub, duressSecret, network: "testnet", watchdogAlert: true },
     });
-    assert.equal(await hasSecondarySlot(), true, "secondarySlot must be present after arming");
+    assert.equal(memStore.bell_vault_active.secondarySlot.ciphertext.length, 1056, "armed secondarySlot must match disarmed dummy size (1056 hex chars)");
     const rawDumpDuress = JSON.stringify(memStore);
     assert.ok(!rawDumpDuress.includes("duressHash"), "storage must never contain duressHash");
     assert.ok(!rawDumpDuress.includes("duressSalt"), "storage must never contain duressSalt");
     assert.ok(!rawDumpDuress.includes(duressSecret), "duressSecret must be encrypted in secondarySlot");
+
+    // Unlocking with primary PIN reports duressArmed=true
+    const pUnlockArmed = await unlockPinVault("MainPass#2026");
+    assert.equal(pUnlockArmed.duressArmed, true, "primary unlock must report duressArmed=true after arming");
+    assert.equal(await hasSecondarySlot(pUnlockArmed.snapshot), true, "hasSecondarySlot(snapshot) must report true after arming");
 
     // Unlocking with Duress PIN returns decoy mode with zero real secrets
     const dUnlock = await unlockPinVault("Duress#99");
@@ -422,16 +445,21 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf}`);
     assert.equal(await verifyPinVaultPasscode("Duress#99"), false, "verifyPinVaultPasscode must reject duress PIN");
     assert.equal(await verifyPinVaultPasscode("MainPass#2026"), true, "verifyPinVaultPasscode must accept primary PIN");
 
-    // Routine save without duressConfig MUST preserve secondarySlot
+    // Routine save without duressConfig MUST preserve secondarySlot & duressArmed=true
     await savePinVault({ accounts: [w1, w2], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026");
-    assert.equal(await hasSecondarySlot(), true, "routine savePinVault must preserve secondarySlot");
+    const preserved = await unlockPinVault("MainPass#2026");
+    assert.equal(preserved.duressArmed, true, "routine savePinVault must preserve duressArmed=true");
+    assert.equal(await hasSecondarySlot(preserved.snapshot), true, "routine savePinVault must preserve secondarySlot");
     assert.equal((await unlockPinVault("Duress#99")).mode, "duress", "preserved secondarySlot must still unlock");
 
-    // Explicit clearDuress removes secondarySlot
+    // Explicit clearDuress replaces secondarySlot with fixed-size dummy & sets duressArmed=false
     await savePinVault({ accounts: [w1, w2], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026", null, { clearDuress: true });
-    assert.equal(await hasSecondarySlot(), false, "clearDuress must remove secondarySlot");
+    assert.equal(memStore.bell_vault_active.secondarySlot.ciphertext.length, 1056, "cleared secondarySlot must stay fixed-size (1056 hex chars)");
+    const cleared = await unlockPinVault("MainPass#2026");
+    assert.equal(cleared.duressArmed, false, "clearDuress must set duressArmed=false");
+    assert.equal(await hasSecondarySlot(cleared.snapshot), false, "clearDuress must report false via hasSecondarySlot(snapshot)");
     await assert.rejects(() => unlockPinVault("Duress#99"), "cleared duress PIN must fail unlock");
-    console.log("DURESS_SECONDARY_SLOT_OK zeroDuressHash=OK zeroRealSecrets=OK preserveOnSave=OK");
+    console.log("DURESS_SECONDARY_SLOT_OK fixedSize=1056 zeroDuressHash=OK zeroRealSecrets=OK preserveOnSave=OK");
   } finally {
     globalThis.chrome = prevChrome;
   }
@@ -589,16 +617,12 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf}`);
     globalThis.fetch = prevFetch;
   }
 
-  // Extract and execute extension/popup.js activityIsNoise logic directly
-  const extPopSrc = readFileSync(path.join(extDir, "popup.js"), "utf8");
-  const noiseMatch = extPopSrc.match(/function activityIsNoise\(ev\)\s*\{[\s\S]*?\n\}/);
-  assert.ok(noiseMatch, "extension/popup.js must define activityIsNoise(ev)");
-  const activityIsNoiseFn = new Function(`${noiseMatch[0]}; return activityIsNoise;`)();
-  assert.equal(activityIsNoiseFn({ session: true, kind: "trustline", title: "Enabled Trustline", amountText: "" }), false, "activityIsNoise must NEVER hide ev.session === true");
-  assert.equal(activityIsNoiseFn({ session: true, kind: "vault_action", title: "Connect Router", amountText: "" }), false, "activityIsNoise must NEVER hide session vault_action");
-  assert.equal(activityIsNoiseFn({ session: false, kind: "vault_action", title: "Quantum Vault Call", amountText: "" }), false, "activityIsNoise must NEVER hide vault_action rows");
-  assert.equal(activityIsNoiseFn({ session: false, kind: "trustline", title: "Enabled USDC Trustline", amountText: "" }), true, "activityIsNoise should still hide empty trustline noise");
-  console.log("V451_REGRESSION_OK isV45VaultStatus=OK directActivity=OK activityIsNoise=OK");
+  // Import activityIsNoise directly from ES module (no regex/new Function hack)
+  assert.equal(activityIsNoise({ session: true, kind: "trustline", title: "Enabled Trustline", amountText: "" }), false, "activityIsNoise must NEVER hide ev.session === true");
+  assert.equal(activityIsNoise({ session: true, kind: "vault_action", title: "Connect Router", amountText: "" }), false, "activityIsNoise must NEVER hide session vault_action");
+  assert.equal(activityIsNoise({ session: false, kind: "vault_action", title: "Quantum Vault Call", amountText: "" }), false, "activityIsNoise must NEVER hide vault_action rows");
+  assert.equal(activityIsNoise({ session: false, kind: "trustline", title: "Enabled USDC Trustline", amountText: "" }), true, "activityIsNoise should still hide empty trustline noise");
+  console.log("V470_REGRESSION_OK isV45VaultStatus=OK directActivity=OK activityIsNoise=OK");
 }
 
 // 8. Verify Chrome Web Store Store Assets (PNG IHDR dimensions + 24-bit RGB no-alpha) & Documentation

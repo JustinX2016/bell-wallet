@@ -1,5 +1,5 @@
 // Bell Wallet v4.6.0 — Documentation Page (Zero CDN, Zero innerHTML, EN/VI parity)
-import { WALLET_CONFIG } from "../config.js?v=4.6.0";
+import { WALLET_CONFIG } from "../config.js?v=4.7.0";
 
 const el = (id) => document.getElementById(id);
 const LANG_KEY = "bell_wallet_lang";
@@ -11,6 +11,7 @@ const I18N = {
     nav_home: "Trang chủ",
     nav_app: "Web App",
     nav_claim: "Cổng thừa kế",
+    nav_x402: "Sandbox x402",
     nav_docs: "Tài liệu",
     nav_cta: "Tải Extension",
     docs_crumb_home: "Bell Wallet",
@@ -377,6 +378,7 @@ const I18N = {
     nav_home: "Homepage",
     nav_app: "Web App",
     nav_claim: "Claim Portal",
+    nav_x402: "x402 Sandbox",
     nav_docs: "Docs",
     nav_cta: "Get Extension",
     docs_crumb_home: "Bell Wallet",

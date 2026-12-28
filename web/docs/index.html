@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bell Wallet v4.6.0 — Documentation</title>
-  <meta name="description" content="Official Bell Wallet v4.6.0 documentation: Standard (G…) and Quantum Vault (C…) modes, Vault Swap, live Activity feed, Undo Send, Duress/Travel Mode, Bell Legacy Heir Claim Portal, 0-Gas Passkey Signer, Agent Wallet (x402/MCP), security architecture, developer API, and live Stellar Testnet contract reference.">
+  <title>Bell Wallet v4.7.0 — Documentation</title>
+  <meta name="description" content="Official Bell Wallet v4.7.0 documentation: Standard (G…) and Quantum Vault (C…) modes, Vault Swap, live Activity feed, Undo Send, Duress/Travel Mode, Bell Legacy Heir Claim Portal, 0-Gas Passkey Signer, Agent Wallet (x402/MCP), security architecture, developer API, and live Stellar Testnet contract reference.">
   <meta name="theme-color" content="#06090f">
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="../tokens.css?v=4.6.0">
-  <link rel="stylesheet" href="../landing.css?v=4.6.0">
-  <link rel="stylesheet" href="./docs.css?v=4.6.0">
+  <link rel="stylesheet" href="../tokens.css?v=4.7.0">
+  <link rel="stylesheet" href="../landing.css?v=4.7.0">
+  <link rel="stylesheet" href="./docs.css?v=4.7.0">
 </head>
 <body>
   <header class="nav-wrap" id="site-nav">
@@ -23,6 +23,7 @@
       <nav class="nav-links" aria-label="Main navigation">
         <a href="../" data-i18n="nav_home">Homepage</a>
         <a href="../claim.html" data-i18n="nav_claim">Claim Portal</a>
+        <a href="../x402.html" data-i18n="nav_x402">x402 Sandbox</a>
         <a href="./" class="active" aria-current="page" data-i18n="nav_docs">Docs</a>
       </nav>
       <div class="nav-right">
@@ -30,7 +31,7 @@
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="vi">VI</button>
         </div>
-        <a class="btn primary nav-cta" href="../downloads/bell-wallet-extension-v4.6.0-cws.zip" download data-i18n="nav_cta">Get Extension</a>
+        <a class="btn primary nav-cta" href="../downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="nav_cta">Get Extension</a>
       </div>
     </div>
   </header>
@@ -50,7 +51,7 @@
             <h1 data-i18n="docs_h1">Bell Wallet Documentation</h1>
             <p class="docs-hero-lead" data-i18n="docs_lead">Everything you need to understand, use, and integrate Bell Wallet v4.5.1 — the non-custodial Stellar wallet pairing everyday Standard (G…) payments with an opt-in Protocol 30 Quantum Vault (C…).</p>
             <div class="docs-hero-ctas">
-              <a class="btn primary" href="../downloads/bell-wallet-extension-v4.6.0-cws.zip" download data-i18n="docs_cta_dl">Download Extension (v4.5.1)</a>
+              <a class="btn primary" href="../downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="docs_cta_dl">Download Extension (v4.5.1)</a>
               <a class="btn secondary" href="../claim.html" data-i18n="docs_cta_claim">Heir Claim Portal</a>
             </div>
           </div>
@@ -58,7 +59,7 @@
           <aside class="docs-meta-card" aria-label="Quick facts">
             <div class="dm-row">
               <span class="dm-k" data-i18n="docs_meta_ver_l">Version</span>
-              <span class="dm-v" data-i18n="docs_meta_ver_v">v4.6.0 · MV3 Extension</span>
+              <span class="dm-v" data-i18n="docs_meta_ver_v">v4.7.0 · MV3 Extension</span>
             </div>
             <div class="dm-row">
               <span class="dm-k" data-i18n="docs_meta_net_l">Networks</span>
@@ -167,7 +168,7 @@
             <table>
               <thead><tr><th data-i18n="ov_tbl_feat">Property</th><th data-i18n="ov_tbl_val">Details</th></tr></thead>
               <tbody>
-                <tr><td data-i18n="ov_sp1_k">Version</td><td data-i18n="ov_sp1_v">v4.6.0 — Chrome/Brave/Edge MV3 Extension, Offline Claim Portal, Protocol 30 contracts</td></tr>
+                <tr><td data-i18n="ov_sp1_k">Version</td><td data-i18n="ov_sp1_v">v4.7.0 — Chrome/Brave/Edge MV3 Extension, Offline Claim Portal, Protocol 30 contracts</td></tr>
                 <tr><td data-i18n="ov_sp2_k">Networks</td><td data-i18n="ov_sp2_v">Stellar Mainnet &amp; Testnet (CAP-87 ML-DSA-44 runs on Protocol 30 Testnet Preview)</td></tr>
                 <tr><td data-i18n="ov_sp3_k">Assets</td><td data-i18n="ov_sp3_v">Native XLM and USDC (Circle USDC on Testnet) with independent per-asset caps</td></tr>
                 <tr><td data-i18n="ov_sp4_k">Standards</td><td data-i18n="ov_sp4_v">BIP-39, SEP-0005, SEP-0053, SEP-55, CAP-51, CAP-87, CAP-46</td></tr>
@@ -194,9 +195,9 @@
             <article class="docs-card">
               <span class="d-tag" data-i18n="qs_ext_tag">FLAGSHIP · MV3</span>
               <h3 data-i18n="qs_ext_t">Browser Extension</h3>
-              <p data-i18n="qs_ext_p">Chrome, Brave, or Edge Manifest V3 extension (v4.6.0). Adds window.bellWallet and a non-clobbering Freighter shim for Stellar dApps.</p>
+              <p data-i18n="qs_ext_p">Chrome, Brave, or Edge Manifest V3 extension (v4.7.0). Adds window.bellWallet and a non-clobbering Freighter shim for Stellar dApps.</p>
               <ol class="docs-mini-steps">
-                <li data-i18n="qs_ext_s1">Download the v4.6.0 zip and unzip it into a permanent folder.</li>
+                <li data-i18n="qs_ext_s1">Download the v4.7.0 zip and unzip it into a permanent folder.</li>
                 <li data-i18n="qs_ext_s2">Open chrome://extensions and turn on Developer mode.</li>
                 <li data-i18n="qs_ext_s3">Click Load unpacked and select the extracted folder.</li>
               </ol>
@@ -626,7 +627,7 @@ node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs</code></pre>
           <div class="docs-code">
             <div class="docs-code-head"><span data-i18n="dv_code_h">Connect &amp; post-quantum sign (dApp)</span><button type="button" class="copy-btn" data-copy-target="dv-code" data-i18n="docs_copy">Copy</button></div>
             <pre><code id="dv-code">const wallet = window.bellWallet;
-if (!wallet?.isBellWallet) throw new Error("Install Bell Wallet Extension v4.6.0 first");
+if (!wallet?.isBellWallet) throw new Error("Install Bell Wallet Extension v4.7.0 first");
 
 // 1. Request access (Pre-Flight approval dialog)
 const account = await wallet.requestAccess();
@@ -776,7 +777,7 @@ npm run deploy:v4</code></pre>
             </details>
             <details class="faq-item">
               <summary data-i18n="faq6_q">How do I update the Extension without losing my wallet data?</summary>
-              <p data-i18n="faq6_a">Unzip bell-wallet-extension-v4.6.0-cws.zip directly over your existing unpacked extension folder, then click Reload on chrome://extensions. Overwriting in place keeps the Extension ID and your encrypted vault. Re-download v4.5.1 before scanning a new passkey QR link so the origin and registration checks match.</p>
+              <p data-i18n="faq6_a">Unzip bell-wallet-extension-v4.7.0-cws.zip directly over your existing unpacked extension folder, then click Reload on chrome://extensions. Overwriting in place keeps the Extension ID and your encrypted vault. Re-download v4.5.1 before scanning a new passkey QR link so the origin and registration checks match.</p>
             </details>
             <details class="faq-item">
               <summary data-i18n="faq7_q">What is the difference between Duress PIN and Panic Freeze?</summary>
@@ -846,7 +847,7 @@ npm run deploy:v4</code></pre>
     <div class="wrap foot-in">
       <div class="foot-brand">
         <img src="../assets/icon-32.png" alt="" width="20" height="20">
-        <span><strong data-i18n="ft_ver">Bell Wallet v4.6.0</strong> · <span data-i18n="foot_tag">The Guarded Stellar Wallet — Standard on Mainnet &amp; Protocol 30 Quantum Vault</span></span>
+        <span><strong data-i18n="ft_ver">Bell Wallet v4.7.0</strong> · <span data-i18n="foot_tag">The Guarded Stellar Wallet — Standard on Mainnet &amp; Protocol 30 Quantum Vault</span></span>
       </div>
       <div class="foot-links">
         <a href="../" data-i18n="nav_home">Homepage</a>
@@ -861,6 +862,6 @@ npm run deploy:v4</code></pre>
 
   <button type="button" id="docs-to-top" class="docs-to-top hidden" aria-label="Back to top" data-i18n-aria="docs_top_aria">↑</button>
 
-  <script type="module" src="./docs.js?v=4.6.0"></script>
+  <script type="module" src="./docs.js?v=4.7.0"></script>
 </body>
 </html>

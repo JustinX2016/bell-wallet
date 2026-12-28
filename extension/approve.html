@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://bell.astroteam.site https://horizon-testnet.stellar.org https://soroban-testnet.stellar.org https://horizon.stellar.org https://soroban-rpc.stellar.org; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
-  <title>Bell Wallet v4.6.0 — Approval Request</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://bell.astroteam.site https://horizon-testnet.stellar.org https://soroban-testnet.stellar.org https://horizon.stellar.org https://soroban-rpc.stellar.org https://mainnet.sorobanrpc.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Bell Wallet v4.7.0 — Approval Request</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="popup.css">
 </head>
@@ -33,6 +33,10 @@
       <div id="guard-banner" class="pf-box">
         <strong id="guard-status" class="is-ok">Running Pre-Flight Guard…</strong>
         <p id="guard-msg" class="muted"></p>
+      </div>
+      <div id="sim-box" class="pf-box hidden">
+        <strong id="sim-status" class="is-ok">Simulating transaction on Soroban RPC…</strong>
+        <pre id="sim-details" class="out"></pre>
       </div>
       <pre id="req-payload" class="out"></pre>
     </div>

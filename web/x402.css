@@ -1,0 +1,195 @@
+/* Bell Wallet x402 & MCP Interactive Sandbox — reuses web/tokens.css & landing.css (zero duplicate :root) */
+
+.x4-main {
+  padding: 112px 0 72px;
+}
+
+.x4-hero {
+  text-align: center;
+  max-width: 760px;
+  margin: 0 auto 40px;
+}
+
+.x4-hero h1 {
+  margin: 12px 0 14px;
+  font-size: clamp(2rem, 4vw, 3rem);
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+
+.x4-sub {
+  margin: 0 auto;
+  color: var(--text-muted);
+  font-size: 1.04rem;
+  line-height: 1.6;
+}
+
+.x4-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.x4-config-sec {
+  margin-bottom: 24px;
+}
+
+.x4-card {
+  background: var(--surface-card, rgba(16, 22, 34, 0.86));
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.16));
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+}
+
+.x4-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.x4-card-head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  letter-spacing: -0.015em;
+}
+
+.x4-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.x4-badge.is-ok {
+  background: rgba(34, 197, 94, 0.14);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.x4-badge.is-vio {
+  background: rgba(139, 92, 246, 0.16);
+  color: #c4b5fd;
+  border-color: rgba(139, 92, 246, 0.35);
+}
+
+.x4-muted {
+  margin: 0 0 16px;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.x4-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.x4-field label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary, #cbd5e1);
+}
+
+.x4-field input,
+.x4-field select {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(6, 9, 15, 0.72);
+  color: var(--text-primary, #f8fafc);
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
+.x4-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.x4-cfg-controls {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.x4-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.x4-chip {
+  font-size: 0.8rem;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text-secondary, #cbd5e1);
+}
+
+.x4-chip.is-ok {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+}
+
+.x4-chip.is-err {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
+.x4-status {
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--text-secondary, #e2e8f0);
+  margin-bottom: 10px;
+}
+
+.x4-status.is-ok {
+  background: rgba(34, 197, 94, 0.14);
+  color: #86efac;
+}
+
+.x4-status.is-warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+}
+
+.x4-status.is-err {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+}
+
+.x4-pre {
+  margin: 0;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(3, 6, 12, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  color: #dbeafe;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 280px;
+}
+
+@media (max-width: 900px) {
+  .x4-grid,
+  .x4-cfg-controls {
+    grid-template-columns: 1fr;
+  }
+}

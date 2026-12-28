@@ -117,7 +117,7 @@ function init() {
     const isHttps = pending.origin.startsWith("https://")
       || pending.origin.startsWith("http://localhost")
       || pending.origin.startsWith("http://127.0.0.1");
-    const isSigning = pending.method === "signTransaction" || pending.method === "signMessage";
+    const isSigning = pending.method === "signTransaction" || pending.method === "signMessage" || pending.method === "signAuthEntry";
     const walletSummaryLines = [];
     if (wallet) {
       walletSummaryLines.push(`Network:  Stellar ${activeNet.label} (${activeNet.network})`);
@@ -209,6 +209,26 @@ function init() {
         el("guard-msg").textContent = `This transaction ${preview.warnings.join(" | ")}. Approve only if you fully trust this dApp.`;
       }
       el("btn-approve").textContent = "Sign TX";
+      const hasSorobanOp = (preview.operations || []).some((o) => o.type === "invokeHostFunction");
+      if (hasSorobanOp && wallet && !wallet.frozen) {
+        simulateSorobanPreview(decoded, xdrStr).catch(() => {});
+      }
+    } else if (pending.method === "signAuthEntry") {
+      el("req-action-title").textContent = "Sign Soroban Auth Entry (SEP-43)";
+      el("req-badge").textContent = "AUTH ENTRY";
+      const netMismatch = Boolean(pending.params?.networkPassphrase)
+        && pending.params.networkPassphrase !== activeNet.passphrase;
+      if (netMismatch) {
+        el("req-badge").textContent = "NETWORK BLOCK";
+        el("guard-status").textContent = "BLOCKED · Network Passphrase Mismatch";
+        el("guard-status").className = "is-danger";
+        el("req-payload").textContent = `The dApp requested "${pending.params.networkPassphrase}" but this wallet is on "${activeNet.passphrase}". Signing is disabled.`;
+        el("btn-approve").disabled = true;
+        return;
+      }
+      const entryB64 = String(pending.params?.entryPreimageXdr || pending.params?.authEntryXdr || "");
+      el("req-payload").textContent = JSON.stringify(describeAuthEntry(entryB64), null, 2);
+      el("btn-approve").textContent = "Sign Auth Entry";
     } else if (pending.method === "signMessage") {
       el("req-action-title").textContent = "Sign Message (Ed25519 / ML-DSA-44)";
       el("req-badge").textContent = "SIGN MSG";
@@ -281,6 +301,26 @@ el("btn-approve").addEventListener("click", async () => {
       return;
     }
 
+    if (pending.method === "signAuthEntry") {
+      if (pending.params?.networkPassphrase && pending.params.networkPassphrase !== activeNet.passphrase) {
+        throw new Error("Network passphrase mismatch — signing blocked.");
+      }
+      const preimageB64 = String(pending.params?.entryPreimageXdr || pending.params?.authEntryXdr || "").trim();
+      if (!preimageB64) throw new Error("Missing auth entry preimage XDR");
+      const rawBytes = b64ToBytes(preimageB64);
+      const hashBuf = new Uint8Array(await crypto.subtle.digest("SHA-256", rawBytes));
+      const kp = window.StellarSdk.Keypair.fromSecret(ownerSecret);
+      const sigBytes = new Uint8Array(kp.sign(hashBuf));
+      resolveAndClose({
+        approved: true,
+        result: {
+          signedAuthEntry: bytesToB64(sigBytes),
+          signerAddress: kp.publicKey(),
+        },
+      });
+      return;
+    }
+
     if (pending.method === "signMessage") {
       // v4.1.0: SEP-0053 domain prefix + dedicated ML-DSA context (no on-chain replay).
       const signedBytes = sep53Payload(pending.params?.message || "");
@@ -318,5 +358,138 @@ el("btn-approve").addEventListener("click", async () => {
     errEl.classList.remove("hidden");
   }
 });
+
+function b64ToBytes(b64) {
+  const bin = atob(String(b64 || "").trim());
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function bytesToB64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 1) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+
+function safeScValToJs(scVal) {
+  try {
+    const v = window.StellarSdk.scValToNative(scVal);
+    if (typeof v === "bigint") return v.toString();
+    return v;
+  } catch {
+    return "[complex ScVal]";
+  }
+}
+
+function describeAuthEntry(entryB64) {
+  const out = { network: `${activeNet.label} (${activeNet.network})`, bytes: 0 };
+  if (!entryB64) return { ...out, error: "Empty auth entry preimage" };
+  try {
+    const raw = b64ToBytes(entryB64);
+    out.bytes = raw.length;
+    if (window.StellarSdk?.xdr?.HashIdPreimage) {
+      const pre = window.StellarSdk.xdr.HashIdPreimage.fromXDR(entryB64, "base64");
+      const auth = pre.sorobanAuthorization?.();
+      if (auth) {
+        out.nonce = auth.nonce()?.toString?.() || "";
+        out.signatureExpirationLedger = auth.signatureExpirationLedger?.() || 0;
+        const root = auth.invocation?.()?.function?.()?.contractFn?.();
+        if (root) {
+          out.contractId = window.StellarSdk.Address.fromScAddress(root.contractAddress()).toString();
+          out.functionName = root.functionName().toString("utf8");
+          out.args = (root.args() || []).map(safeScValToJs);
+        }
+      }
+    }
+  } catch {
+    out.note = "Raw SHA-256 auth entry preimage (inspect carefully before signing)";
+  }
+  return out;
+}
+
+async function simulateSorobanPreview(decodedTx, txXdr) {
+  const box = el("sim-box");
+  const st = el("sim-status");
+  const det = el("sim-details");
+  if (!box || !st || !det) return;
+  box.classList.remove("hidden");
+  st.textContent = "Simulating on Soroban RPC…";
+  st.className = "is-ok";
+  det.textContent = "";
+
+  const rpcUrl = activeNet.rpcUrl || (activeNet.id === "mainnet" ? "https://mainnet.sorobanrpc.com" : "https://soroban-testnet.stellar.org");
+  const inner = decodedTx.innerTransaction || decodedTx;
+  const invokeOp = (inner.operations || []).find((o) => o.type === "invokeHostFunction");
+  const callInfo = {};
+  try {
+    const hostFn = invokeOp?.func;
+    const cf = hostFn?.invokeContract?.();
+    if (cf) {
+      callInfo.contractId = window.StellarSdk.Address.fromScAddress(cf.contractAddress()).toString();
+      callInfo.function = cf.functionName().toString("utf8");
+      callInfo.args = (cf.args() || []).map(safeScValToJs);
+    }
+  } catch { /* fallback to RPC response only */ }
+
+  let data = null;
+  try {
+    const res = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "simulateTransaction",
+        params: { transaction: txXdr },
+      }),
+    });
+    data = await res.json();
+  } catch (err) {
+    st.textContent = "Simulation unavailable (RPC unreachable — inspect carefully)";
+    st.className = "is-warn";
+    det.textContent = JSON.stringify({ call: callInfo, error: err?.message || "network error" }, null, 2);
+    return;
+  }
+
+  const sim = data?.result || {};
+  if (sim.error || data?.error) {
+    const msg = sim.error || data?.error?.message || "Simulation reverted";
+    st.textContent = "WARNING · Simulation Reverted (Do Not Blind-Sign)";
+    st.className = "is-danger";
+    el("guard-status").textContent = "WARNING · Transaction Fails Simulation";
+    el("guard-status").className = "is-danger";
+    det.textContent = JSON.stringify({ call: callInfo, error: msg }, null, 2);
+    return;
+  }
+
+  const balanceChanges = [];
+  for (const evB64 of (sim.events || [])) {
+    try {
+      const diag = window.StellarSdk.xdr.DiagnosticEvent.fromXDR(evB64, "base64");
+      const ev = diag.event();
+      const body = ev.body().v0();
+      const topics = (body.topics() || []).map(safeScValToJs);
+      if (topics[0] === "transfer" && topics.length >= 3) {
+        const amt = safeScValToJs(body.data());
+        balanceChanges.push({
+          event: "transfer",
+          from: String(topics[1]),
+          to: String(topics[2]),
+          amountRaw: String(amt),
+        });
+      }
+    } catch { /* ignore non-SAC events */ }
+  }
+
+  st.textContent = `Simulation OK · minResourceFee: ${sim.minResourceFee || "0"} stroops`;
+  st.className = "is-ok";
+  det.textContent = JSON.stringify({
+    rpc: rpcUrl,
+    minResourceFee: sim.minResourceFee || "0",
+    call: callInfo,
+    projectedTransfers: balanceChanges,
+  }, null, 2);
+}
 
 init();

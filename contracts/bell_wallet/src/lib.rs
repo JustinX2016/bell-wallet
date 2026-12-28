@@ -1,484 +1,29 @@
-//! Bell Wallet v2.0.0 — Consumer Post-Quantum Smart Wallet on Stellar Protocol 30.
-//!
-//! * Track A (Consumer UX & Anti-Phishing):
-//!   - Dual Mode: `MODE_STANDARD (0)` zero-friction everyday wallet <-> `MODE_SHIELD (1)`
-//!     post-quantum vault (`ML-DSA-44`, CAP-87) with fixed-window daily spending limits.
-//!   - Gasless WebAuthn Passkey spending (`send_passkey_webauthn` / `send_passkey_raw`) with
-//!     automatic Passive Check-In (never resets daily spent budget!).
-//!   - On-chain Trusted Contacts (`set_trusted_contact`) & `untrusted_limit` cap preventing
-//!     clipboard-hijack / phishing drains to brand-new addresses.
-//! * Track B (Next-Gen Security & Social Recovery):
-//!   - Dual-Path Fast Full-Exit:
-//!       Path A (`instant_exit_all` / `instant_exit_all_webauthn`): ~5s 1-ledger 2FA sweep of
-//!       100% of ALL tokens (automatically unwinding deployed yield first!).
-//!       Path B (`request_fast_exit` -> cooldown + Watchdog alert -> `execute_fast_exit`).
-//!   - Institutional / Social Recovery (`2-of-3` up to `5` `ML-DSA-44` guardians) via
-//!     `propose_recovery` -> `approve_recovery` -> `execute_recovery` (1 PQ sig/TX,
-//!     duplicate-guardian bitmask, mandatory `rotation_timelock`, plus `ACT_ROTATE_OWNER`).
-//!   - Duress Mode (`duress_lock`) & 1-Tap `panic_freeze`: instantly freezes all spending,
-//!     sub-cards, fast-exits, and CAP-46 `__check_auth`, and emits `DuressAlert` for Watchdog.
-//! * Track C (Family / AI Agent Sub-Cards, Auto-Yield & Private Inheritance):
-//!   - Sub-Cards (`set_subcard`, `subcard_pay`, `revoke_subcard`) for Family or AI Agents
-//!     (`x402` / `MPP`) with per-card fixed-window budgets, merchant whitelists & kill-switch.
-//!   - Auto-Yield RWA Adapter (`set_yield_adapter`, `yield_deposit`, `yield_recall`) with
-//!     permissionless unwind in `Claimable` phase AND automatic unwind during Fast Full-Exit.
-//!   - Private SHA-256 Merkle Inheritance across up to 6 SEP-41 tokens + `abort_inheritance`.
+//! Bell Wallet v4.7.0 — Modular Post-Quantum Smart Wallet on Stellar Protocol 30.
 
 #![cfg_attr(not(test), no_std)]
 
+mod pending;
+mod storage;
+mod subcard;
+mod upgrade;
+mod webauthn;
+
+pub use storage::*;
+
 use soroban_sdk::{
-    auth::{Context, CustomAccountInterface, ContractContext, InvokerContractAuthEntry, SubContractInvocation},
-    contract, contracterror, contractevent, contractimpl, contracttype,
+    auth::{Context, CustomAccountInterface},
+    contract, contractimpl,
     crypto::Hash,
-    token, vec, Address, Bytes, BytesN, Env, IntoVal, String, Symbol, TryFromVal, Vec,
+    token, vec, Address, Bytes, BytesN, Env, IntoVal, Symbol, TryFromVal, Vec,
 };
-
-pub const CONTEXT: &[u8] = b"bell-wallet-v2";
-pub const LEAF_DOM: &[u8] = b"bell-heir-v1";
-pub const NODE_DOM: &[u8] = b"bell-node-v1";
-pub const DAY_LEDGERS: u32 = 17_280;
-pub const MIN_EXIT_COOLDOWN: u32 = 17_280;
-/// v4.0.1: hard floor for guardian rotation timelock (~24h at 5s ledgers).
-pub const MIN_ROTATION_TIMELOCK: u32 = 17_280;
-/// v4.0.1: fixed Relying Party binding for on-chain WebAuthn assertions.
-pub const WEBAUTHN_RP_ID: &[u8] = b"bell.astroteam.site";
-pub const WEBAUTHN_ORIGIN_SNIPPET: &[u8] = b"\"origin\":\"https://bell.astroteam.site\"";
-pub const TTL_THRESHOLD: u32 = 30 * DAY_LEDGERS;
-pub const TTL_EXTEND_TO: u32 = 120 * DAY_LEDGERS;
-pub const BPS_DENOM: i128 = 10_000;
-
-pub const MODE_STANDARD: u32 = 0;
-pub const MODE_SHIELD: u32 = 1;
-
-pub const PASSKEY_POLICY_OPTIONAL: u32 = 0;
-pub const PASSKEY_POLICY_REQUIRED_2FA: u32 = 1;
-
-pub const PHASE_ACTIVE: u32 = 0;
-pub const PHASE_VETO: u32 = 1;
-pub const PHASE_CLAIMABLE: u32 = 2;
-pub const PHASE_STREAMING: u32 = 3;
-
-pub const ASSET_PRIMARY: u32 = 1;
-pub const ASSET_XLM: u32 = 2;
-const MAX_EXTRA_ASSETS: u32 = 4;
-const MAX_PROOF: u32 = 8;
-const MAX_GUARDIANS: u32 = 5;
-const MAX_SUBCARD_MERCHANTS: u32 = 8;
-pub const MAX_UNDO_DELAY: u32 = 720;
-
-pub const ACT_SEND_PQ: u32 = 1;
-pub const ACT_SET_ROOT: u32 = 2;
-pub const ACT_SET_LIMIT: u32 = 3;
-pub const ACT_SET_SCHEDULE: u32 = 4;
-pub const ACT_SET_PASSKEY: u32 = 5;
-pub const ACT_UNFREEZE: u32 = 6;
-pub const ACT_INSTANT_EXIT: u32 = 7;
-pub const ACT_DISABLE_SHIELD: u32 = 8;
-pub const ACT_ROTATE_MLDSA: u32 = 9;
-pub const ACT_ADD_ASSET: u32 = 10;
-pub const ACT_ABORT_INHERIT: u32 = 11;
-pub const ACT_SET_SUBCARD: u32 = 12;
-pub const ACT_SET_YIELD: u32 = 13;
-pub const ACT_YIELD_DEPOSIT: u32 = 14;
-pub const ACT_ROTATE_OWNER: u32 = 15;
-pub const ACT_SET_GUARDIANS: u32 = 16;
-pub const ACT_APPROVE_REC: u32 = 17;
-pub const ACT_SET_TRUSTED: u32 = 18;
-pub const ACT_SET_UNTRUSTED_CAP: u32 = 19;
-
-pub const ACT_PASSKEY_CHECKIN: u32 = 20;
-pub const ACT_PASSKEY_SEND: u32 = 21;
-pub const ACT_PASSKEY_EXIT: u32 = 22;
-pub const ACT_SET_ASSET_LIMIT: u32 = 23;
-pub const ACT_SET_PASSKEY_POLICY: u32 = 24;
-pub const ACT_SET_SWAP_ROUTER: u32 = 25;
-pub const ACT_PASSKEY_SWAP: u32 = 26;
-pub const ACT_SET_UNDO_DELAY: u32 = 27;
-pub const ACT_CANCEL_PENDING: u32 = 28;
-pub const ACT_SET_DURESS_KEY: u32 = 29;
 
 #[contract]
 pub struct BellWallet;
 
-#[allow(non_upper_case_globals, non_snake_case)]
-mod DataKey {
-    use soroban_sdk::Address;
-
-    // Scalar instance keys (1..=45, strictly disjoint from per-asset keys >= 256).
-    pub const Owner: u32 = 1;
-    pub const Mode: u32 = 2;
-    pub const Frozen: u32 = 3;
-    pub const Duress: u32 = 4;
-    pub const MldsaPk: u32 = 5;
-    pub const Guardians: u32 = 6;
-    pub const Threshold: u32 = 7;
-    pub const RotationTimelock: u32 = 8;
-    pub const NextProposalId: u32 = 9;
-    pub const PasskeyPk: u32 = 10;
-    pub const Nonce: u32 = 11;
-    pub const PasskeyNonce: u32 = 12;
-    pub const PrimaryToken: u32 = 13;
-    pub const XlmToken: u32 = 14;
-    pub const ExtraAssets: u32 = 15;
-    pub const DailyLimit: u32 = 16;
-    pub const UntrustedLimit: u32 = 17;
-    pub const BudgetStart: u32 = 18;
-    pub const BudgetLedgers: u32 = 19;
-    pub const Spent: u32 = 20;
-    pub const SpentEpoch: u32 = 21;
-    pub const LastCheckin: u32 = 22;
-    pub const Period: u32 = 23;
-    pub const VetoLedgers: u32 = 24;
-    pub const DripLedgers: u32 = 25;
-    pub const ExitCooldown: u32 = 26;
-    pub const PendingExit: u32 = 27;
-    pub const HeirRoot: u32 = 28;
-    pub const ClaimedBps: u32 = 29;
-    pub const SnapshotPrimary: u32 = 30;
-    pub const SnapshotXlm: u32 = 31;
-    pub const ExtraSnapshots: u32 = 32;
-    pub const FirstClaim: u32 = 33;
-    pub const ClaimGen: u32 = 34;
-    pub const Generation: u32 = 35;
-    pub const TrustedCount: u32 = 36;
-    pub const YieldAdapter: u32 = 37;
-    pub const YieldDeployed: u32 = 38;
-    pub const YieldAsset: u32 = 39;
-    pub const GuardianEpoch: u32 = 40;
-    pub const PasskeyPolicy: u32 = 41;
-    // --- v4.5.0 Vault Swap, Undo Send & Dedicated Duress Key ---
-    pub const SwapRouter: u32 = 42;
-    pub const UndoDelay: u32 = 43;
-    pub const PendingSend: u32 = 44;
-    pub const DuressKey: u32 = 45;
-
-    // Per-asset instance keys: (tag << 8) | (asset & 0xFF), strictly >= 256.
-    #[inline(always)]
-    pub const fn AssetDailyLimit(a: u32) -> u32 {
-        (1 << 8) | (a & 0xFF)
-    }
-    #[inline(always)]
-    pub const fn AssetUntrustedLimit(a: u32) -> u32 {
-        (2 << 8) | (a & 0xFF)
-    }
-    #[inline(always)]
-    pub const fn AssetSpent(a: u32) -> u32 {
-        (3 << 8) | (a & 0xFF)
-    }
-    #[inline(always)]
-    pub const fn AssetWindowStart(a: u32) -> u32 {
-        (4 << 8) | (a & 0xFF)
-    }
-    #[inline(always)]
-    pub const fn UntrustedSpent(a: u32) -> u32 {
-        (5 << 8) | (a & 0xFF)
-    }
-    #[inline(always)]
-    pub const fn UntrustedWindowStart(a: u32) -> u32 {
-        (6 << 8) | (a & 0xFF)
-    }
-
-    // Persistent storage tuple keys (disjoint tags 1..=7).
-    #[inline(always)]
-    pub const fn Proposal(id: u64) -> (u32, u64) {
-        (1, id)
-    }
-    #[inline(always)]
-    pub fn Heir(a: Address) -> (u32, Address) {
-        (2, a)
-    }
-    #[inline(always)]
-    pub fn HeirExtra(a: Address) -> (u32, Address) {
-        (3, a)
-    }
-    #[inline(always)]
-    pub fn Trusted(a: Address) -> (u32, Address) {
-        (4, a)
-    }
-    #[inline(always)]
-    pub fn SubCard(a: Address) -> (u32, Address) {
-        (5, a)
-    }
-    #[inline(always)]
-    pub fn SubCardAssetSpent(a: Address, asset: u32) -> (u32, Address, u32) {
-        (6, a, asset)
-    }
-    #[inline(always)]
-    pub fn SubCardAssetStart(a: Address, asset: u32) -> (u32, Address, u32) {
-        (7, a, asset)
-    }
-}
-
-#[contracterror]
-#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
-#[repr(u32)]
-pub enum WalletAuthError {
-    NotInitialized = 1,
-    WalletFrozen = 2,
-    WalletNotActive = 3,
-    SelfCallForbidden = 4,
-    UnsupportedContext = 5,
-    MldsaNotEnabled = 6,
-    MultisigRequired = 7,
-    PasskeyNotSet = 8,
-    InvalidWebAuthn = 9,
-    UnauthorizedTransfer = 10,
-    StaleProposal = 11,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum WalletAuthSig {
-    Mldsa(BytesN<2420>),
-    PasskeyRaw(BytesN<64>),
-    PasskeyWebAuthn(Bytes, Bytes, BytesN<64>),
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PendingExit {
-    pub to: Address,
-    pub requested_at: u32,
-    pub execute_after: u32,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RecoveryProposal {
-    pub id: u64,
-    pub action: u32,
-    pub payload: Bytes,
-    pub approvals: u32,
-    pub approval_count: u32,
-    pub execute_after: u32,
-    pub executed: bool,
-    // v4.0.1: guardian set generation this proposal was created under (stale proposals are dead).
-    pub guardian_epoch: u32,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SubCard {
-    pub limit: i128,
-    pub window_ledgers: u32,
-    pub start_ledger: u32,
-    pub spent: i128,
-    pub spent_epoch: u32,
-    pub allowed_recipients: Vec<Address>,
-    pub enabled: bool,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ExtraDrip {
-    pub share: i128,
-    pub paid: i128,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct HeirState {
-    pub share_bps: u32,
-    pub share_primary: i128,
-    pub paid_primary: i128,
-    pub share_xlm: i128,
-    pub paid_xlm: i128,
-    pub claim_ledger: u32,
-    pub generation: u32,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AssetLimitInfo {
-    pub daily_limit: i128,
-    pub untrusted_limit: i128,
-    pub spent: i128,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct WebAuthnProof {
-    pub auth_data: Bytes,
-    pub client_data_json: Bytes,
-    pub sig: BytesN<64>,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PendingSend {
-    pub to: Address,
-    pub asset: u32,
-    pub amount: i128,
-    pub queued_at: u32,
-    pub execute_after: u32,
-    pub channel: u32,
-    pub budget_win_start: u32,
-    pub counted_untrusted: bool,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CancelAuth {
-    Owner,
-    Mldsa(BytesN<2420>),
-    PasskeyWebAuthn(Bytes, Bytes, BytesN<64>),
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct WalletStatus {
-    pub mode: u32,
-    pub frozen: bool,
-    pub duress: bool,
-    pub phase: u32,
-    pub ledger: u32,
-    pub last_checkin: u32,
-    pub period: u32,
-    pub veto_ledgers: u32,
-    pub drip_ledgers: u32,
-    pub exit_cooldown: u32,
-    pub daily_limit: i128,
-    pub untrusted_limit: i128,
-    pub spent: i128,
-    pub budget_ledgers: u32,
-    pub budget_resets_at: u32,
-    pub nonce: u64,
-    pub passkey_enabled: bool,
-    pub passkey_nonce: u64,
-    pub passkey_policy: u32,
-    pub threshold: u32,
-    pub guardian_count: u32,
-    pub rotation_timelock: u32,
-    pub next_proposal_id: u64,
-    pub balance_primary: i128,
-    pub balance_xlm: i128,
-    pub extra_asset_count: u32,
-    pub yield_adapter_set: bool,
-    pub yield_deployed: i128,
-    pub trusted_count: u32,
-    pub pending_exit: bool,
-    pub pending_exit_after: u32,
-    pub claimed_bps: u32,
-    pub generation: u32,
-    pub heir_root: BytesN<32>,
-    pub mldsa_pk_hash: BytesN<32>,
-    pub owner: Address,
-    pub swap_router_set: bool,
-    pub undo_delay: u32,
-    pub pending_send: bool,
-    pub pending_send_after: u32,
-    pub duress_key_set: bool,
-}
-
-#[contractevent(topics = ["shield"], data_format = "single-value")]
-#[derive(Clone)]
-struct ShieldMode {
-    mode: u32,
-}
-
-#[contractevent(topics = ["frozen"], data_format = "single-value")]
-#[derive(Clone)]
-struct FrozenEvent {
-    state: u32,
-}
-
-#[contractevent(topics = ["duress"], data_format = "single-value")]
-#[derive(Clone)]
-struct DuressAlert {
-    ledger: u32,
-}
-
-#[contractevent(topics = ["sent"], data_format = "vec")]
-#[derive(Clone)]
-struct SentEvent {
-    to: Address,
-    asset: u32,
-    amount: i128,
-    channel: u32,
-}
-
-#[contractevent(topics = ["checked_in"], data_format = "vec")]
-#[derive(Clone)]
-struct CheckedInEvent {
-    ledger: u32,
-    channel: u32,
-}
-
-#[contractevent(topics = ["exit_req"], data_format = "vec")]
-#[derive(Clone)]
-struct ExitRequested {
-    to: Address,
-    execute_after: u32,
-}
-
-#[contractevent(topics = ["exit_done"], data_format = "vec")]
-#[derive(Clone)]
-struct ExitExecuted {
-    to: Address,
-    path: u32,
-    swept_primary: i128,
-    swept_xlm: i128,
-}
-
-#[contractevent(topics = ["subcard_paid"], data_format = "vec")]
-#[derive(Clone)]
-struct SubCardPaid {
-    holder: Address,
-    to: Address,
-    asset: u32,
-    amount: i128,
-}
-
-#[contractevent(topics = ["yield_moved"], data_format = "vec")]
-#[derive(Clone)]
-struct YieldMoved {
-    adapter: Address,
-    asset: u32,
-    amount: i128,
-    direction: u32,
-}
-
-#[contractevent(topics = ["rec_prop"], data_format = "vec")]
-#[derive(Clone)]
-struct RecoveryProposed {
-    id: u64,
-    action: u32,
-    key_index: u32,
-    execute_after: u32,
-}
-
-#[contractevent(topics = ["rec_exec"], data_format = "vec")]
-#[derive(Clone)]
-struct RecoveryExecuted {
-    id: u64,
-    action: u32,
-}
-
-#[contractevent(topics = ["swapped"], data_format = "vec")]
-#[derive(Clone)]
-struct SwapExecuted {
-    router: Address,
-    asset_in: u32,
-    asset_out: u32,
-    amount_in: i128,
-    amount_out: i128,
-}
-
-#[contractevent(topics = ["pending_send"], data_format = "vec")]
-#[derive(Clone)]
-struct PendingSendEvent {
-    state: u32,
-    to: Address,
-    asset: u32,
-    amount: i128,
-    execute_after: u32,
-}
-
 #[contractimpl]
 impl BellWallet {
-    // Initialize as a zero-friction Standard Stellar Smart Wallet (MODE_STANDARD).
     pub fn init(env: Env, owner: Address, primary_token: Address, xlm_token: Address) {
-        if env.storage().instance().has(&DataKey::Owner) {
+        if inst_has(&env, DataKey::Owner) {
             panic!("init");
         }
         owner.require_auth();
@@ -500,7 +45,6 @@ impl BellWallet {
         );
     }
 
-    // 1-TX Atomic Initialization + Quantum Shield (MODE_SHIELD) + Anti-Phishing Cap.
     #[allow(clippy::too_many_arguments)]
     pub fn init_shielded(
         env: Env,
@@ -513,7 +57,7 @@ impl BellWallet {
         window_ledgers: u32,
         exit_cooldown: u32,
     ) {
-        if env.storage().instance().has(&DataKey::Owner) {
+        if inst_has(&env, DataKey::Owner) {
             panic!("init");
         }
         owner.require_auth();
@@ -532,10 +76,10 @@ impl BellWallet {
         let store = env.storage().instance();
         store.set(&DataKey::MldsaPk, &mldsa_pk);
         store.set(&DataKey::Guardians, &guardians);
-        store.set(&DataKey::AssetDailyLimit(ASSET_XLM), &daily_limit);
-        store.set(&DataKey::AssetUntrustedLimit(ASSET_XLM), &untrusted_limit);
-        store.set(&DataKey::AssetSpent(ASSET_XLM), &0i128);
-        store.set(&DataKey::AssetWindowStart(ASSET_XLM), &now);
+        set_i128(&env, DataKey::AssetDailyLimit(ASSET_XLM), daily_limit);
+        set_i128(&env, DataKey::AssetUntrustedLimit(ASSET_XLM), untrusted_limit);
+        set_i128(&env, DataKey::AssetSpent(ASSET_XLM), 0);
+        set_u32(&env, DataKey::AssetWindowStart(ASSET_XLM), now);
         init_base(
             &env,
             &owner,
@@ -550,7 +94,6 @@ impl BellWallet {
         );
     }
 
-    // Upgrade from Standard Wallet to Post-Quantum Shield (MODE_SHIELD) in 1 TX.
     #[allow(clippy::too_many_arguments)]
     pub fn enable_pq_shield(
         env: Env,
@@ -567,7 +110,7 @@ impl BellWallet {
         if read_mode(&env) != MODE_STANDARD {
             panic!("mode");
         }
-        if env.storage().instance().has(&DataKey::PendingSend) {
+        if pending::has_pending_sends(&env) {
             panic!("pending_exists");
         }
         if daily_limit <= 0
@@ -585,39 +128,34 @@ impl BellWallet {
         let store = env.storage().instance();
         store.set(&DataKey::MldsaPk, &mldsa_pk);
         store.set(&DataKey::Guardians, &guardians);
-        store.set(&DataKey::Threshold, &1u32);
-        store.set(&DataKey::GuardianEpoch, &1u32);
-        store.set(&DataKey::RotationTimelock, &MIN_ROTATION_TIMELOCK);
-        store.set(&DataKey::Mode, &MODE_SHIELD);
-        store.set(&DataKey::DailyLimit, &daily_limit);
-        store.set(&DataKey::AssetDailyLimit(ASSET_XLM), &daily_limit);
-        let ucap = asset_untrusted_limit(&env, ASSET_XLM);
-        if ucap > daily_limit {
-            store.set(&DataKey::UntrustedLimit, &daily_limit);
-            store.set(&DataKey::AssetUntrustedLimit(ASSET_XLM), &daily_limit);
+        set_u32(&env, DataKey::Threshold, 1);
+        set_u32(&env, DataKey::GuardianEpoch, 1);
+        set_u32(&env, DataKey::RotationTimelock, MIN_ROTATION_TIMELOCK);
+        set_u32(&env, DataKey::Mode, MODE_SHIELD);
+        set_i128(&env, DataKey::DailyLimit, daily_limit);
+        set_i128(&env, DataKey::AssetDailyLimit(ASSET_XLM), daily_limit);
+        if asset_untrusted_limit(&env, ASSET_XLM) > daily_limit {
+            set_i128(&env, DataKey::UntrustedLimit, daily_limit);
+            set_i128(&env, DataKey::AssetUntrustedLimit(ASSET_XLM), daily_limit);
         }
-        store.set(&DataKey::AssetSpent(ASSET_XLM), &0i128);
-        store.set(&DataKey::AssetWindowStart(ASSET_XLM), &now);
-        store.set(&DataKey::BudgetStart, &now);
-        store.set(&DataKey::BudgetLedgers, &budget_ledgers);
-        store.set(&DataKey::Spent, &0i128);
-        store.set(&DataKey::SpentEpoch, &0u32);
-        store.set(&DataKey::LastCheckin, &now);
-        store.set(&DataKey::Period, &period);
-        store.set(&DataKey::VetoLedgers, &veto_ledgers);
-        store.set(&DataKey::DripLedgers, &drip_ledgers);
-        store.set(&DataKey::ExitCooldown, &exit_cooldown);
+        set_i128(&env, DataKey::AssetSpent(ASSET_XLM), 0);
+        set_u32(&env, DataKey::AssetWindowStart(ASSET_XLM), now);
+        set_u32(&env, DataKey::BudgetStart, now);
+        set_u32(&env, DataKey::BudgetLedgers, budget_ledgers);
+        set_i128(&env, DataKey::Spent, 0);
+        set_u32(&env, DataKey::SpentEpoch, 0);
+        set_u32(&env, DataKey::LastCheckin, now);
+        set_u32(&env, DataKey::Period, period);
+        set_u32(&env, DataKey::VetoLedgers, veto_ledgers);
+        set_u32(&env, DataKey::DripLedgers, drip_ledgers);
+        set_u32(&env, DataKey::ExitCooldown, exit_cooldown);
         bump(&env);
         ShieldMode { mode: MODE_SHIELD }.publish(&env);
     }
 
     pub fn disable_pq_shield(env: Env, sig_mldsa: BytesN<2420>) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
+        require_shield_solo_active(&env);
         read_owner(&env).require_auth();
-        require_not_frozen(&env);
-        only_active(&env);
         authorize_guardian(&env, 0, ACT_DISABLE_SHIELD, &Bytes::new(&env), &sig_mldsa);
         do_disable_shield(&env);
     }
@@ -625,23 +163,6 @@ impl BellWallet {
     pub fn extend(env: Env) {
         require_init(&env);
         bump(&env);
-    }
-
-    pub fn extend_heir(env: Env, heir: Address) {
-        require_init(&env);
-        let key = DataKey::Heir(heir.clone());
-        if !env.storage().persistent().has(&key) {
-            panic!("heir");
-        }
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
-        let ek = DataKey::HeirExtra(heir);
-        if env.storage().persistent().has(&ek) {
-            env.storage()
-                .persistent()
-                .extend_ttl(&ek, TTL_THRESHOLD, TTL_EXTEND_TO);
-        }
     }
 
     pub fn status(env: Env) -> WalletStatus {
@@ -652,8 +173,7 @@ impl BellWallet {
             Some(p) => (true, p.execute_after),
             None => (false, 0),
         };
-        let ps_opt: Option<PendingSend> = env.storage().instance().get(&DataKey::PendingSend);
-        let (pending_send, pending_send_after) = match ps_opt {
+        let (pending_send, pending_send_after) = match pending::get_oldest(&env) {
             Some(p) => (true, p.execute_after),
             None => (false, 0),
         };
@@ -699,7 +219,7 @@ impl BellWallet {
                 read_u32(&env, &DataKey::BudgetLedgers),
             ),
             nonce: read_u64(&env, &DataKey::Nonce),
-            passkey_enabled: env.storage().instance().has(&DataKey::PasskeyPk),
+            passkey_enabled: inst_has(&env, DataKey::PasskeyPk),
             passkey_nonce: read_u64(&env, &DataKey::PasskeyNonce),
             passkey_policy: read_u32_or(&env, &DataKey::PasskeyPolicy, PASSKEY_POLICY_OPTIONAL),
             threshold: read_u32(&env, &DataKey::Threshold),
@@ -709,7 +229,7 @@ impl BellWallet {
             balance_primary: token_balance(&env, ASSET_PRIMARY),
             balance_xlm: token_balance(&env, ASSET_XLM),
             extra_asset_count: read_extra_assets(&env).len(),
-            yield_adapter_set: env.storage().instance().has(&DataKey::YieldAdapter),
+            yield_adapter_set: inst_has(&env, DataKey::YieldAdapter),
             yield_deployed: read_i128_or(&env, &DataKey::YieldDeployed, 0),
             trusted_count: read_u32_or(&env, &DataKey::TrustedCount, 0),
             pending_exit,
@@ -719,11 +239,11 @@ impl BellWallet {
             heir_root: read_root(&env),
             mldsa_pk_hash,
             owner: read_owner(&env),
-            swap_router_set: env.storage().instance().has(&DataKey::SwapRouter),
+            swap_router_set: inst_has(&env, DataKey::SwapRouter),
             undo_delay: read_u32_or(&env, &DataKey::UndoDelay, 0),
             pending_send,
             pending_send_after,
-            duress_key_set: env.storage().instance().has(&DataKey::DuressKey),
+            duress_key_set: inst_has(&env, DataKey::DuressKey),
         }
     }
 
@@ -745,7 +265,12 @@ impl BellWallet {
 
     pub fn pending_send(env: Env) -> Option<PendingSend> {
         require_init(&env);
-        env.storage().instance().get(&DataKey::PendingSend)
+        pending::get_oldest(&env)
+    }
+
+    pub fn get_pending_sends(env: Env) -> Vec<PendingSend> {
+        require_init(&env);
+        pending::read_all(&env)
     }
 
     pub fn get_swap_router(env: Env) -> Option<Address> {
@@ -763,9 +288,18 @@ impl BellWallet {
         env.storage().persistent().get(&DataKey::SubCard(holder))
     }
 
+    pub fn get_subcard_spent(env: Env, holder: Address, asset: u32) -> i128 {
+        subcard::get_subcard_spent(&env, holder, asset)
+    }
+
     pub fn get_yield_adapter(env: Env) -> Option<Address> {
         require_init(&env);
         env.storage().instance().get(&DataKey::YieldAdapter)
+    }
+
+    pub fn get_pending_upgrade(env: Env) -> Option<PendingUpgrade> {
+        require_init(&env);
+        env.storage().instance().get(&DataKey::PendingUpgrade)
     }
 
     pub fn is_trusted(env: Env, addr: Address) -> bool {
@@ -826,15 +360,28 @@ impl BellWallet {
         bump(&env);
     }
 
-    // v4.3.0: Configure on-chain passkey policy (0 = optional, 1 = required 2FA).
+    pub fn set_webauthn_rp_id(env: Env, rp_id: Bytes, sig_mldsa: Option<BytesN<2420>>) {
+        require_init(&env);
+        let len = rp_id.len() as usize;
+        let mut buf = [0u8; 128];
+        if len == 0 || len > buf.len() {
+            panic!("rp_id");
+        }
+        rp_id.copy_into_slice(&mut buf[..len]);
+        if !webauthn::is_valid_rp_id(&buf[..len]) {
+            panic!("rp_id");
+        }
+        auth_owner_or_pq(&env, ACT_SET_WEBAUTHN_RP, &rp_id, sig_mldsa);
+        env.storage().instance().set(&DataKey::WebAuthnRpId, &rp_id);
+        bump(&env);
+    }
+
     pub fn set_passkey_policy(env: Env, policy: u32, sig_mldsa: Option<BytesN<2420>>) {
         require_init(&env);
         if policy > PASSKEY_POLICY_REQUIRED_2FA {
             panic!("config");
         }
-        if policy == PASSKEY_POLICY_REQUIRED_2FA
-            && !env.storage().instance().has(&DataKey::PasskeyPk)
-        {
+        if policy == PASSKEY_POLICY_REQUIRED_2FA && !inst_has(&env, DataKey::PasskeyPk) {
             panic!("passkey");
         }
         auth_owner_or_pq(
@@ -843,9 +390,7 @@ impl BellWallet {
             &Bytes::from_slice(&env, &policy.to_be_bytes()),
             sig_mldsa,
         );
-        env.storage()
-            .instance()
-            .set(&DataKey::PasskeyPolicy, &policy);
+        set_u32(&env, DataKey::PasskeyPolicy, policy);
         bump(&env);
     }
 
@@ -865,12 +410,8 @@ impl BellWallet {
         bump(&env);
     }
 
-    // Cap single-transaction sends to unknown/untrusted addresses (0 disables cap).
     pub fn set_untrusted_limit(env: Env, limit: i128, sig_mldsa: BytesN<2420>) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
-        only_owner_window(&env);
+        require_shield_solo_owner(&env);
         let daily = asset_daily_limit(&env, ASSET_XLM);
         if limit < 0 || limit > daily {
             panic!("config");
@@ -882,13 +423,11 @@ impl BellWallet {
             &Bytes::from_slice(&env, &limit.to_be_bytes()),
             &sig_mldsa,
         );
-        let store = env.storage().instance();
-        store.set(&DataKey::UntrustedLimit, &limit);
-        store.set(&DataKey::AssetUntrustedLimit(ASSET_XLM), &limit);
+        set_i128(&env, DataKey::UntrustedLimit, limit);
+        set_i128(&env, DataKey::AssetUntrustedLimit(ASSET_XLM), limit);
         bump(&env);
     }
 
-    // Configure per-asset daily spending limit and untrusted-recipient cap (ML-DSA-44 authorized).
     pub fn set_asset_limit(
         env: Env,
         asset: u32,
@@ -896,30 +435,37 @@ impl BellWallet {
         untrusted_limit: i128,
         sig_mldsa: BytesN<2420>,
     ) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
-        only_owner_window(&env);
+        require_shield_solo_owner(&env);
         let _ = asset_id(&env, asset);
         if daily_limit < 0 || untrusted_limit < 0 || untrusted_limit > daily_limit {
             panic!("config");
         }
         let mut payload = Bytes::new(&env);
-        payload.extend_from_slice(&asset.to_be_bytes());
-        payload.extend_from_slice(&daily_limit.to_be_bytes());
-        payload.extend_from_slice(&untrusted_limit.to_be_bytes());
+        push_u32(&mut payload, asset);
+        push_i128(&mut payload, daily_limit);
+        push_i128(&mut payload, untrusted_limit);
         authorize_guardian(&env, 0, ACT_SET_ASSET_LIMIT, &payload, &sig_mldsa);
-        let store = env.storage().instance();
-        store.set(&DataKey::AssetDailyLimit(asset), &daily_limit);
-        store.set(&DataKey::AssetUntrustedLimit(asset), &untrusted_limit);
+        set_i128(&env, DataKey::AssetDailyLimit(asset), daily_limit);
+        set_i128(&env, DataKey::AssetUntrustedLimit(asset), untrusted_limit);
         if asset == ASSET_XLM {
-            store.set(&DataKey::DailyLimit, &daily_limit);
-            store.set(&DataKey::UntrustedLimit, &untrusted_limit);
+            set_i128(&env, DataKey::DailyLimit, daily_limit);
+            set_i128(&env, DataKey::UntrustedLimit, untrusted_limit);
         }
         bump(&env);
     }
 
-    // ---------- Everyday Sending + Passive Check-In ----------
+    pub fn set_swap_limit(env: Env, asset: u32, limit: i128, sig_mldsa: Option<BytesN<2420>>) {
+        require_init(&env);
+        let _ = asset_id(&env, asset);
+        if limit < 0 {
+            panic!("config");
+        }
+        auth_asset_i128(&env, ACT_SET_SWAP_LIMIT, asset, limit, sig_mldsa);
+        set_i128(&env, DataKey::SwapDailyLimit(asset), limit);
+        bump(&env);
+    }
+
+    // ---------- Everyday Sending + Undo Send ----------
 
     pub fn send(env: Env, to: Address, asset: u32, amount: i128) {
         require_init(&env);
@@ -937,7 +483,7 @@ impl BellWallet {
             counted_untrusted = enforce_untrusted_cap(&env, asset, &to, amount);
             take_allowance(&env, asset, amount);
         }
-        finalize_or_queue_send(&env, to, asset, amount, 0, mode_shield, counted_untrusted);
+        pending::finalize_or_queue_send(&env, to, asset, amount, 0, mode_shield, counted_untrusted);
     }
 
     pub fn send_passkey_raw(env: Env, to: Address, asset: u32, amount: i128, sig: BytesN<64>) {
@@ -960,7 +506,7 @@ impl BellWallet {
         if mode_shield {
             take_allowance(&env, asset, amount);
         }
-        finalize_or_queue_send(&env, to, asset, amount, 1, mode_shield, counted_untrusted);
+        pending::finalize_or_queue_send(&env, to, asset, amount, 1, mode_shield, counted_untrusted);
     }
 
     pub fn send_passkey_webauthn(
@@ -987,8 +533,6 @@ impl BellWallet {
         do_webauthn_send(&env, to, asset, amount, auth_data, client_data_json, sig, true);
     }
 
-    // ---------- v4.5.0 On-Chain Undo Send ----------
-
     pub fn set_undo_delay(env: Env, delay_ledgers: u32, sig_mldsa: Option<BytesN<2420>>) {
         require_init(&env);
         require_not_frozen(&env);
@@ -1001,126 +545,29 @@ impl BellWallet {
             &Bytes::from_slice(&env, &delay_ledgers.to_be_bytes()),
             sig_mldsa,
         );
-        env.storage()
-            .instance()
-            .set(&DataKey::UndoDelay, &delay_ledgers);
+        set_u32(&env, DataKey::UndoDelay, delay_ledgers);
         bump(&env);
     }
 
     pub fn cancel_pending_send(env: Env, auth: CancelAuth) {
-        require_init(&env);
-        let store = env.storage().instance();
-        let p: PendingSend = store
-            .get(&DataKey::PendingSend)
-            .unwrap_or_else(|| panic!("no_pending"));
-        match auth {
-            CancelAuth::Owner => {
-                read_owner(&env).require_auth();
-            }
-            CancelAuth::Mldsa(sig) => {
-                require_shield(&env);
-                require_solo(&env);
-                let payload = pending_cancel_payload(&env, &p);
-                authorize_guardian(&env, 0, ACT_CANCEL_PENDING, &payload, &sig);
-            }
-            CancelAuth::PasskeyWebAuthn(auth_data, client_data_json, sig) => {
-                if read_mode(&env) == MODE_SHIELD {
-                    require_solo(&env);
-                }
-                let payload = pending_cancel_payload(&env, &p);
-                verify_passkey_webauthn(
-                    &env,
-                    ACT_CANCEL_PENDING,
-                    &payload,
-                    &auth_data,
-                    &client_data_json,
-                    &sig,
-                );
-            }
-        }
-        store.remove(&DataKey::PendingSend);
-        if read_mode(&env) == MODE_SHIELD {
-            let now = env.ledger().sequence();
-            let cur_win = current_window_start(&env, now);
-            if cur_win == p.budget_win_start {
-                if store.get::<_, u32>(&DataKey::AssetWindowStart(p.asset)) == Some(cur_win) {
-                    let cur = store
-                        .get::<_, i128>(&DataKey::AssetSpent(p.asset))
-                        .unwrap_or(0);
-                    let next = cur.saturating_sub(p.amount);
-                    store.set(&DataKey::AssetSpent(p.asset), &next);
-                    if p.asset == ASSET_XLM {
-                        let ep = budget_epoch(
-                            now,
-                            read_u32(&env, &DataKey::BudgetStart),
-                            read_u32(&env, &DataKey::BudgetLedgers),
-                        );
-                        if read_u32(&env, &DataKey::SpentEpoch) == ep {
-                            store.set(&DataKey::Spent, &next);
-                        }
-                    }
-                }
-                if p.counted_untrusted
-                    && store.get::<_, u32>(&DataKey::UntrustedWindowStart(p.asset)) == Some(cur_win)
-                {
-                    let cur_u = store
-                        .get::<_, i128>(&DataKey::UntrustedSpent(p.asset))
-                        .unwrap_or(0);
-                    store.set(
-                        &DataKey::UntrustedSpent(p.asset),
-                        &cur_u.saturating_sub(p.amount),
-                    );
-                }
-            }
-        }
-        bump(&env);
-        PendingSendEvent {
-            state: 3,
-            to: p.to,
-            asset: p.asset,
-            amount: p.amount,
-            execute_after: p.execute_after,
-        }
-        .publish(&env);
+        let id = pending::oldest_id(&env);
+        pending::cancel_slot(&env, id, auth, false);
+    }
+
+    pub fn cancel_pending_send_by_id(env: Env, send_id: u64, auth: CancelAuth) {
+        pending::cancel_slot(&env, send_id, auth, true);
     }
 
     pub fn execute_pending_send(env: Env) {
-        require_init(&env);
-        require_not_frozen(&env);
-        let store = env.storage().instance();
-        let p: PendingSend = store
-            .get(&DataKey::PendingSend)
-            .unwrap_or_else(|| panic!("no_pending"));
-        if read_mode(&env) == MODE_SHIELD {
-            only_active(&env);
-            if p.channel != 0 {
-                require_solo(&env);
-            }
-        }
-        if env.ledger().sequence() < p.execute_after {
-            panic!("undo_wait");
-        }
-        store.remove(&DataKey::PendingSend);
-        push(&env, p.asset, &p.to, p.amount);
-        bump(&env);
-        SentEvent {
-            to: p.to.clone(),
-            asset: p.asset,
-            amount: p.amount,
-            channel: p.channel,
-        }
-        .publish(&env);
-        PendingSendEvent {
-            state: 2,
-            to: p.to,
-            asset: p.asset,
-            amount: p.amount,
-            execute_after: p.execute_after,
-        }
-        .publish(&env);
+        let id = pending::oldest_id(&env);
+        pending::execute_slot(&env, id);
     }
 
-    // ---------- v4.5.0 Vault Swap ----------
+    pub fn execute_pending_send_by_id(env: Env, send_id: u64) {
+        pending::execute_slot(&env, send_id);
+    }
+
+    // ---------- Vault Swap (separate internal limit!) ----------
 
     pub fn set_swap_router(env: Env, router: Option<Address>, sig_mldsa: Option<BytesN<2420>>) {
         require_init(&env);
@@ -1181,11 +628,11 @@ impl BellWallet {
         }
         if let Some(p) = webauthn {
             let mut sp = Bytes::new(&env);
-            sp.extend_from_slice(&asset_in.to_be_bytes());
-            sp.extend_from_slice(&asset_out.to_be_bytes());
-            sp.extend_from_slice(&amount_in.to_be_bytes());
-            sp.extend_from_slice(&min_out.to_be_bytes());
-            sp.extend_from_slice(&deadline_ledger.to_be_bytes());
+            push_u32(&mut sp, asset_in);
+            push_u32(&mut sp, asset_out);
+            push_i128(&mut sp, amount_in);
+            push_i128(&mut sp, min_out);
+            push_u32(&mut sp, deadline_ledger);
             verify_passkey_webauthn(
                 &env,
                 ACT_PASSKEY_SWAP,
@@ -1196,10 +643,10 @@ impl BellWallet {
             );
         }
         if mode_shield {
-            take_allowance(&env, asset_in, amount_in);
+            take_swap_allowance(&env, asset_in, amount_in);
         }
         let in_before = token_balance(&env, asset_in);
-        let res_in = reserved_for(&env, asset_in);
+        let res_in = pending::reserved_for(&env, asset_in);
         if in_before.saturating_sub(res_in) < amount_in {
             panic!("reserved");
         }
@@ -1246,16 +693,6 @@ impl BellWallet {
         do_check_in(&env, 0);
     }
 
-    pub fn check_in_passkey(env: Env, sig: BytesN<64>) {
-        require_init(&env);
-        require_not_frozen(&env);
-        if read_mode(&env) == MODE_SHIELD {
-            require_solo(&env);
-        }
-        verify_passkey_raw(&env, ACT_PASSKEY_CHECKIN, &Bytes::new(&env), &sig);
-        do_check_in(&env, 1);
-    }
-
     pub fn check_in_webauthn(
         env: Env,
         auth_data: Bytes,
@@ -1281,14 +718,10 @@ impl BellWallet {
     // ---------- Post-Quantum Vault Reserve, Panic Freeze & Duress Mode ----------
 
     pub fn send_pq(env: Env, to: Address, asset: u32, amount: i128, sig_mldsa: BytesN<2420>) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
-        require_not_frozen(&env);
-        only_active(&env);
+        require_shield_solo_active(&env);
         let payload = send_payload(&env, asset, amount, &to);
         authorize_guardian(&env, 0, ACT_SEND_PQ, &payload, &sig_mldsa);
-        require_unreserved(&env, asset, amount);
+        pending::require_unreserved(&env, asset, amount);
         push(&env, asset, &to, amount);
         passive_checkin(&env);
         bump(&env);
@@ -1307,16 +740,13 @@ impl BellWallet {
         budget_ledgers: u32,
         sig_mldsa: BytesN<2420>,
     ) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
-        only_owner_window(&env);
+        require_shield_solo_owner(&env);
         if daily_limit <= 0 || budget_ledgers < DAY_LEDGERS {
             panic!("config");
         }
         let mut payload = Bytes::new(&env);
-        payload.extend_from_slice(&daily_limit.to_be_bytes());
-        payload.extend_from_slice(&budget_ledgers.to_be_bytes());
+        push_i128(&mut payload, daily_limit);
+        push_u32(&mut payload, budget_ledgers);
         authorize_guardian(&env, 0, ACT_SET_LIMIT, &payload, &sig_mldsa);
         apply_daily_limit(&env, daily_limit, budget_ledgers);
         bump(&env);
@@ -1330,10 +760,7 @@ impl BellWallet {
         exit_cooldown: u32,
         sig_mldsa: BytesN<2420>,
     ) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
-        only_owner_window(&env);
+        require_shield_solo_owner(&env);
         if period == 0
             || veto_ledgers == 0
             || drip_ledgers == 0
@@ -1342,20 +769,17 @@ impl BellWallet {
             panic!("config");
         }
         let mut payload = Bytes::new(&env);
-        payload.extend_from_slice(&period.to_be_bytes());
-        payload.extend_from_slice(&veto_ledgers.to_be_bytes());
-        payload.extend_from_slice(&drip_ledgers.to_be_bytes());
-        payload.extend_from_slice(&exit_cooldown.to_be_bytes());
+        push_u32(&mut payload, period);
+        push_u32(&mut payload, veto_ledgers);
+        push_u32(&mut payload, drip_ledgers);
+        push_u32(&mut payload, exit_cooldown);
         authorize_guardian(&env, 0, ACT_SET_SCHEDULE, &payload, &sig_mldsa);
         apply_schedule(&env, period, veto_ledgers, drip_ledgers, exit_cooldown);
         bump(&env);
     }
 
     pub fn rotate_mldsa(env: Env, new_pk: BytesN<1312>, sig_mldsa: BytesN<2420>) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
-        only_owner_window(&env);
+        require_shield_solo_owner(&env);
         authorize_guardian(
             &env,
             0,
@@ -1367,14 +791,11 @@ impl BellWallet {
         bump(&env);
     }
 
-    // 1-Tap Emergency Panic Freeze.
     pub fn panic_freeze(env: Env) {
         require_init(&env);
         read_owner(&env).require_auth();
-        let store = env.storage().instance();
-        store.set(&DataKey::Frozen, &true);
-        store.remove(&DataKey::PendingExit);
-        store.remove(&DataKey::PendingSend);
+        set_bool(&env, DataKey::Frozen, true);
+        clear_pending_all(&env);
         bump(&env);
         FrozenEvent { state: 1 }.publish(&env);
     }
@@ -1429,7 +850,30 @@ impl BellWallet {
         do_unfreeze(&env);
     }
 
-    // ---------- Track B: 2-of-3 Post-Quantum Social Recovery Queue (1 PQ sig/TX) ----------
+    // ---------- Self-Sovereign Timelocked WASM Upgrades (v4.7a) ----------
+
+    pub fn propose_upgrade(
+        env: Env,
+        new_wasm_hash: BytesN<32>,
+        target_schema: u32,
+        sig_mldsa: Option<BytesN<2420>>,
+    ) {
+        upgrade::propose_upgrade(&env, new_wasm_hash, target_schema, sig_mldsa);
+    }
+
+    pub fn cancel_upgrade(env: Env, sig_mldsa: Option<BytesN<2420>>) {
+        upgrade::cancel_upgrade(&env, sig_mldsa);
+    }
+
+    pub fn execute_upgrade(env: Env) {
+        upgrade::execute_upgrade(&env);
+    }
+
+    pub fn lock_upgrades_permanently(env: Env, sig_mldsa: Option<BytesN<2420>>) {
+        upgrade::lock_upgrades_permanently(&env, sig_mldsa);
+    }
+
+    // ---------- Track B: Social Recovery Queue ----------
 
     pub fn set_guardians(
         env: Env,
@@ -1438,10 +882,7 @@ impl BellWallet {
         timelock: u32,
         sig_mldsa: BytesN<2420>,
     ) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
-        only_owner_window(&env);
+        require_shield_solo_owner(&env);
         let payload = guardians_payload(&env, &new_keys, threshold, timelock);
         authorize_guardian(&env, 0, ACT_SET_GUARDIANS, &payload, &sig_mldsa);
         apply_guardians(&env, &new_keys, threshold, timelock);
@@ -1469,9 +910,7 @@ impl BellWallet {
         };
         let id = read_u64(&env, &DataKey::NextProposalId);
         let next_id = id.checked_add(1).unwrap_or_else(|| panic!("id"));
-        env.storage()
-            .instance()
-            .set(&DataKey::NextProposalId, &next_id);
+        set_u64(&env, DataKey::NextProposalId, next_id);
         let prop = RecoveryProposal {
             id,
             action,
@@ -1518,17 +957,14 @@ impl BellWallet {
         if (prop.approvals & bit) != 0 {
             panic!("dup");
         }
-        // v4.0.1: a proposal votes only for the guardian set that existed when it was opened.
         if prop.guardian_epoch != read_u32_or(&env, &DataKey::GuardianEpoch, 0) {
             panic!("stale");
         }
-        // Hardened approval binding: proposal_id || action || sha256(payload)
         let mut ap = Bytes::new(&env);
         ap.extend_from_slice(&proposal_id.to_be_bytes());
-        ap.extend_from_slice(&prop.action.to_be_bytes());
+        push_u32(&mut ap, prop.action);
         ap.extend_from_slice(&env.crypto().sha256(&prop.payload).to_array());
         authorize_guardian(&env, key_index, ACT_APPROVE_REC, &ap, &sig_mldsa);
-
         prop.approvals |= bit;
         prop.approval_count = prop.approval_count.saturating_add(1);
         write_proposal(&env, &prop);
@@ -1556,16 +992,14 @@ impl BellWallet {
         if env.ledger().sequence() < prop.execute_after {
             panic!("timelock");
         }
-        // Checks-effects-interactions
         prop.executed = true;
         write_proposal(&env, &prop);
-
         match prop.action {
             ACT_SEND_PQ => {
                 require_not_frozen(&env);
                 only_active(&env);
                 let (asset, amount, to) = parse_send_payload(&env, &prop.payload);
-                require_unreserved(&env, asset, amount);
+                pending::require_unreserved(&env, asset, amount);
                 push(&env, asset, &to, amount);
                 SentEvent {
                     to,
@@ -1619,6 +1053,11 @@ impl BellWallet {
                 require_not_frozen(&env);
                 do_abort_inheritance(&env);
             }
+            ACT_PROPOSE_UPGRADE => {
+                require_not_frozen(&env);
+                let (h, s) = upgrade::parse_upgrade_payload(&env, &prop.payload);
+                upgrade::apply_propose_upgrade(&env, h, s);
+            }
             _ => panic!("action"),
         }
         bump(&env);
@@ -1629,7 +1068,7 @@ impl BellWallet {
         .publish(&env);
     }
 
-    // ---------- Track C: Family & AI Agent Sub-Cards (x402 / MPP) ----------
+    // ---------- Track C: Family & AI Agent Sub-Cards ----------
 
     pub fn set_subcard(
         env: Env,
@@ -1640,110 +1079,25 @@ impl BellWallet {
         enabled: bool,
         sig_mldsa: Option<BytesN<2420>>,
     ) {
-        require_init(&env);
-        let p = subcard_payload(
-            &env,
-            &holder,
-            limit,
-            window_ledgers,
-            enabled,
-            &allowed_recipients,
-        );
-        auth_owner_or_pq(&env, ACT_SET_SUBCARD, &p, sig_mldsa);
-        if enabled && (limit <= 0 || window_ledgers == 0 || allowed_recipients.len() > MAX_SUBCARD_MERCHANTS) {
-            panic!("config");
-        }
-        let card = SubCard {
-            limit,
-            window_ledgers,
-            start_ledger: env.ledger().sequence(),
-            spent: 0,
-            spent_epoch: 0,
-            allowed_recipients,
-            enabled,
-        };
-        let key = DataKey::SubCard(holder);
-        let ps = env.storage().persistent();
-        ps.set(&key, &card);
-        ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
-        bump(&env);
+        subcard::set_subcard(&env, holder, limit, window_ledgers, allowed_recipients, enabled, sig_mldsa);
+    }
+
+    pub fn set_subcard_asset_limit(
+        env: Env,
+        holder: Address,
+        asset: u32,
+        limit: i128,
+        sig_mldsa: Option<BytesN<2420>>,
+    ) {
+        subcard::set_subcard_asset_limit(&env, holder, asset, limit, sig_mldsa);
     }
 
     pub fn revoke_subcard(env: Env, holder: Address) {
-        require_init(&env);
-        read_owner(&env).require_auth();
-        let key = DataKey::SubCard(holder);
-        let mut card: SubCard = env
-            .storage()
-            .persistent()
-            .get(&key)
-            .unwrap_or_else(|| panic!("subcard"));
-        card.enabled = false;
-        let ps = env.storage().persistent();
-        ps.set(&key, &card);
-        ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
-        bump(&env);
+        subcard::revoke_subcard(&env, holder);
     }
 
     pub fn subcard_pay(env: Env, holder: Address, to: Address, asset: u32, amount: i128) {
-        require_init(&env);
-        require_not_frozen(&env);
-        if read_mode(&env) == MODE_SHIELD {
-            require_solo(&env);
-            only_active(&env);
-            let _ = enforce_untrusted_cap(&env, asset, &to, amount);
-        }
-        holder.require_auth();
-        if amount <= 0 || asset == 0 || asset > 2 + MAX_EXTRA_ASSETS {
-            panic!("amount");
-        }
-        require_unreserved(&env, asset, amount);
-        let key = DataKey::SubCard(holder.clone());
-        let mut card: SubCard = env
-            .storage()
-            .persistent()
-            .get(&key)
-            .unwrap_or_else(|| panic!("subcard"));
-        if !card.enabled {
-            panic!("subcard");
-        }
-        if !card.allowed_recipients.is_empty() && !vec_contains(&card.allowed_recipients, &to) {
-            panic!("merchant");
-        }
-        let now = env.ledger().sequence();
-        let ep = budget_epoch(now, card.start_ledger, card.window_ledgers);
-        // v4.0.1: per-asset sub-card budget (XLM stroops must never be compared to USDC units).
-        let akey = DataKey::SubCardAssetSpent(holder.clone(), asset);
-        let astart = DataKey::SubCardAssetStart(holder.clone(), asset);
-        let ps = env.storage().persistent();
-        let saved_ep: u32 = ps.get(&astart).unwrap_or(u32::MAX);
-        let prev_asset = if saved_ep == ep {
-            ps.get::<_, i128>(&akey).unwrap_or(0)
-        } else {
-            0
-        };
-        let next_asset = prev_asset.checked_add(amount).unwrap_or_else(|| panic!("overflow"));
-        if next_asset > card.limit {
-            panic!("card_limit");
-        }
-        let prev_total = if card.spent_epoch == ep { card.spent } else { 0 };
-        card.spent = prev_total.checked_add(amount).unwrap_or_else(|| panic!("overflow"));
-        card.spent_epoch = ep;
-        ps.set(&key, &card);
-        ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
-        ps.set(&akey, &next_asset);
-        ps.extend_ttl(&akey, TTL_THRESHOLD, TTL_EXTEND_TO);
-        ps.set(&astart, &ep);
-        ps.extend_ttl(&astart, TTL_THRESHOLD, TTL_EXTEND_TO);
-        push(&env, asset, &to, amount);
-        bump(&env);
-        SubCardPaid {
-            holder,
-            to,
-            asset,
-            amount,
-        }
-        .publish(&env);
+        subcard::subcard_pay(&env, holder, to, asset, amount);
     }
 
     // ---------- Track C: Auto-Yield RWA Adapter + Auto-Unwind ----------
@@ -1751,7 +1105,7 @@ impl BellWallet {
     pub fn set_yield_adapter(env: Env, adapter: Address, sig_mldsa: Option<BytesN<2420>>) {
         require_init(&env);
         auth_owner_or_pq(&env, ACT_SET_YIELD, &strkey_bytes(&adapter), sig_mldsa);
-        env.storage().instance().set(&DataKey::YieldAdapter, &adapter);
+        set_addr(&env, DataKey::YieldAdapter, &adapter);
         bump(&env);
     }
 
@@ -1777,7 +1131,7 @@ impl BellWallet {
         if amount <= 0 {
             panic!("amount");
         }
-        require_unreserved(&env, asset, amount);
+        pending::require_unreserved(&env, asset, amount);
         let prev = read_i128_or(&env, &DataKey::YieldDeployed, 0);
         if prev > 0 {
             if let Some(cur_asset) = env.storage().instance().get::<_, u32>(&DataKey::YieldAsset) {
@@ -1804,11 +1158,9 @@ impl BellWallet {
         if before.saturating_sub(after) != amount {
             panic!("deposit_delta");
         }
-        env.storage().instance().set(&DataKey::YieldAsset, &asset);
+        set_u32(&env, DataKey::YieldAsset, asset);
         let deployed = prev.checked_add(amount).unwrap_or_else(|| panic!("overflow"));
-        env.storage()
-            .instance()
-            .set(&DataKey::YieldDeployed, &deployed);
+        set_i128(&env, DataKey::YieldDeployed, deployed);
         bump(&env);
         YieldMoved {
             adapter,
@@ -1819,7 +1171,6 @@ impl BellWallet {
         .publish(&env);
     }
 
-    // Recall deployed funds from the yield adapter.
     pub fn yield_recall(env: Env, asset: u32, amount: i128) {
         require_init(&env);
         let ph = current_phase(&env, env.ledger().sequence());
@@ -1837,58 +1188,18 @@ impl BellWallet {
         bump(&env);
     }
 
-    // ---------- Dual-Path Fast Full-Exit (Hardened!) ----------
+    // ---------- Dual-Path Fast Full-Exit ----------
 
-    // Path A1 — Instant 2FA Full Exit (~5s, 0 wait).
     pub fn instant_exit_all(env: Env, to: Address, sig_mldsa: BytesN<2420>) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
+        require_shield_solo_owner(&env);
         require_not_frozen(&env);
-        only_owner_window(&env);
         read_owner(&env).require_auth();
         authorize_guardian(&env, 0, ACT_INSTANT_EXIT, &strkey_bytes(&to), &sig_mldsa);
         do_exit(&env, to, 1);
     }
 
-    // Path A2 — Instant 2FA WebAuthn Passkey + ML-DSA-44 Full Exit.
-    pub fn instant_exit_all_webauthn(
-        env: Env,
-        to: Address,
-        auth_data: Bytes,
-        client_data_json: Bytes,
-        p256_sig: BytesN<64>,
-        sig_mldsa: BytesN<2420>,
-    ) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
-        require_not_frozen(&env);
-        only_owner_window(&env);
-        if read_u32_or(&env, &DataKey::PasskeyPolicy, PASSKEY_POLICY_OPTIONAL)
-            == PASSKEY_POLICY_REQUIRED_2FA
-        {
-            panic!("use_instant_exit_all");
-        }
-        let payload = strkey_bytes(&to);
-        verify_passkey_webauthn(
-            &env,
-            ACT_PASSKEY_EXIT,
-            &payload,
-            &auth_data,
-            &client_data_json,
-            &p256_sig,
-        );
-        authorize_guardian(&env, 0, ACT_INSTANT_EXIT, &payload, &sig_mldsa);
-        do_exit(&env, to, 2);
-    }
-
     pub fn request_fast_exit(env: Env, to: Address) -> u32 {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
-        require_not_frozen(&env);
-        only_active(&env);
+        require_shield_solo_active(&env);
         read_owner(&env).require_auth();
         let now = env.ledger().sequence();
         let execute_after = now.saturating_add(read_u32(&env, &DataKey::ExitCooldown));
@@ -1911,11 +1222,7 @@ impl BellWallet {
     }
 
     pub fn execute_fast_exit(env: Env) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
-        require_not_frozen(&env);
-        only_active(&env);
+        require_shield_solo_active(&env);
         read_owner(&env).require_auth();
         let req: PendingExit = env
             .storage()
@@ -1931,10 +1238,7 @@ impl BellWallet {
     // ---------- Private Passkey Dead-Man's-Switch Inheritance ----------
 
     pub fn set_heir_root(env: Env, root: BytesN<32>, sig_mldsa: BytesN<2420>) {
-        require_init(&env);
-        require_shield(&env);
-        require_solo(&env);
-        only_owner_window(&env);
+        require_shield_solo_owner(&env);
         authorize_guardian(
             &env,
             0,
@@ -1967,7 +1271,8 @@ impl BellWallet {
         verify_proof(&env, &heir, share_bps, &siblings, sides);
         let generation = read_u32(&env, &DataKey::Generation);
         let key = DataKey::Heir(heir.clone());
-        if let Some(prev) = env.storage().persistent().get::<_, HeirState>(&key) {
+        let ps = env.storage().persistent();
+        if let Some(prev) = ps.get::<_, HeirState>(&key) {
             if prev.generation == generation {
                 panic!("claimed");
             }
@@ -1985,11 +1290,11 @@ impl BellWallet {
                 extra_snaps.push_back(token_balance(&env, 3 + i));
             }
             let store = env.storage().instance();
-            store.set(&DataKey::SnapshotPrimary, &snap_p);
-            store.set(&DataKey::SnapshotXlm, &snap_x);
+            set_i128(&env, DataKey::SnapshotPrimary, snap_p);
+            set_i128(&env, DataKey::SnapshotXlm, snap_x);
             store.set(&DataKey::ExtraSnapshots, &extra_snaps);
-            store.set(&DataKey::FirstClaim, &now);
-            store.set(&DataKey::ClaimGen, &generation);
+            set_u32(&env, DataKey::FirstClaim, now);
+            set_u32(&env, DataKey::ClaimGen, generation);
             claimed = 0;
         }
         if claimed.saturating_add(share_bps) > 10_000 {
@@ -2008,9 +1313,7 @@ impl BellWallet {
             panic!("share");
         }
         claimed = claimed.saturating_add(share_bps);
-        env.storage()
-            .instance()
-            .set(&DataKey::ClaimedBps, &claimed);
+        set_u32(&env, DataKey::ClaimedBps, claimed);
         let state = HeirState {
             share_bps,
             share_primary,
@@ -2020,14 +1323,7 @@ impl BellWallet {
             claim_ledger: now,
             generation,
         };
-        let ps = env.storage().persistent();
-        ps.set(&key, &state);
-        ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
-        if !extra_drips.is_empty() {
-            let ek = DataKey::HeirExtra(heir);
-            ps.set(&ek, &extra_drips);
-            ps.extend_ttl(&ek, TTL_THRESHOLD, TTL_EXTEND_TO);
-        }
+        write_heir(&env, &heir, &state, &extra_drips);
         bump(&env);
     }
 
@@ -2040,11 +1336,8 @@ impl BellWallet {
             panic!("phase");
         }
         let key = DataKey::Heir(heir.clone());
-        let mut state: HeirState = env
-            .storage()
-            .persistent()
-            .get(&key)
-            .unwrap_or_else(|| panic!("heir"));
+        let ps = env.storage().persistent();
+        let mut state: HeirState = ps.get(&key).unwrap_or_else(|| panic!("heir"));
         if state.generation != read_u32(&env, &DataKey::Generation) {
             panic!("generation");
         }
@@ -2052,13 +1345,9 @@ impl BellWallet {
         let window = read_u32(&env, &DataKey::DripLedgers);
         let pay_p = drip_pay(state.share_primary, elapsed, window, state.paid_primary);
         let pay_x = drip_pay(state.share_xlm, elapsed, window, state.paid_xlm);
-
         let ek = DataKey::HeirExtra(heir.clone());
-        let mut extra_drips: Vec<ExtraDrip> = env
-            .storage()
-            .persistent()
-            .get(&ek)
-            .unwrap_or_else(|| Vec::new(&env));
+        let mut extra_drips: Vec<ExtraDrip> =
+            ps.get(&ek).unwrap_or_else(|| Vec::new(&env));
         let mut extra_pays: Vec<i128> = Vec::new(&env);
         let mut any_extra = false;
         for i in 0..extra_drips.len() {
@@ -2082,13 +1371,7 @@ impl BellWallet {
             .paid_xlm
             .checked_add(pay_x)
             .unwrap_or_else(|| panic!("overflow"));
-        let ps = env.storage().persistent();
-        ps.set(&key, &state);
-        ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
-        if !extra_drips.is_empty() {
-            ps.set(&ek, &extra_drips);
-            ps.extend_ttl(&ek, TTL_THRESHOLD, TTL_EXTEND_TO);
-        }
+        write_heir(&env, &heir, &state, &extra_drips);
         if pay_p > 0 {
             push(&env, ASSET_PRIMARY, &heir, pay_p);
         }
@@ -2114,7 +1397,6 @@ impl BellWallet {
     }
 }
 
-// CAP-46 Soroban Custom Smart Account (__check_auth).
 #[contractimpl]
 impl CustomAccountInterface for BellWallet {
     type Signature = WalletAuthSig;
@@ -2126,7 +1408,7 @@ impl CustomAccountInterface for BellWallet {
         signatures: WalletAuthSig,
         auth_contexts: Vec<Context>,
     ) -> Result<(), WalletAuthError> {
-        if !env.storage().instance().has(&DataKey::Owner) {
+        if !inst_has(&env, DataKey::Owner) {
             return Err(WalletAuthError::NotInitialized);
         }
         if is_frozen(&env) {
@@ -2166,7 +1448,6 @@ impl CustomAccountInterface for BellWallet {
                 );
             }
             WalletAuthSig::PasskeyRaw(sig) => {
-                // v4.0.1: a passkey must never bypass 2-of-3 multisig.
                 if read_u32(&env, &DataKey::Threshold) != 1 {
                     return Err(WalletAuthError::MultisigRequired);
                 }
@@ -2175,8 +1456,7 @@ impl CustomAccountInterface for BellWallet {
                     .instance()
                     .get(&DataKey::PasskeyPk)
                     .ok_or(WalletAuthError::PasskeyNotSet)?;
-                env.crypto()
-                    .secp256r1_verify(&pk, &signature_payload, &sig);
+                env.crypto().secp256r1_verify(&pk, &signature_payload, &sig);
                 enforce_passkey_limits(&env, &auth_contexts)?;
             }
             WalletAuthSig::PasskeyWebAuthn(auth_data, client_data_json, sig) => {
@@ -2188,7 +1468,7 @@ impl CustomAccountInterface for BellWallet {
                     .instance()
                     .get(&DataKey::PasskeyPk)
                     .ok_or(WalletAuthError::PasskeyNotSet)?;
-                if !verify_webauthn_challenge(
+                if !webauthn::verify_webauthn_challenge(
                     &env,
                     &pk,
                     &signature_payload.to_array(),
@@ -2201,12 +1481,12 @@ impl CustomAccountInterface for BellWallet {
                 enforce_passkey_limits(&env, &auth_contexts)?;
             }
         }
-        enforce_pending_reservation(&env, &auth_contexts)?;
+        pending::enforce_pending_reservation(&env, &auth_contexts)?;
         Ok(())
     }
 }
 
-// ---------- Internal Helpers ----------
+// ---------- Internal helpers ----------
 
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
@@ -2251,7 +1531,7 @@ fn do_webauthn_send(
         take_allowance(env, asset, amount);
     }
     let channel = if require_owner { 2 } else { 1 };
-    finalize_or_queue_send(env, to, asset, amount, channel, mode_shield, counted_untrusted);
+    pending::finalize_or_queue_send(env, to, asset, amount, channel, mode_shield, counted_untrusted);
 }
 
 #[inline(never)]
@@ -2304,36 +1584,22 @@ fn init_base(
     set_u32(env, DataKey::ClaimGen, 0);
     set_u32(env, DataKey::Generation, 1);
     set_i128(env, DataKey::YieldDeployed, 0);
+    set_u32(env, DataKey::SchemaVersion, CONTRACT_SCHEMA_VERSION);
+    set_bool(env, DataKey::UpgradesLocked, false);
+    set_u64(env, DataKey::NextPendingId, 1);
     bump(env);
     ShieldMode { mode }.publish(env);
 }
 
 #[inline(never)]
-fn authorize_token_transfer(env: &Env, token: &Address, target: &Address, amount: i128) {
-    let me = env.current_contract_address();
-    env.authorize_as_current_contract(vec![
-        env,
-        InvokerContractAuthEntry::Contract(SubContractInvocation {
-            context: ContractContext {
-                contract: token.clone(),
-                fn_name: Symbol::new(env, "transfer"),
-                args: vec![
-                    env,
-                    me.into_val(env),
-                    target.into_val(env),
-                    amount.into_val(env),
-                ],
-            },
-            sub_invocations: vec![env],
-        }),
-    ]);
+fn clear_pending_all(env: &Env) {
+    inst_del(env, DataKey::PendingExit);
+    pending::clear_all(env);
 }
 
 #[inline(never)]
 fn do_exit(env: &Env, to: Address, path: u32) {
-    let store = env.storage().instance();
-    store.remove(&DataKey::PendingExit);
-    store.remove(&DataKey::PendingSend);
+    clear_pending_all(env);
     let (p, x) = sweep_all_assets(env, &to);
     bump(env);
     ExitExecuted {
@@ -2346,169 +1612,19 @@ fn do_exit(env: &Env, to: Address, path: u32) {
 }
 
 #[inline(never)]
-fn auth_owner_or_pq(env: &Env, action: u32, payload: &Bytes, sig_mldsa: Option<BytesN<2420>>) {
-    if read_mode(env) == MODE_SHIELD {
-        require_solo(env);
-        only_owner_window(env);
-        let sig = sig_mldsa.unwrap_or_else(|| panic!("sig"));
-        authorize_guardian(env, 0, action, payload, &sig);
-    } else {
-        read_owner(env).require_auth();
-    }
-}
-
-#[inline(never)]
 fn do_duress_lock(env: &Env) {
     let now = env.ledger().sequence();
-    let store = env.storage().instance();
-    store.set(&DataKey::Frozen, &true);
-    store.set(&DataKey::Duress, &true);
-    store.remove(&DataKey::PendingExit);
-    store.remove(&DataKey::PendingSend);
+    set_bool(env, DataKey::Frozen, true);
+    set_bool(env, DataKey::Duress, true);
+    clear_pending_all(env);
     bump(env);
     FrozenEvent { state: 1 }.publish(env);
     DuressAlert { ledger: now }.publish(env);
 }
 
-fn reserved_for(env: &Env, asset: u32) -> i128 {
-    match env.storage().instance().get::<_, PendingSend>(&DataKey::PendingSend) {
-        Some(p) if p.asset == asset => p.amount,
-        _ => 0,
-    }
-}
-
-fn enforce_pending_reservation(
-    env: &Env,
-    contexts: &Vec<Context>,
-) -> Result<(), WalletAuthError> {
-    let ps: PendingSend = match env.storage().instance().get(&DataKey::PendingSend) {
-        Some(p) => p,
-        None => return Ok(()),
-    };
-    let target_token = asset_id(env, ps.asset);
-    let mut total: i128 = 0;
-    let s_transfer = Symbol::new(env, "transfer");
-    let s_transfer_from = Symbol::new(env, "transfer_from");
-    let s_burn = Symbol::new(env, "burn");
-    let s_burn_from = Symbol::new(env, "burn_from");
-    let s_approve = Symbol::new(env, "approve");
-    for ctx in contexts.iter() {
-        if let Context::Contract(c) = ctx {
-            if c.contract != target_token {
-                continue;
-            }
-            let idx = if c.fn_name == s_transfer || c.fn_name == s_burn_from || c.fn_name == s_approve {
-                2u32
-            } else if c.fn_name == s_transfer_from {
-                3u32
-            } else if c.fn_name == s_burn {
-                1u32
-            } else {
-                continue;
-            };
-            let v = c.args.get(idx).ok_or(WalletAuthError::UnauthorizedTransfer)?;
-            let amt = i128::try_from_val(env, &v).map_err(|_| WalletAuthError::UnauthorizedTransfer)?;
-            if amt < 0 {
-                return Err(WalletAuthError::UnauthorizedTransfer);
-            }
-            total = total
-                .checked_add(amt)
-                .ok_or(WalletAuthError::UnauthorizedTransfer)?;
-        }
-    }
-    if total > 0 && token_balance(env, ps.asset).saturating_sub(ps.amount) < total {
-        return Err(WalletAuthError::UnauthorizedTransfer);
-    }
-    Ok(())
-}
-
-fn require_unreserved(env: &Env, asset: u32, amount: i128) {
-    let res = reserved_for(env, asset);
-    if res > 0 && token_balance(env, asset).saturating_sub(res) < amount {
-        panic!("reserved");
-    }
-}
-
-#[inline(never)]
-fn pending_cancel_payload(env: &Env, p: &PendingSend) -> Bytes {
-    let mut out = Bytes::new(env);
-    out.extend_from_slice(&p.queued_at.to_be_bytes());
-    out.extend_from_slice(&p.asset.to_be_bytes());
-    out.extend_from_slice(&p.amount.to_be_bytes());
-    out.append(&strkey_bytes(&p.to));
-    out
-}
-
-#[inline(never)]
-fn finalize_or_queue_send(
-    env: &Env,
-    to: Address,
-    asset: u32,
-    amount: i128,
-    channel: u32,
-    mode_shield: bool,
-    counted_untrusted: bool,
-) {
-    let delay = read_u32_or(env, &DataKey::UndoDelay, 0);
-    if delay == 0 {
-        require_unreserved(env, asset, amount);
-        push(env, asset, &to, amount);
-        passive_checkin(env);
-        bump(env);
-        SentEvent {
-            to,
-            asset,
-            amount,
-            channel,
-        }
-        .publish(env);
-        return;
-    }
-    let store = env.storage().instance();
-    if store.has(&DataKey::PendingSend) {
-        panic!("pending_exists");
-    }
-    if amount <= 0 {
-        panic!("amount");
-    }
-    if token_balance(env, asset) < amount {
-        panic!("balance");
-    }
-    let now = env.ledger().sequence();
-    let win_start = if mode_shield {
-        current_window_start(env, now)
-    } else {
-        0
-    };
-    let execute_after = now.saturating_add(delay);
-    let ps = PendingSend {
-        to: to.clone(),
-        asset,
-        amount,
-        queued_at: now,
-        execute_after,
-        channel,
-        budget_win_start: win_start,
-        counted_untrusted,
-    };
-    store.set(&DataKey::PendingSend, &ps);
-    passive_checkin(env);
-    bump(env);
-    PendingSendEvent {
-        state: 1,
-        to,
-        asset,
-        amount,
-        execute_after,
-    }
-    .publish(env);
-}
-
 fn do_disable_shield(env: &Env) {
-    let store = env.storage().instance();
-    store.set(&DataKey::Mode, &MODE_STANDARD);
-    store.remove(&DataKey::PendingExit);
-    store.remove(&DataKey::PendingSend);
+    set_u32(env, DataKey::Mode, MODE_STANDARD);
+    clear_pending_all(env);
     bump(env);
     ShieldMode {
         mode: MODE_STANDARD,
@@ -2517,9 +1633,8 @@ fn do_disable_shield(env: &Env) {
 }
 
 fn do_unfreeze(env: &Env) {
-    let store = env.storage().instance();
-    store.set(&DataKey::Frozen, &false);
-    store.set(&DataKey::Duress, &false);
+    set_bool(env, DataKey::Frozen, false);
+    set_bool(env, DataKey::Duress, false);
     bump(env);
     FrozenEvent { state: 0 }.publish(env);
 }
@@ -2528,15 +1643,15 @@ fn do_abort_inheritance(env: &Env) {
     let next = read_u32(env, &DataKey::Generation).saturating_add(1);
     let now = env.ledger().sequence();
     let store = env.storage().instance();
-    store.set(&DataKey::Generation, &next);
-    store.set(&DataKey::ClaimedBps, &0u32);
-    store.set(&DataKey::SnapshotPrimary, &0i128);
-    store.set(&DataKey::SnapshotXlm, &0i128);
+    set_u32(env, DataKey::Generation, next);
+    set_u32(env, DataKey::ClaimedBps, 0);
+    set_i128(env, DataKey::SnapshotPrimary, 0);
+    set_i128(env, DataKey::SnapshotXlm, 0);
     store.set(&DataKey::ExtraSnapshots, &Vec::<i128>::new(env));
-    store.set(&DataKey::FirstClaim, &0u32);
-    store.set(&DataKey::ClaimGen, &0u32);
-    store.set(&DataKey::LastCheckin, &now);
-    store.remove(&DataKey::PendingSend);
+    set_u32(env, DataKey::FirstClaim, 0);
+    set_u32(env, DataKey::ClaimGen, 0);
+    set_u32(env, DataKey::LastCheckin, now);
+    pending::clear_all(env);
     bump(env);
 }
 
@@ -2554,8 +1669,7 @@ fn do_yield_recall(env: &Env, asset: u32, amount: i128) {
     let prev = read_i128_or(env, &DataKey::YieldDeployed, 0);
     let next = if amount >= prev { 0 } else { prev - amount };
     let prev_balance = token_balance(env, asset);
-    // Checks-effects-interactions: update deployed tracking before cross-contract call.
-    env.storage().instance().set(&DataKey::YieldDeployed, &next);
+    set_i128(env, DataKey::YieldDeployed, next);
     if next == 0 {
         env.storage().instance().remove(&DataKey::YieldAsset);
     }
@@ -2569,9 +1683,7 @@ fn do_yield_recall(env: &Env, asset: u32, amount: i128) {
             amount.into_val(env),
         ],
     );
-    // v4.0.1: verify the adapter actually returned the tokens (malicious/fee-on-transfer adapter).
-    let balance_after = token_balance(env, asset);
-    let delta = balance_after.saturating_sub(prev_balance);
+    let delta = token_balance(env, asset).saturating_sub(prev_balance);
     if delta < amount {
         panic!("recall_delta");
     }
@@ -2584,22 +1696,13 @@ fn do_yield_recall(env: &Env, asset: u32, amount: i128) {
     .publish(env);
 }
 
-/// v4.0.1: reverse map token contract address -> wallet asset index.
 fn asset_index_of(env: &Env, token_addr: &Address) -> Option<u32> {
-    if let Some(p) = env
-        .storage()
-        .instance()
-        .get::<_, Address>(&DataKey::PrimaryToken)
-    {
+    if let Some(p) = get_addr(env, DataKey::PrimaryToken) {
         if &p == token_addr {
             return Some(ASSET_PRIMARY);
         }
     }
-    if let Some(x) = env
-        .storage()
-        .instance()
-        .get::<_, Address>(&DataKey::XlmToken)
-    {
+    if let Some(x) = get_addr(env, DataKey::XlmToken) {
         if &x == token_addr {
             return Some(ASSET_XLM);
         }
@@ -2613,7 +1716,6 @@ fn asset_index_of(env: &Env, token_addr: &Address) -> Option<u32> {
     None
 }
 
-/// v4.0.1: fallible daily-allowance charge (used from `__check_auth`, which must not panic).
 fn try_take_allowance(env: &Env, asset: u32, amount: i128) -> Result<(), WalletAuthError> {
     let now = env.ledger().sequence();
     let limit = asset_daily_limit(env, asset);
@@ -2624,58 +1726,44 @@ fn try_take_allowance(env: &Env, asset: u32, amount: i128) -> Result<(), WalletA
         return Err(WalletAuthError::UnauthorizedTransfer);
     }
     let win_start = current_window_start(env, now);
-    let store = env.storage().instance();
-    store.set(&DataKey::AssetSpent(asset), &next);
-    store.set(&DataKey::AssetWindowStart(asset), &win_start);
+    set_i128(env, DataKey::AssetSpent(asset), next);
+    set_u32(env, DataKey::AssetWindowStart(asset), win_start);
     if asset == ASSET_XLM {
         let ep = budget_epoch(
             now,
             read_u32(env, &DataKey::BudgetStart),
             read_u32(env, &DataKey::BudgetLedgers),
         );
-        store.set(&DataKey::Spent, &next);
-        store.set(&DataKey::SpentEpoch, &ep);
+        set_i128(env, DataKey::Spent, next);
+        set_u32(env, DataKey::SpentEpoch, ep);
     }
     Ok(())
 }
 
-/// v4.0.1: a Passkey-authorized CAP-46 invocation must still respect the daily limit and the
-/// untrusted-recipient cap whenever it moves one of the wallet's own tokens.
 fn enforce_passkey_limits(env: &Env, contexts: &Vec<Context>) -> Result<(), WalletAuthError> {
     if read_mode(env) != MODE_SHIELD {
         return Ok(());
     }
+    let s_t = Symbol::new(env, "transfer");
+    let s_tf = Symbol::new(env, "transfer_from");
     for ctx in contexts.iter() {
         if let Context::Contract(c) = ctx {
             let asset = match asset_index_of(env, &c.contract) {
                 Some(a) => a,
                 None => continue,
             };
-            let name = c.fn_name.clone();
-            let is_transfer =
-                name == Symbol::new(env, "transfer") || name == Symbol::new(env, "transfer_from");
-            if !is_transfer {
+            if c.fn_name != s_t && c.fn_name != s_tf {
                 continue;
             }
-            let amount_val = match c.args.get(2) {
-                Some(v) => v,
-                None => return Err(WalletAuthError::UnauthorizedTransfer),
-            };
-            let amount = match i128::try_from_val(env, &amount_val) {
-                Ok(a) => a,
-                Err(_) => return Err(WalletAuthError::UnauthorizedTransfer),
-            };
+            let amount_val = c.args.get(2).ok_or(WalletAuthError::UnauthorizedTransfer)?;
+            let amount = i128::try_from_val(env, &amount_val)
+                .map_err(|_| WalletAuthError::UnauthorizedTransfer)?;
             if amount <= 0 {
                 return Err(WalletAuthError::UnauthorizedTransfer);
             }
-            let to_val = match c.args.get(1) {
-                Some(v) => v,
-                None => return Err(WalletAuthError::UnauthorizedTransfer),
-            };
-            let to = match Address::try_from_val(env, &to_val) {
-                Ok(a) => a,
-                Err(_) => return Err(WalletAuthError::UnauthorizedTransfer),
-            };
+            let to_val = c.args.get(1).ok_or(WalletAuthError::UnauthorizedTransfer)?;
+            let to = Address::try_from_val(env, &to_val)
+                .map_err(|_| WalletAuthError::UnauthorizedTransfer)?;
             let _ = checked_untrusted_cap(env, asset, &to, amount)?;
             try_take_allowance(env, asset, amount)?;
         }
@@ -2684,7 +1772,6 @@ fn enforce_passkey_limits(env: &Env, contexts: &Vec<Context>) -> Result<(), Wall
 }
 
 fn sweep_all_assets(env: &Env, to: &Address) -> (i128, i128) {
-    // Automatically unwind any deployed yield principal before sweeping 100% of balances!
     let deployed = read_i128_or(env, &DataKey::YieldDeployed, 0);
     if deployed > 0 && env.storage().instance().has(&DataKey::YieldAdapter) {
         let yield_asset = read_u32_or(env, &DataKey::YieldAsset, ASSET_XLM);
@@ -2708,49 +1795,6 @@ fn sweep_all_assets(env: &Env, to: &Address) -> (i128, i128) {
     (p_bal, x_bal)
 }
 
-#[inline(never)]
-fn enforce_untrusted_cap(env: &Env, asset: u32, to: &Address, amount: i128) -> bool {
-    checked_untrusted_cap(env, asset, to, amount).unwrap_or_else(|_| panic!("untrusted_cap"))
-}
-
-// v4.0.1: cumulative per-window untrusted spend.
-#[inline(never)]
-fn checked_untrusted_cap(
-    env: &Env,
-    asset: u32,
-    to: &Address,
-    amount: i128,
-) -> Result<bool, WalletAuthError> {
-    let cap = asset_untrusted_limit(env, asset);
-    if cap <= 0 {
-        return Ok(false);
-    }
-    let trusted: bool = env
-        .storage()
-        .persistent()
-        .get(&DataKey::Trusted(to.clone()))
-        .unwrap_or(false);
-    if trusted {
-        return Ok(false);
-    }
-    let now = env.ledger().sequence();
-    let win_start = current_window_start(env, now);
-    let store = env.storage().instance();
-    let prev: i128 = match store.get::<_, u32>(&DataKey::UntrustedWindowStart(asset)) {
-        Some(saved) if saved == win_start => store.get(&DataKey::UntrustedSpent(asset)).unwrap_or(0),
-        _ => 0,
-    };
-    let next = prev
-        .checked_add(amount)
-        .ok_or(WalletAuthError::UnauthorizedTransfer)?;
-    if next > cap {
-        return Err(WalletAuthError::UnauthorizedTransfer);
-    }
-    store.set(&DataKey::UntrustedSpent(asset), &next);
-    store.set(&DataKey::UntrustedWindowStart(asset), &win_start);
-    Ok(true)
-}
-
 fn apply_trusted_contact(env: &Env, contact: Address, trusted: bool) {
     let key = DataKey::Trusted(contact);
     let ps = env.storage().persistent();
@@ -2766,22 +1810,14 @@ fn apply_trusted_contact(env: &Env, contact: Address, trusted: bool) {
         ps.remove(&key);
         cnt = cnt.saturating_sub(1);
     }
-    env.storage().instance().set(&DataKey::TrustedCount, &cnt);
+    set_u32(env, DataKey::TrustedCount, cnt);
 }
 
 fn apply_add_asset(env: &Env, token_addr: Address) {
-    let p = asset_id(env, ASSET_PRIMARY);
-    let x = asset_id(env, ASSET_XLM);
-    if token_addr == p || token_addr == x {
+    if token_addr == asset_id(env, ASSET_PRIMARY) || token_addr == asset_id(env, ASSET_XLM) {
         panic!("dup");
     }
-    if env
-        .storage()
-        .instance()
-        .get::<_, Address>(&DataKey::SwapRouter)
-        .as_ref()
-        == Some(&token_addr)
-    {
+    if get_addr(env, DataKey::SwapRouter).as_ref() == Some(&token_addr) {
         panic!("asset");
     }
     let mut extra = read_extra_assets(env);
@@ -2794,46 +1830,40 @@ fn apply_add_asset(env: &Env, token_addr: Address) {
 
 fn apply_passkey(env: &Env, pk: BytesN<65>) {
     let zero = BytesN::<65>::from_array(env, &[0u8; 65]);
+    let store = env.storage().instance();
     if pk == zero {
-        env.storage().instance().remove(&DataKey::PasskeyPk);
-        // Never leave `REQUIRED_2FA` armed with no passkey registered (would brick `send()`).
-        env.storage()
-            .instance()
-            .set(&DataKey::PasskeyPolicy, &PASSKEY_POLICY_OPTIONAL);
+        store.remove(&DataKey::PasskeyPk);
+        set_u32(env, DataKey::PasskeyPolicy, PASSKEY_POLICY_OPTIONAL);
     } else {
-        env.storage().instance().set(&DataKey::PasskeyPk, &pk);
+        store.set(&DataKey::PasskeyPk, &pk);
     }
+    set_u32(env, DataKey::PasskeySignCount, 0);
 }
 
 fn apply_daily_limit(env: &Env, daily_limit: i128, budget_ledgers: u32) {
-    let store = env.storage().instance();
-    if store.has(&DataKey::PendingSend) {
+    if pending::has_pending_sends(env) {
         panic!("pending_exists");
     }
     let now = env.ledger().sequence();
-    // v4.0.1: changing the budget window MUST restart the epoch, otherwise the old
-    // window keeps the previous spend counter alive and the cap can be bypassed.
-    store.set(&DataKey::BudgetStart, &now);
-    store.set(&DataKey::Spent, &0i128);
-    store.set(&DataKey::SpentEpoch, &0u32);
-    store.set(&DataKey::AssetSpent(ASSET_XLM), &0i128);
-    store.set(&DataKey::AssetWindowStart(ASSET_XLM), &now);
-    store.set(&DataKey::DailyLimit, &daily_limit);
-    store.set(&DataKey::AssetDailyLimit(ASSET_XLM), &daily_limit);
-    store.set(&DataKey::BudgetLedgers, &budget_ledgers);
-    let ucap = asset_untrusted_limit(env, ASSET_XLM);
-    if ucap > daily_limit {
-        store.set(&DataKey::UntrustedLimit, &daily_limit);
-        store.set(&DataKey::AssetUntrustedLimit(ASSET_XLM), &daily_limit);
+    set_u32(env, DataKey::BudgetStart, now);
+    set_i128(env, DataKey::Spent, 0);
+    set_u32(env, DataKey::SpentEpoch, 0);
+    set_i128(env, DataKey::AssetSpent(ASSET_XLM), 0);
+    set_u32(env, DataKey::AssetWindowStart(ASSET_XLM), now);
+    set_i128(env, DataKey::DailyLimit, daily_limit);
+    set_i128(env, DataKey::AssetDailyLimit(ASSET_XLM), daily_limit);
+    set_u32(env, DataKey::BudgetLedgers, budget_ledgers);
+    if asset_untrusted_limit(env, ASSET_XLM) > daily_limit {
+        set_i128(env, DataKey::UntrustedLimit, daily_limit);
+        set_i128(env, DataKey::AssetUntrustedLimit(ASSET_XLM), daily_limit);
     }
 }
 
 fn apply_schedule(env: &Env, period: u32, veto: u32, drip: u32, exit_cooldown: u32) {
-    let store = env.storage().instance();
-    store.set(&DataKey::Period, &period);
-    store.set(&DataKey::VetoLedgers, &veto);
-    store.set(&DataKey::DripLedgers, &drip);
-    store.set(&DataKey::ExitCooldown, &exit_cooldown);
+    set_u32(env, DataKey::Period, period);
+    set_u32(env, DataKey::VetoLedgers, veto);
+    set_u32(env, DataKey::DripLedgers, drip);
+    set_u32(env, DataKey::ExitCooldown, exit_cooldown);
 }
 
 fn set_single_pk(env: &Env, index: u32, new_pk: BytesN<1312>) {
@@ -2846,9 +1876,8 @@ fn set_single_pk(env: &Env, index: u32, new_pk: BytesN<1312>) {
     if index == 0 {
         env.storage().instance().set(&DataKey::MldsaPk, &new_pk);
     }
-    // v4.0.1: a guardian key rotation invalidates any pending recovery proposal.
     let epoch = read_u32_or(env, &DataKey::GuardianEpoch, 0).saturating_add(1);
-    env.storage().instance().set(&DataKey::GuardianEpoch, &epoch);
+    set_u32(env, DataKey::GuardianEpoch, epoch);
 }
 
 fn apply_guardians(env: &Env, new_keys: &Vec<BytesN<1312>>, threshold: u32, timelock: u32) {
@@ -2856,7 +1885,6 @@ fn apply_guardians(env: &Env, new_keys: &Vec<BytesN<1312>>, threshold: u32, time
     if count == 0 || count > MAX_GUARDIANS || threshold == 0 || threshold > count {
         panic!("gov");
     }
-    // Security check: prevent duplicate guardian keys inflating threshold!
     for i in 0..count {
         for j in (i + 1)..count {
             if new_keys.get(i).unwrap() == new_keys.get(j).unwrap() {
@@ -2864,17 +1892,16 @@ fn apply_guardians(env: &Env, new_keys: &Vec<BytesN<1312>>, threshold: u32, time
             }
         }
     }
-    let store = env.storage().instance();
     if timelock < MIN_ROTATION_TIMELOCK {
         panic!("timelock");
     }
+    let store = env.storage().instance();
     store.set(&DataKey::Guardians, new_keys);
-    store.set(&DataKey::Threshold, &threshold);
-    store.set(&DataKey::RotationTimelock, &timelock);
+    set_u32(env, DataKey::Threshold, threshold);
+    set_u32(env, DataKey::RotationTimelock, timelock);
     store.set(&DataKey::MldsaPk, &new_keys.get(0).unwrap());
-    // v4.0.1: bump generation so any in-flight recovery proposal from the old guardian set dies.
     let epoch = read_u32_or(env, &DataKey::GuardianEpoch, 0).saturating_add(1);
-    store.set(&DataKey::GuardianEpoch, &epoch);
+    set_u32(env, DataKey::GuardianEpoch, epoch);
 }
 
 fn is_recovery_action(action: u32) -> bool {
@@ -2888,13 +1915,18 @@ fn is_recovery_action(action: u32) -> bool {
             | ACT_UNFREEZE
             | ACT_DISABLE_SHIELD
             | ACT_ABORT_INHERIT
+            | ACT_PROPOSE_UPGRADE
     )
 }
 
 fn is_timelocked_action(action: u32) -> bool {
     matches!(
         action,
-        ACT_ROTATE_OWNER | ACT_ROTATE_MLDSA | ACT_SET_GUARDIANS | ACT_DISABLE_SHIELD
+        ACT_ROTATE_OWNER
+            | ACT_ROTATE_MLDSA
+            | ACT_SET_GUARDIANS
+            | ACT_DISABLE_SHIELD
+            | ACT_PROPOSE_UPGRADE
     )
 }
 
@@ -2905,6 +1937,18 @@ fn write_proposal(env: &Env, prop: &RecoveryProposal) {
     ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
+#[cfg(test)]
+pub(crate) fn subcard_payload(
+    env: &Env,
+    holder: &Address,
+    limit: i128,
+    window: u32,
+    enabled: bool,
+    recipients: &Vec<Address>,
+) -> Bytes {
+    subcard::subcard_payload(env, holder, limit, window, enabled, recipients)
+}
+
 fn guardians_payload(
     env: &Env,
     keys: &Vec<BytesN<1312>>,
@@ -2912,9 +1956,9 @@ fn guardians_payload(
     timelock: u32,
 ) -> Bytes {
     let mut out = Bytes::new(env);
-    out.extend_from_slice(&threshold.to_be_bytes());
-    out.extend_from_slice(&timelock.to_be_bytes());
-    out.extend_from_slice(&keys.len().to_be_bytes());
+    push_u32(&mut out, threshold);
+    push_u32(&mut out, timelock);
+    push_u32(&mut out, keys.len());
     for i in 0..keys.len() {
         out.extend_from_slice(&keys.get(i).unwrap().to_array());
     }
@@ -2945,30 +1989,6 @@ fn parse_guardians_payload(env: &Env, payload: &Bytes) -> (Vec<BytesN<1312>>, u3
     (keys, th, tl)
 }
 
-fn subcard_payload(
-    env: &Env,
-    holder: &Address,
-    limit: i128,
-    window: u32,
-    enabled: bool,
-    recipients: &Vec<Address>,
-) -> Bytes {
-    let mut out = Bytes::new(env);
-    let hb = strkey_bytes(holder);
-    out.extend_from_slice(&(hb.len() as u16).to_be_bytes());
-    out.append(&hb);
-    out.extend_from_slice(&limit.to_be_bytes());
-    out.extend_from_slice(&window.to_be_bytes());
-    out.extend_from_slice(&[if enabled { 1 } else { 0 }]);
-    out.extend_from_slice(&(recipients.len() as u16).to_be_bytes());
-    for i in 0..recipients.len() {
-        let rb = strkey_bytes(&recipients.get(i).unwrap());
-        out.extend_from_slice(&(rb.len() as u16).to_be_bytes());
-        out.append(&rb);
-    }
-    out
-}
-
 fn parse_send_payload(env: &Env, payload: &Bytes) -> (u32, i128, Address) {
     if payload.len() < 18 {
         panic!("payload");
@@ -2984,173 +2004,19 @@ fn parse_send_payload(env: &Env, payload: &Bytes) -> (u32, i128, Address) {
     (asset, amount, to)
 }
 
-fn parse_address(env: &Env, raw: &Bytes) -> Address {
-    let mut buf = [0u8; 64];
-    let len = raw.len() as usize;
-    if len == 0 || len > buf.len() {
-        panic!("addr");
-    }
-    raw.copy_into_slice(&mut buf[..len]);
-    Address::from_string(&String::from_bytes(env, &buf[..len]))
-}
-
-fn passive_checkin(env: &Env) {
-    let now = env.ledger().sequence();
-    env.storage().instance().set(&DataKey::LastCheckin, &now);
-    CheckedInEvent {
-        ledger: now,
-        channel: 3,
-    }
-    .publish(env);
-}
-
 fn do_check_in(env: &Env, channel: u32) {
     let now = env.ledger().sequence();
     let ph = current_phase(env, now);
     if ph != PHASE_ACTIVE && ph != PHASE_VETO {
         panic!("phase");
     }
-    env.storage().instance().set(&DataKey::LastCheckin, &now);
+    set_u32(env, DataKey::LastCheckin, now);
     bump(env);
     CheckedInEvent {
         ledger: now,
         channel,
     }
     .publish(env);
-}
-
-#[inline(never)]
-fn wallet_message(env: &Env, action: u32, nonce: u64, payload: &Bytes) -> Bytes {
-    let mut msg = Bytes::new(env);
-    msg.extend_from_slice(&env.ledger().network_id().to_array());
-    msg.append(&strkey_bytes(&env.current_contract_address()));
-    msg.extend_from_slice(&action.to_be_bytes());
-    msg.extend_from_slice(&nonce.to_be_bytes());
-    msg.append(payload);
-    msg
-}
-
-#[inline(never)]
-fn authorize_guardian(
-    env: &Env,
-    key_index: u32,
-    action: u32,
-    payload: &Bytes,
-    sig: &BytesN<2420>,
-) {
-    let guardians = read_guardians_opt(env);
-    if key_index >= guardians.len() {
-        panic!("key");
-    }
-    let pk = guardians.get(key_index).unwrap();
-    let nonce = read_u64(env, &DataKey::Nonce);
-    let msg = wallet_message(env, action, nonce, payload);
-    env.crypto()
-        .ml_dsa_44_verify(&pk, &msg, sig, &Bytes::from_slice(env, CONTEXT));
-    let next = nonce.checked_add(1).unwrap_or_else(|| panic!("nonce"));
-    env.storage().instance().set(&DataKey::Nonce, &next);
-}
-
-fn verify_passkey_raw(env: &Env, action: u32, payload: &Bytes, sig: &BytesN<64>) {
-    let pk: BytesN<65> = env
-        .storage()
-        .instance()
-        .get(&DataKey::PasskeyPk)
-        .unwrap_or_else(|| panic!("passkey"));
-    let nonce = read_u64(env, &DataKey::PasskeyNonce);
-    let msg = wallet_message(env, action, nonce, payload);
-    let digest = env.crypto().sha256(&msg);
-    env.crypto().secp256r1_verify(&pk, &digest, sig);
-    let next = nonce.checked_add(1).unwrap_or_else(|| panic!("nonce"));
-    env.storage().instance().set(&DataKey::PasskeyNonce, &next);
-}
-
-#[inline(never)]
-fn verify_passkey_webauthn(
-    env: &Env,
-    action: u32,
-    payload: &Bytes,
-    auth_data: &Bytes,
-    client_data_json: &Bytes,
-    sig: &BytesN<64>,
-) {
-    let pk: BytesN<65> = env
-        .storage()
-        .instance()
-        .get(&DataKey::PasskeyPk)
-        .unwrap_or_else(|| panic!("passkey"));
-    let nonce = read_u64(env, &DataKey::PasskeyNonce);
-    let msg = wallet_message(env, action, nonce, payload);
-    let challenge = env.crypto().sha256(&msg).to_array();
-    if !verify_webauthn_challenge(env, &pk, &challenge, auth_data, client_data_json, sig) {
-        panic!("webauthn");
-    }
-    let next = nonce.checked_add(1).unwrap_or_else(|| panic!("nonce"));
-    env.storage().instance().set(&DataKey::PasskeyNonce, &next);
-}
-
-/// Hardened W3C WebAuthn verifier: checks UP + UV flags (0x05), JSON object framing, rejects
-/// cross-origin assertions, checks type & base64url(challenge), and verifies secp256r1.
-fn verify_webauthn_challenge(
-    env: &Env,
-    pk: &BytesN<65>,
-    challenge_raw: &[u8; 32],
-    auth_data: &Bytes,
-    client_data_json: &Bytes,
-    sig: &BytesN<64>,
-) -> bool {
-    if auth_data.len() < 37 || client_data_json.len() < 2 || client_data_json.len() > 1024 {
-        return false;
-    }
-    if (auth_data.get(32).unwrap() & 0x05) != 0x05 {
-        return false;
-    }
-    // v4.0.1: bind the assertion to our Relying Party ID (authData.rpIdHash[MAX] == SHA-256(RP ID)).
-    let mut rp = [0u8; 32];
-    auth_data.slice(0..32).copy_into_slice(&mut rp);
-    let expect_rp = env
-        .crypto()
-        .sha256(&Bytes::from_slice(env, WEBAUTHN_RP_ID))
-        .to_array();
-    let mut rp_diff = 0u8;
-    for i in 0..32 {
-        rp_diff |= rp[i] ^ expect_rp[i];
-    }
-    if rp_diff != 0 {
-        return false;
-    }
-    let challenge_b64 = base64url_32(challenge_raw);
-    let mut cdj_buf = [0u8; 1024];
-    let cdj_len = client_data_json.len() as usize;
-    client_data_json.copy_into_slice(&mut cdj_buf[..cdj_len]);
-    let cdj = &cdj_buf[..cdj_len];
-    if cdj[0] != b'{' || cdj[cdj_len - 1] != b'}' {
-        return false;
-    }
-    // v4.0.1: reject ANY crossOrigin marker unless it is an explicit `false`
-    // (whitespace/order variants of `"crossOrigin":true` previously slipped through).
-    if contains_bytes(cdj, b"crossOrigin") && !contains_bytes(cdj, b"\"crossOrigin\":false") {
-        return false;
-    }
-    if !contains_bytes(cdj, WEBAUTHN_ORIGIN_SNIPPET) {
-        return false;
-    }
-    if !contains_bytes(cdj, b"\"type\":\"webauthn.get\"") {
-        return false;
-    }
-    let mut needle = [0u8; 13 + 43 + 1];
-    needle[..13].copy_from_slice(b"\"challenge\":\"");
-    needle[13..56].copy_from_slice(&challenge_b64);
-    needle[56] = b'"';
-    if !contains_bytes(cdj, &needle) {
-        return false;
-    }
-    let client_hash = env.crypto().sha256(client_data_json).to_array();
-    let mut signed = auth_data.clone();
-    signed.extend_from_slice(&client_hash);
-    let digest = env.crypto().sha256(&signed);
-    env.crypto().secp256r1_verify(pk, &digest, sig);
-    true
 }
 
 #[inline(never)]
@@ -3163,142 +2029,9 @@ fn send_payload(env: &Env, asset: u32, amount: i128, to: &Address) -> Bytes {
     }
     let mut out = Bytes::new(env);
     out.extend_from_slice(&[asset as u8]);
-    out.extend_from_slice(&amount.to_be_bytes());
+    push_i128(&mut out, amount);
     out.append(&strkey_bytes(to));
     out
-}
-
-pub(crate) fn budget_epoch(now: u32, start: u32, window: u32) -> u32 {
-    if window == 0 {
-        return 0;
-    }
-    now.saturating_sub(start) / window
-}
-
-pub(crate) fn next_budget_ledger(now: u32, start: u32, window: u32) -> u32 {
-    let next = budget_epoch(now, start, window).saturating_add(1);
-    start.saturating_add(next.saturating_mul(window))
-}
-
-#[inline(never)]
-fn asset_daily_limit(env: &Env, asset: u32) -> i128 {
-    if let Some(lim) = env
-        .storage()
-        .instance()
-        .get::<_, i128>(&DataKey::AssetDailyLimit(asset))
-    {
-        lim
-    } else if asset == ASSET_XLM {
-        read_i128_or(env, &DataKey::DailyLimit, 0)
-    } else {
-        0
-    }
-}
-
-#[inline(never)]
-fn asset_untrusted_limit(env: &Env, asset: u32) -> i128 {
-    if let Some(cap) = env
-        .storage()
-        .instance()
-        .get::<_, i128>(&DataKey::AssetUntrustedLimit(asset))
-    {
-        cap
-    } else if asset == ASSET_XLM {
-        read_i128_or(env, &DataKey::UntrustedLimit, 0)
-    } else {
-        0
-    }
-}
-
-#[inline(never)]
-fn current_window_start(env: &Env, now: u32) -> u32 {
-    let start = read_u32(env, &DataKey::BudgetStart);
-    let window = read_u32(env, &DataKey::BudgetLedgers);
-    let ep = budget_epoch(now, start, window);
-    start.saturating_add(ep.saturating_mul(window))
-}
-
-#[inline(never)]
-fn allowance_spent(env: &Env, now: u32) -> i128 {
-    let ep = budget_epoch(
-        now,
-        read_u32(env, &DataKey::BudgetStart),
-        read_u32(env, &DataKey::BudgetLedgers),
-    );
-    if read_u32(env, &DataKey::SpentEpoch) != ep {
-        0
-    } else {
-        read_i128(env, &DataKey::Spent)
-    }
-}
-
-#[inline(never)]
-fn asset_allowance_spent(env: &Env, asset: u32, now: u32) -> i128 {
-    let win_start = current_window_start(env, now);
-    let store = env.storage().instance();
-    match store.get::<_, u32>(&DataKey::AssetWindowStart(asset)) {
-        Some(saved_start) if saved_start == win_start => {
-            store.get::<_, i128>(&DataKey::AssetSpent(asset)).unwrap_or(0)
-        }
-        Some(_) => 0,
-        None => {
-            if asset == ASSET_XLM {
-                allowance_spent(env, now)
-            } else {
-                0
-            }
-        }
-    }
-}
-
-#[inline(never)]
-fn take_allowance(env: &Env, asset: u32, amount: i128) {
-    if amount <= 0 {
-        panic!("amount");
-    }
-    let now = env.ledger().sequence();
-    let limit = asset_daily_limit(env, asset);
-    let next = asset_allowance_spent(env, asset, now)
-        .checked_add(amount)
-        .unwrap_or_else(|| panic!("overflow"));
-    if next > limit {
-        panic!("limit");
-    }
-    let win_start = current_window_start(env, now);
-    set_i128(env, DataKey::AssetSpent(asset), next);
-    set_u32(env, DataKey::AssetWindowStart(asset), win_start);
-    if asset == ASSET_XLM {
-        let ep = budget_epoch(
-            now,
-            read_u32(env, &DataKey::BudgetStart),
-            read_u32(env, &DataKey::BudgetLedgers),
-        );
-        set_i128(env, DataKey::Spent, next);
-        set_u32(env, DataKey::SpentEpoch, ep);
-    }
-}
-
-#[inline(never)]
-fn current_phase(env: &Env, now: u32) -> u32 {
-    if read_mode(env) == MODE_STANDARD {
-        return PHASE_ACTIVE;
-    }
-    let generation = read_u32(env, &DataKey::Generation);
-    if read_u32(env, &DataKey::ClaimGen) == generation
-        && read_u32(env, &DataKey::FirstClaim) != 0
-    {
-        return PHASE_STREAMING;
-    }
-    let last = read_u32(env, &DataKey::LastCheckin);
-    let active_end = last.saturating_add(read_u32(env, &DataKey::Period));
-    let veto_end = active_end.saturating_add(read_u32(env, &DataKey::VetoLedgers));
-    if now <= active_end {
-        PHASE_ACTIVE
-    } else if now < veto_end {
-        PHASE_VETO
-    } else {
-        PHASE_CLAIMABLE
-    }
 }
 
 pub(crate) fn drip_pay(share: i128, elapsed: u32, window: u32, already: i128) -> i128 {
@@ -3359,56 +2092,31 @@ fn verify_proof(
     }
 }
 
-fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
-    if needle.is_empty() || needle.len() > haystack.len() {
-        return false;
-    }
-    let mut i = 0;
-    let end = haystack.len() - needle.len();
-    while i <= end {
-        let mut j = 0;
-        while j < needle.len() && haystack[i + j] == needle[j] {
-            j += 1;
-        }
-        if j == needle.len() {
-            return true;
-        }
-        i += 1;
-    }
-    false
+#[inline(never)]
+fn auth_asset_i128(
+    env: &Env,
+    action: u32,
+    asset: u32,
+    limit: i128,
+    sig_mldsa: Option<BytesN<2420>>,
+) {
+    let mut p = Bytes::new(env);
+    push_u32(&mut p, asset);
+    push_i128(&mut p, limit);
+    auth_owner_or_pq(env, action, &p, sig_mldsa);
 }
 
-fn base64url_32(input: &[u8; 32]) -> [u8; 43] {
-    const TBL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = [0u8; 43];
-    let mut i = 0;
-    let mut o = 0;
-    while i < 30 {
-        let b0 = input[i] as usize;
-        let b1 = input[i + 1] as usize;
-        let b2 = input[i + 2] as usize;
-        out[o] = TBL[b0 >> 2];
-        out[o + 1] = TBL[((b0 & 0x03) << 4) | (b1 >> 4)];
-        out[o + 2] = TBL[((b1 & 0x0f) << 2) | (b2 >> 6)];
-        out[o + 3] = TBL[b2 & 0x3f];
-        i += 3;
-        o += 4;
+#[inline(never)]
+fn write_heir(env: &Env, heir: &Address, state: &HeirState, extra: &Vec<ExtraDrip>) {
+    let ps = env.storage().persistent();
+    let k = DataKey::Heir(heir.clone());
+    ps.set(&k, state);
+    ps.extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND_TO);
+    if !extra.is_empty() {
+        let ek = DataKey::HeirExtra(heir.clone());
+        ps.set(&ek, extra);
+        ps.extend_ttl(&ek, TTL_THRESHOLD, TTL_EXTEND_TO);
     }
-    let b0 = input[30] as usize;
-    let b1 = input[31] as usize;
-    out[40] = TBL[b0 >> 2];
-    out[41] = TBL[((b0 & 0x03) << 4) | (b1 >> 4)];
-    out[42] = TBL[(b1 & 0x0f) << 2];
-    out
-}
-
-fn vec_contains(list: &Vec<Address>, target: &Address) -> bool {
-    for i in 0..list.len() {
-        if list.get(i).unwrap() == *target {
-            return true;
-        }
-    }
-    false
 }
 
 fn bps_of(amount: i128, share_bps: u32) -> i128 {
@@ -3418,193 +2126,8 @@ fn bps_of(amount: i128, share_bps: u32) -> i128 {
         / BPS_DENOM
 }
 
-#[inline(never)]
-fn asset_id(env: &Env, asset: u32) -> Address {
-    match asset {
-        ASSET_PRIMARY => env.storage().instance().get(&DataKey::PrimaryToken).unwrap(),
-        ASSET_XLM => env.storage().instance().get(&DataKey::XlmToken).unwrap(),
-        n if n >= 3 => {
-            let extra = read_extra_assets(env);
-            let idx = n - 3;
-            if idx >= extra.len() {
-                panic!("asset");
-            }
-            extra.get(idx).unwrap()
-        }
-        _ => panic!("asset"),
-    }
-}
-
-#[inline(never)]
-fn token_balance(env: &Env, asset: u32) -> i128 {
-    token::TokenClient::new(env, &asset_id(env, asset)).balance(&env.current_contract_address())
-}
-
-#[inline(never)]
-fn push(env: &Env, asset: u32, to: &Address, amount: i128) {
-    if amount <= 0 {
-        panic!("amount");
-    }
-    token::TokenClient::new(env, &asset_id(env, asset)).transfer(
-        &env.current_contract_address(),
-        to,
-        &amount,
-    );
-}
-
-#[inline(never)]
-fn strkey_bytes(addr: &Address) -> Bytes {
-    addr.to_string().to_bytes()
-}
-
-#[inline(never)]
-fn bump(env: &Env) {
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
-}
-
-#[inline(never)]
-fn require_init(env: &Env) {
-    if !env.storage().instance().has(&DataKey::Owner) {
-        panic!("init");
-    }
-}
-
-#[inline(never)]
-fn require_shield(env: &Env) {
-    if read_mode(env) != MODE_SHIELD {
-        panic!("shield_off");
-    }
-}
-
-#[inline(never)]
-fn require_solo(env: &Env) {
-    if read_u32(env, &DataKey::Threshold) != 1 {
-        panic!("multisig");
-    }
-}
-
-#[inline(never)]
-fn require_not_frozen(env: &Env) {
-    if is_frozen(env) {
-        panic!("frozen");
-    }
-}
-
-#[inline(never)]
-fn only_active(env: &Env) {
-    if current_phase(env, env.ledger().sequence()) != PHASE_ACTIVE {
-        panic!("phase");
-    }
-}
-
-#[inline(never)]
-fn only_owner_window(env: &Env) {
-    let ph = current_phase(env, env.ledger().sequence());
-    if ph != PHASE_ACTIVE && ph != PHASE_VETO {
-        panic!("phase");
-    }
-}
-
-#[inline(never)]
-fn read_owner(env: &Env) -> Address {
-    env.storage().instance().get(&DataKey::Owner).unwrap()
-}
-
-#[inline(never)]
-fn read_mode(env: &Env) -> u32 {
-    env.storage().instance().get(&DataKey::Mode).unwrap()
-}
-
-#[inline(never)]
-fn is_frozen(env: &Env) -> bool {
-    env.storage().instance().get(&DataKey::Frozen).unwrap_or(false)
-}
-
-#[inline(never)]
-fn read_root(env: &Env) -> BytesN<32> {
-    env.storage().instance().get(&DataKey::HeirRoot).unwrap()
-}
-
-#[inline(never)]
-fn read_guardians_opt(env: &Env) -> Vec<BytesN<1312>> {
-    env.storage()
-        .instance()
-        .get(&DataKey::Guardians)
-        .unwrap_or_else(|| Vec::new(env))
-}
-
-#[inline(never)]
-fn read_extra_assets(env: &Env) -> Vec<Address> {
-    env.storage()
-        .instance()
-        .get(&DataKey::ExtraAssets)
-        .unwrap_or_else(|| Vec::new(env))
-}
-
-#[inline(never)]
-fn read_extra_snapshots(env: &Env) -> Vec<i128> {
-    env.storage()
-        .instance()
-        .get(&DataKey::ExtraSnapshots)
-        .unwrap_or_else(|| Vec::new(env))
-}
-
-#[inline(never)]
-fn read_u32(env: &Env, k: &u32) -> u32 {
-    env.storage().instance().get(k).unwrap()
-}
-
-#[inline(never)]
-fn read_u32_or(env: &Env, k: &u32, def: u32) -> u32 {
-    env.storage().instance().get(k).unwrap_or(def)
-}
-
-#[inline(never)]
-fn read_u64(env: &Env, k: &u32) -> u64 {
-    env.storage().instance().get(k).unwrap()
-}
-
-#[inline(never)]
-fn read_i128(env: &Env, k: &u32) -> i128 {
-    env.storage().instance().get(k).unwrap()
-}
-
-#[inline(never)]
-fn read_i128_or(env: &Env, k: &u32, def: i128) -> i128 {
-    env.storage().instance().get(k).unwrap_or(def)
-}
-
-#[inline(never)]
-fn set_u32(env: &Env, k: u32, v: u32) {
-    env.storage().instance().set(&k, &v);
-}
-
-#[inline(never)]
-fn set_u64(env: &Env, k: u32, v: u64) {
-    env.storage().instance().set(&k, &v);
-}
-
-#[inline(never)]
-fn set_i128(env: &Env, k: u32, v: i128) {
-    env.storage().instance().set(&k, &v);
-}
-
-#[inline(never)]
-fn set_bool(env: &Env, k: u32, v: bool) {
-    env.storage().instance().set(&k, &v);
-}
-
-#[inline(never)]
-fn set_addr(env: &Env, k: u32, v: &Address) {
-    env.storage().instance().set(&k, v);
-}
-
-#[inline(never)]
-fn get_addr(env: &Env, k: u32) -> Option<Address> {
-    env.storage().instance().get(&k)
-}
+#[cfg(test)]
+pub(crate) use webauthn::base64url_32;
 
 #[cfg(test)]
 mod test;

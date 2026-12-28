@@ -1,4 +1,4 @@
-import { WALLET_CONFIG } from "./config.js?v=4.6.0";
+import { WALLET_CONFIG } from "./config.js?v=4.7.0";
 
 const el = (id) => document.getElementById(id);
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
@@ -14,6 +14,7 @@ const I18N = {
     nav_feat: "Tính năng",
     nav_sec: "Bảo mật",
     nav_claim: "Cổng thừa kế",
+    nav_x402: "Sandbox x402",
     nav_docs: "Tài liệu",
     nav_dl: "Tải về",
     nav_cta: "Tải Extension",
@@ -92,6 +93,7 @@ const I18N = {
     nav_feat: "Features",
     nav_sec: "Security",
     nav_claim: "Claim Portal",
+    nav_x402: "x402 Sandbox",
     nav_docs: "Docs",
     nav_dl: "Download",
     nav_cta: "Add to Chrome",

@@ -1,0 +1,30 @@
+{
+  "name": "@bellwallet/stellar-wallets-kit",
+  "version": "1.0.0",
+  "description": "StellarWalletsKit / SEP-43 adapter module for Bell Wallet (Post-Quantum Smart Wallet with RPC Simulation Preview & signAuthEntry).",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "README.md"
+  ],
+  "keywords": [
+    "stellar",
+    "soroban",
+    "sep-43",
+    "stellar-wallets-kit",
+    "bell-wallet",
+    "post-quantum",
+    "ml-dsa-44"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JustinX2016/bell-wallet.git",
+    "directory": "packages/bell-wallet-kit"
+  },
+  "homepage": "https://bell.astroteam.site/wallet/"
+}

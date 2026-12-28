@@ -126,6 +126,16 @@ export const MCP_TOOLS = [
           type: "string",
           description: "Optional per-request safety ceiling placeholder (e.g. '2.0').",
         },
+        transport: {
+          type: "string",
+          enum: ["stdio", "streamable-http"],
+          default: "stdio",
+          description: "MCP transport mode (stdio or Streamable HTTP 2025-03-26).",
+        },
+        http_url: {
+          type: "string",
+          description: "Streamable HTTP MCP endpoint URL when transport='streamable-http'.",
+        },
       },
       additionalProperties: false,
     },
@@ -174,6 +184,8 @@ export function createMcpHandler({ env = process.env, clientFactory, serverPath 
           allowedMerchants,
           serverPath: defaultServerPath,
           client: args.client || "generic",
+          transport: args.transport || "stdio",
+          httpUrl: args.http_url,
         });
         return toolJson(cfg, false, safeRedact);
       }

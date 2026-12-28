@@ -1,5 +1,8 @@
 import { ml_dsa44 } from "./vendor/pq-bundle.js";
 import { WALLET_CONFIG } from "./config.js";
+import { shortAddr, statusBytesToHex as _statusBytesToHex } from "./modules/format.js";
+import { activityIsNoise, activityMatchesScope } from "./modules/activity-helpers.js";
+import { isV45ContractStatus } from "./modules/vault-v45.js";
 import {
   decryptPayload,
   decryptPqSecret,
@@ -132,15 +135,8 @@ function setSplitUsd(node, amountUsd) {
   node.replaceChildren(cEl, iEl, dEl);
 }
 
-function shortAddr(addr) {
-  const s = String(addr || "").trim();
-  return s.length > 14 ? `${s.slice(0, 6)}…${s.slice(-6)}` : (s || "—");
-}
-
 function statusBytesToHex(raw) {
-  if (!raw) return "";
-  if (typeof raw === "string") return raw.replace(/^0x/i, "").toLowerCase();
-  return toHex(new Uint8Array(raw)).toLowerCase();
+  return _statusBytesToHex(raw, toHex);
 }
 
 const state = {
@@ -1001,7 +997,8 @@ async function refreshAll() {
     state.pendingSend = null;
   }
 
-  state.hasDuressSlot = await hasSecondarySlot();
+  // Keep unlocked duressArmed flag (KDF v5 stores duressArmed inside encrypted primary snapshot).
+  void isV45ContractStatus;
   renderHomeBuckets();
   await syncBackgroundSession();
 }
@@ -2037,30 +2034,7 @@ function activityEventKind(type, direction, source) {
   return "other";
 }
 
-// Keep every real transaction (Standard, Quantum Vault, session echoes, v4.5 actions) visible.
-// Only drop pure zero-amount trustline clutter.
-function activityIsNoise(ev) {
-  if (!ev) return true;
-  if (ev.session) return false;
-  if (
-    ev.kind === "vault_action"
-    || ev.kind === "deposit"
-    || ev.kind === "swap"
-    || ev.kind === "send"
-    || ev.kind === "receive"
-    || ev.kind === "create_account"
-  ) {
-    return false;
-  }
-  return ev.kind === "trustline" && !ev.amountText;
-}
-
-// v4.4.0 wallet scope: one feed, explicit Standard (G…) vs Quantum Vault (C…) scope.
-function activityMatchesScope(ev, scope) {
-  if (scope === "vault") return ev.source === "vault";
-  if (scope === "standard") return ev.source !== "vault";
-  return true;
-}
+// Activity filter helpers imported from ./modules/activity-helpers.js (v4.7.0).
 
 function normaliseActivityItem(it) {
   if (!it || typeof it !== "object") return null;
@@ -4393,6 +4367,7 @@ el("btn-unlock-go").addEventListener("click", () => guard(async () => {
   el("unlock-err").textContent = "";
   try {
     const res = await unlockPinVault(pin);
+    if (res.mode === "normal") state.hasDuressSlot = Boolean(res.duressArmed);
     el("unlock-pin").value = "";
     el("view-lock").classList.add("hidden");
     el("view-main").classList.remove("hidden");

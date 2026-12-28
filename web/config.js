@@ -1,5 +1,5 @@
 export const WALLET_CONFIG = {
-  "version": "4.6.0",
+  "version": "4.7.0",
   "rpc": "https://soroban-testnet.stellar.org",
   "networkPassphrase": "Test SDF Network ; September 2015",
   "walletId": "CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2",

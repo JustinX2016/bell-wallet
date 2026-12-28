@@ -5,7 +5,7 @@ use p256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey};
 use sha2::{Digest, Sha256};
 use soroban_sdk::auth::{Context, ContractContext};
 use soroban_sdk::testutils::{Address as _, Ledger as _, MockAuth, MockAuthInvoke};
-use soroban_sdk::{token, vec, Address, Bytes, BytesN, Env, IntoVal, Symbol, Vec};
+use soroban_sdk::{contracttype, token, vec, Address, Bytes, BytesN, Env, IntoVal, Symbol, Vec};
 
 #[contracttype]
 #[derive(Clone)]
@@ -931,8 +931,13 @@ fn v401_subcard_budget_is_per_asset_and_blocked_under_multisig() {
     w.client
         .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
 
-    // v4.0.1: the sub-card can no longer spend without the second guardian signature.
-    assert!(w.client.try_subcard_pay(&agent, &merchant, &ASSET_XLM, &1_0000000).is_err());
+    // v4.7b: pre-authorized sub-card continues to spend under 2-of-3 guardians up to its per-asset budget!
+    w.client.subcard_pay(&agent, &merchant, &ASSET_XLM, &1_0000000);
+    // Still blocks over-limit XLM spend (6 + 1 + 4 > 10).
+    assert!(w.client.try_subcard_pay(&agent, &merchant, &ASSET_XLM, &4_0000000).is_err());
+    // Still blocks non-whitelisted merchant under multisig.
+    let rogue = Address::generate(&env);
+    assert!(w.client.try_subcard_pay(&agent, &rogue, &ASSET_PRIMARY, &1_0000000).is_err());
 }
 
 /// H2: rotating guardians bumps the epoch and kills any in-flight recovery proposal.
@@ -1173,17 +1178,7 @@ fn required_2fa_blocks_passkey_only_spend_and_exit_paths() {
         .try_send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad, &cdj, &sig)
         .is_err());
 
-    // passkey-only instant exit must revert (marker: use_instant_exit_all)
-    let dest = Address::generate(&env);
-    let exit_payload = strkey(&dest);
-    let exit_msg = make_msg(&env, &w.id, ACT_PASSKEY_EXIT, 0, &exit_payload);
-    let exit_ch = env.crypto().sha256(&Bytes::from_slice(&env, &exit_msg)).to_array();
-    let (ad2, cdj2, sig2) = make_webauthn_custom(&env, &p256_sk, &exit_ch, 0x05, "");
-    let exit_pq = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 1, &exit_payload);
-    assert!(w
-        .client
-        .try_instant_exit_all_webauthn(&dest, &ad2, &cdj2, &sig2, &exit_pq)
-        .is_err());
+    // v4.7b: instant_exit_all_webauthn was removed; send_2fa + send_pq remain active.
 
     // The dual-factor send still works, and the ML-DSA escape hatch still works.
     let (ad3, cdj3, sig3) = make_webauthn_custom(&env, &p256_sk, &send_ch, 0x05, "");
@@ -1327,7 +1322,8 @@ fn v45_vault_swap_happy_path_and_zero_lingering_allowance() {
     assert!(out >= 4_0000000);
     assert_eq!(w.client.status().balance_xlm, x_before - 10_0000000);
     assert_eq!(w.client.status().balance_primary, p_before + out);
-    assert_eq!(w.client.status().spent, 10_0000000);
+    // v4.7b: internal vault swap uses its own SwapDailyLimit and does NOT burn outbound daily limit!
+    assert_eq!(w.client.status().spent, 0);
     // Zero lingering allowance invariant!
     assert_eq!(
         token::TokenClient::new(&env, &w.xlm).allowance(&w.id, &router),
@@ -1557,8 +1553,18 @@ fn v45_undo_send_lifecycle_required_2fa_and_permissionless_execute() {
     assert_eq!(st.balance_xlm, x_before);
     assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 0);
 
-    // Second concurrent send MUST revert ("pending_exists")
+    // v4.7b: multi-slot queue allows up to MAX_PENDING_SENDS (4) concurrent pending sends; 5th reverts!
+    w.client.send(&bob, &ASSET_XLM, &1_0000000);
+    w.client.send(&bob, &ASSET_XLM, &1_0000000);
+    w.client.send(&bob, &ASSET_XLM, &1_0000000);
+    assert_eq!(w.client.get_pending_sends().len(), 4);
     assert!(w.client.try_send(&bob, &ASSET_XLM, &1_0000000).is_err());
+    // Cancel slots 2..=4 so the rest of this test proceeds with just slot 1 (5 XLM).
+    let list = w.client.get_pending_sends();
+    for i in 1..4 {
+        w.client.cancel_pending_send_by_id(&list.get(i).unwrap().id, &CancelAuth::Owner);
+    }
+    assert_eq!(w.client.get_pending_sends().len(), 1);
 
     // Early execute before ledger 112 MUST revert ("undo_wait")
     set_seq(&env, 111);
@@ -2169,4 +2175,276 @@ fn v45_duress_key_strict_mock_auth_cannot_spend_or_unfreeze_and_multisig_blocks_
         .client
         .try_set_swap_router(&Some(router), &Some(r2_sig))
         .is_err());
+}
+
+// ---------- v4.7a / v4.7b Upgrade & Correctness Tests ----------
+
+#[test]
+fn self_sovereign_upgrade_timelock_cancel_and_permanent_lock() {
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield(&env, &w);
+    let h = BytesN::from_array(&env, &[0x42u8; 32]);
+
+    // Monotonic schema: schema 1 (current) and 0 MUST be rejected
+    let mut bad_p = std::vec::Vec::new();
+    bad_p.extend_from_slice(&[0x42u8; 32]);
+    bad_p.extend_from_slice(&1u32.to_be_bytes());
+    let bad_sig = sign_pq(&env, &w.id, &w.sk, ACT_PROPOSE_UPGRADE, 0, &bad_p);
+    assert!(w.client.try_propose_upgrade(&h, &1, &Some(bad_sig)).is_err());
+
+    // Valid proposal for schema 2 requires MIN_UPGRADE_TIMELOCK (34_560 ledgers)
+    let mut p = std::vec::Vec::new();
+    p.extend_from_slice(&[0x42u8; 32]);
+    p.extend_from_slice(&2u32.to_be_bytes());
+    let prop_sig = sign_pq(&env, &w.id, &w.sk, ACT_PROPOSE_UPGRADE, 0, &p);
+    w.client.propose_upgrade(&h, &2, &Some(prop_sig));
+    let pu = w.client.get_pending_upgrade().unwrap();
+    assert_eq!(pu.target_schema, 2);
+    assert_eq!(pu.execute_after, 100 + MIN_UPGRADE_TIMELOCK);
+
+    // Early execute reverts ("timelock") — stay in PHASE_ACTIVE (period=20 in test setup).
+    set_seq(&env, 110);
+    assert!(w.client.try_execute_upgrade().is_err());
+
+    // Cancel clears pending upgrade
+    let c_sig = sign_pq(&env, &w.id, &w.sk, ACT_CANCEL_UPGRADE, 1, &[]);
+    w.client.cancel_upgrade(&Some(c_sig));
+    assert_eq!(w.client.get_pending_upgrade(), None);
+
+    // Re-propose, prove instant_exit_all is UNBLOCKED while upgrade is pending!
+    let prop_sig2 = sign_pq(&env, &w.id, &w.sk, ACT_PROPOSE_UPGRADE, 2, &p);
+    w.client.propose_upgrade(&h, &2, &Some(prop_sig2));
+    assert!(w.client.get_pending_upgrade().is_some());
+    let dest = Address::generate(&env);
+    let ex_sig = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 3, &strkey(&dest));
+    w.client.instant_exit_all(&dest, &ex_sig);
+    assert_eq!(w.client.status().balance_xlm, 0);
+
+    // Permanent lock clears pending upgrade and blocks future proposals forever
+    let lock_sig = sign_pq(&env, &w.id, &w.sk, ACT_LOCK_UPGRADES, 4, &[]);
+    w.client.lock_upgrades_permanently(&Some(lock_sig));
+    assert_eq!(w.client.get_pending_upgrade(), None);
+    let prop_sig3 = sign_pq(&env, &w.id, &w.sk, ACT_PROPOSE_UPGRADE, 5, &p);
+    assert!(w.client.try_propose_upgrade(&h, &2, &Some(prop_sig3)).is_err());
+}
+
+#[test]
+fn subcard_per_asset_limits_getter_and_multisig_compat() {
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield(&env, &w);
+    let agent = Address::generate(&env);
+    let merchant = Address::generate(&env);
+
+    // Set global untrusted cap = 2 XLM (merchant is NOT in trusted contacts).
+    let uc_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNTRUSTED_CAP, 0, &2_0000000i128.to_be_bytes());
+    w.client.set_untrusted_limit(&2_0000000, &uc_sig);
+
+    let mut wl = Vec::new(&env);
+    wl.push_back(merchant.clone());
+    let scp = env.as_contract(&w.id, || {
+        bytes_to_vec(&subcard_payload(&env, &agent, 10_0000000, 20, true, &wl))
+    });
+    let sc_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD, 1, &scp);
+    w.client.set_subcard(&agent, &10_0000000, &20, &wl, &true, &Some(sc_sig));
+
+    // Set per-asset limit for XLM = 6 XLM, PRIMARY = 15 USDC
+    let mut xlp = strkey(&agent);
+    xlp.extend_from_slice(&ASSET_XLM.to_be_bytes());
+    xlp.extend_from_slice(&6_0000000i128.to_be_bytes());
+    let xl_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD_LIMIT, 2, &xlp);
+    w.client.set_subcard_asset_limit(&agent, &ASSET_XLM, &6_0000000, &Some(xl_sig));
+
+    let mut pp = strkey(&agent);
+    pp.extend_from_slice(&ASSET_PRIMARY.to_be_bytes());
+    pp.extend_from_slice(&15_0000000i128.to_be_bytes());
+    let p_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD_LIMIT, 3, &pp);
+    w.client.set_subcard_asset_limit(&agent, &ASSET_PRIMARY, &15_0000000, &Some(p_sig));
+
+    // Whitelisted merchant bypasses 2 XLM untrusted_cap; spends 5 XLM & 12 PRIMARY.
+    assert_eq!(w.client.get_subcard_spent(&agent, &ASSET_XLM), 0);
+    w.client.subcard_pay(&agent, &merchant, &ASSET_XLM, &5_0000000);
+    w.client.subcard_pay(&agent, &merchant, &ASSET_PRIMARY, &12_0000000);
+    assert_eq!(w.client.get_subcard_spent(&agent, &ASSET_XLM), 5_0000000);
+    assert_eq!(w.client.get_subcard_spent(&agent, &ASSET_PRIMARY), 12_0000000);
+    // XLM per-asset cap (6) blocks 5 + 2
+    assert!(w.client.try_subcard_pay(&agent, &merchant, &ASSET_XLM, &2_0000000).is_err());
+
+    // Upgrade to 2-of-3 guardians -> sub-card still works within its remaining 1 XLM / 3 PRIMARY limits!
+    let (pk2, _) = ml_dsa_44::try_keygen().unwrap();
+    let (pk3, _) = ml_dsa_44::try_keygen().unwrap();
+    let mut keys = Vec::new(&env);
+    keys.push_back(BytesN::from_array(&env, &w.pk));
+    keys.push_back(BytesN::from_array(&env, &pk2.into_bytes()));
+    keys.push_back(BytesN::from_array(&env, &pk3.into_bytes()));
+    let gov_p = env.as_contract(&w.id, || {
+        bytes_to_vec(&guardians_payload(&env, &keys, 2, MIN_ROTATION_TIMELOCK))
+    });
+    let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 4, &gov_p);
+    w.client.set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
+    w.client.subcard_pay(&agent, &merchant, &ASSET_XLM, &1_0000000);
+    assert_eq!(w.client.get_subcard_spent(&agent, &ASSET_XLM), 6_0000000);
+}
+
+#[test]
+fn webauthn_strict_json_key_order_whitespace_signcount_and_rp_id() {
+    let env = Env::default();
+    let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    let bob = Address::generate(&env);
+
+    // Helper to sign arbitrary clientDataJSON and rp_id + signCount
+    let make_wa = |rp: &[u8], count: u32, cdj_str: &str| -> (Bytes, Bytes, BytesN<64>) {
+        let mut ad = [0u8; 37];
+        ad[..32].copy_from_slice(&Sha256::digest(rp));
+        ad[32] = 0x05;
+        ad[33..37].copy_from_slice(&count.to_be_bytes());
+        let mut signed = ad.to_vec();
+        signed.extend_from_slice(&Sha256::digest(cdj_str.as_bytes()));
+        let raw_sig: Signature = p256_sk.sign_prehash(&Sha256::digest(&signed)).unwrap();
+        let sig = raw_sig.normalize_s().unwrap_or(raw_sig);
+        (
+            Bytes::from_slice(&env, &ad),
+            Bytes::from_slice(&env, cdj_str.as_bytes()),
+            BytesN::from_array(&env, &sig.to_bytes().into()),
+        )
+    };
+    let send_ch = |nonce: u64, amt: i128| -> std::string::String {
+        let mut sp = std::vec::Vec::new();
+        sp.push(ASSET_XLM as u8);
+        sp.extend_from_slice(&amt.to_be_bytes());
+        sp.extend_from_slice(&strkey(&bob));
+        let msg = make_msg(&env, &w.id, ACT_PASSKEY_SEND, nonce, &sp);
+        let ch = env.crypto().sha256(&Bytes::from_slice(&env, &msg)).to_array();
+        std::string::String::from_utf8(super::base64url_32(&ch).to_vec()).unwrap()
+    };
+
+    // 1. Reordered keys + arbitrary whitespace + crossOrigin:false + signCount=0 passes
+    let c0 = send_ch(0, 1_0000000);
+    let cdj_ok = std::format!(
+        " {{ \"origin\" : \"https://bell.astroteam.site\" , \"crossOrigin\" : false , \"challenge\" : \"{c0}\" , \"type\" : \"webauthn.get\" , \"extra\" : {{\"k\":1}} }} "
+    );
+    let (ad, cdj, sig) = make_wa(b"bell.astroteam.site", 0, &cdj_ok);
+    w.client.send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad, &cdj, &sig);
+
+    // 2. Duplicate key MUST fail
+    let c1 = send_ch(1, 1_0000000);
+    let cdj_dup = std::format!(
+        "{{\"type\":\"webauthn.get\",\"type\":\"webauthn.get\",\"challenge\":\"{c1}\",\"origin\":\"https://bell.astroteam.site\"}}"
+    );
+    let (ad, cdj, sig) = make_wa(b"bell.astroteam.site", 0, &cdj_dup);
+    assert!(w.client.try_send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad, &cdj, &sig).is_err());
+
+    // 3. crossOrigin:true MUST fail
+    let cdj_xo = std::format!(
+        "{{\"type\":\"webauthn.get\",\"challenge\":\"{c1}\",\"origin\":\"https://bell.astroteam.site\",\"crossOrigin\":true}}"
+    );
+    let (ad, cdj, sig) = make_wa(b"bell.astroteam.site", 0, &cdj_xo);
+    assert!(w.client.try_send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad, &cdj, &sig).is_err());
+
+    // 4. Malformed trailing garbage MUST fail
+    let cdj_bad = std::format!(
+        "{{\"type\":\"webauthn.get\",\"challenge\":\"{c1}\",\"origin\":\"https://bell.astroteam.site\"}} x"
+    );
+    let (ad, cdj, sig) = make_wa(b"bell.astroteam.site", 0, &cdj_bad);
+    assert!(w.client.try_send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad, &cdj, &sig).is_err());
+
+    // 5. Monotonic signCount: 0 -> 5 succeeds, rollback 5 -> 5 or 5 -> 0 fails!
+    let cdj_sc = std::format!(
+        "{{\"type\":\"webauthn.get\",\"challenge\":\"{c1}\",\"origin\":\"https://bell.astroteam.site\"}}"
+    );
+    let (ad, cdj, sig) = make_wa(b"bell.astroteam.site", 5, &cdj_sc);
+    w.client.send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad, &cdj, &sig);
+
+    let c2 = send_ch(2, 1_0000000);
+    let cdj_replay = std::format!(
+        "{{\"type\":\"webauthn.get\",\"challenge\":\"{c2}\",\"origin\":\"https://bell.astroteam.site\"}}"
+    );
+    let (ad_eq, cdj_eq, sig_eq) = make_wa(b"bell.astroteam.site", 5, &cdj_replay);
+    assert!(w.client.try_send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad_eq, &cdj_eq, &sig_eq).is_err());
+    let (ad_0, cdj_0, sig_0) = make_wa(b"bell.astroteam.site", 0, &cdj_replay);
+    assert!(w.client.try_send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad_0, &cdj_0, &sig_0).is_err());
+
+    // 6. Configurable RP ID rejects uppercase/invalid hostnames and switches RP/origin binding
+    assert!(w.client.try_set_webauthn_rp_id(&Bytes::from_slice(&env, b"Evil.com"), &None).is_err());
+    assert!(w.client.try_set_webauthn_rp_id(&Bytes::from_slice(&env, b"https://a.com"), &None).is_err());
+    w.client.set_webauthn_rp_id(&Bytes::from_slice(&env, b"wallet.example.org"), &None);
+    let (ad_old, cdj_old, sig_old) = make_wa(b"bell.astroteam.site", 6, &cdj_replay);
+    assert!(w.client.try_send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad_old, &cdj_old, &sig_old).is_err());
+    let cdj_new = std::format!(
+        "{{\"type\":\"webauthn.get\",\"challenge\":\"{c2}\",\"origin\":\"https://wallet.example.org\"}}"
+    );
+    let (ad_new, cdj_new_b, sig_new) = make_wa(b"wallet.example.org", 6, &cdj_new);
+    w.client.send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad_new, &cdj_new_b, &sig_new);
+}
+
+#[test]
+fn swap_vault_does_not_burn_outbound_daily_limit() {
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield(&env, &w);
+    let router = deploy_mock_router(&env, &w, false);
+    let r_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 0, &strkey(&router));
+    w.client.set_swap_router(&Some(router), &Some(r_sig));
+
+    // Set internal swap limit = 30 XLM (higher than 20 XLM outbound daily limit)
+    let mut slp = std::vec::Vec::new();
+    slp.extend_from_slice(&ASSET_XLM.to_be_bytes());
+    slp.extend_from_slice(&30_0000000i128.to_be_bytes());
+    let sl_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_LIMIT, 1, &slp);
+    w.client.set_swap_limit(&ASSET_XLM, &30_0000000, &Some(sl_sig));
+
+    // Swap 25 XLM -> PRIMARY (exceeds outbound 20 XLM cap, within 30 XLM swap cap)
+    w.client.swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &25_0000000, &1, &200, &None);
+    assert_eq!(w.client.status().spent, 0);
+    // Swapping 6 more XLM exceeds swap cap (25 + 6 > 30)
+    assert!(w.client.try_swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &6_0000000, &1, &200, &None).is_err());
+    // Full 20 XLM outbound daily limit is still untouched!
+    let bob = Address::generate(&env);
+    w.client.send(&bob, &ASSET_XLM, &20_0000000);
+    assert_eq!(w.client.status().spent, 20_0000000);
+}
+
+#[test]
+fn multi_slot_pending_sends_reserve_sum_and_cancel_by_id() {
+    let env = Env::default();
+    let w = setup(&env);
+    let bob = Address::generate(&env);
+    w.client.set_undo_delay(&10, &None);
+
+    // Queue 4 concurrent sends (3 XLM = 15 XLM total, 1 PRIMARY = 20 USDC).
+    let bal_xlm = w.client.status().balance_xlm;
+    w.client.send(&bob, &ASSET_XLM, &5_0000000);
+    w.client.send(&bob, &ASSET_XLM, &6_0000000);
+    w.client.send(&bob, &ASSET_PRIMARY, &20_0000000);
+    w.client.send(&bob, &ASSET_XLM, &4_0000000);
+    assert!(w.client.try_send(&bob, &ASSET_XLM, &1_0000000).is_err());
+
+    let slots = w.client.get_pending_sends();
+    assert_eq!(slots.len(), 4);
+    let s1 = slots.get(0).unwrap();
+    let s2 = slots.get(1).unwrap();
+    let s3 = slots.get(2).unwrap();
+    let s4 = slots.get(3).unwrap();
+
+    // Reservation sums ALL slots for XLM (15 XLM): immediate transfer of (bal_xlm - 14 XLM) MUST revert!
+    let d0 = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNDO_DELAY, 0, &0u32.to_be_bytes());
+    let _ = d0; // standard mode ignores sig
+    w.client.set_undo_delay(&0, &None);
+    assert!(w.client.try_send(&bob, &ASSET_XLM, &(bal_xlm - 14_0000000)).is_err());
+    assert!(w.client.try_send(&bob, &ASSET_XLM, &(bal_xlm - 15_0000000)).is_ok());
+
+    // Cancel middle slot (s2: 6 XLM) by ID -> leaves s1, s3, s4!
+    w.client.cancel_pending_send_by_id(&s2.id, &CancelAuth::Owner);
+    assert_eq!(w.client.get_pending_sends().len(), 3);
+
+    // Advance past undo_delay and execute s3 (PRIMARY) and s1/s4 (XLM) by ID
+    set_seq(&env, s1.execute_after);
+    w.client.execute_pending_send_by_id(&s3.id);
+    w.client.execute_pending_send_by_id(&s4.id);
+    w.client.execute_pending_send_by_id(&s1.id);
+    assert!(w.client.get_pending_sends().is_empty());
+    assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&bob), 20_0000000);
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 9_0000000 + (bal_xlm - 15_0000000));
 }

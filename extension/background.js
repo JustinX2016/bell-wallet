@@ -637,8 +637,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         });
         return;
       }
-      if (method === "requestAccess" || method === "signTransaction" || method === "signMessage") {
-        if ((method === "signTransaction" || method === "signMessage") && !isTrustedSite) {
+      if (method === "requestAccess" || method === "signTransaction" || method === "signMessage" || method === "signAuthEntry") {
+        if ((method === "signTransaction" || method === "signMessage" || method === "signAuthEntry") && !isTrustedSite) {
           sendResponse({ ok: false, error: "Site not authorized. Call bellWallet.requestAccess() first." });
           return;
         }

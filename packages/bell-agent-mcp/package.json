@@ -1,21 +1,45 @@
 {
   "name": "bell-agent-mcp",
-  "version": "1.0.0",
-  "description": "Bell Agent Wallet — Scoped AI Agent Sub-Card MCP Server, x402 Client, CLI, and Merchant Verification Middleware for Stellar Soroban",
+  "version": "1.1.0",
+  "description": "Bell Agent Wallet — Scoped AI Agent Sub-Card MCP Server (Stdio + Streamable HTTP 2025-03-26), x402 Client, CLI, and Merchant Verification Middleware for Stellar Soroban",
   "type": "module",
   "license": "MIT",
+  "files": [
+    "src/",
+    "README.md"
+  ],
+  "keywords": [
+    "stellar",
+    "soroban",
+    "mcp",
+    "model-context-protocol",
+    "streamable-http",
+    "x402",
+    "ai-agent",
+    "bell-wallet",
+    "subcard"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JustinX2016/bell-wallet.git",
+    "directory": "packages/bell-agent-mcp"
+  },
+  "homepage": "https://bell.astroteam.site/wallet/x402.html",
   "bin": {
     "bell-agent": "./src/cli.mjs",
-    "bell-agent-mcp": "./src/mcp-server.mjs"
+    "bell-agent-mcp": "./src/mcp-server.mjs",
+    "bell-agent-mcp-http": "./src/mcp-http.mjs"
   },
   "exports": {
     "./soroban-subcard": "./src/soroban-subcard.mjs",
     "./x402-middleware": "./src/x402-middleware.mjs",
-    "./mcp-server": "./src/mcp-server.mjs"
+    "./mcp-server": "./src/mcp-server.mjs",
+    "./mcp-http": "./src/mcp-http.mjs"
   },
   "scripts": {
     "test": "node --test test/agent-mcp.test.mjs",
     "start:mcp": "node src/mcp-server.mjs",
+    "start:mcp-http": "node src/mcp-http.mjs",
     "demo:serve": "node src/cli.mjs serve-demo"
   },
   "engines": {
