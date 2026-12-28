@@ -38,6 +38,7 @@ export const CAP = Object.freeze({
   EXEC_CALL: 1 << 4,
   EMERGENCY_FREEZE: 1 << 5,
   QUEUE_ACTION: 1 << 6,
+  RECOVERY: 1 << 7,
 });
 
 export const CAP_ALL_KNOWN =
@@ -47,7 +48,8 @@ export const CAP_ALL_KNOWN =
   CAP.EXEC_TRANSFER |
   CAP.EXEC_CALL |
   CAP.EMERGENCY_FREEZE |
-  CAP.QUEUE_ACTION;
+  CAP.QUEUE_ACTION |
+  CAP.RECOVERY;
 
 export const AUDIT_TIER = Object.freeze({
   COMMUNITY: 0,
@@ -72,6 +74,7 @@ export const VOS_ACT = Object.freeze({
   LOCK_UPGRADES: 13,
   ROTATE_OWNER: 14,
   SET_MOD_TIMELOCK: 15,
+  CANCEL_MOD_INSTALL: 16,
 });
 
 const CAP_LABELS = Object.freeze([
@@ -82,6 +85,7 @@ const CAP_LABELS = Object.freeze([
   { bit: CAP.EXEC_CALL, key: "CALL", risk: "high", en: "External Call", vi: "Gọi contract ngoài" },
   { bit: CAP.EMERGENCY_FREEZE, key: "FREEZE", risk: "med", en: "Emergency Freeze", vi: "Đóng băng khẩn cấp" },
   { bit: CAP.QUEUE_ACTION, key: "QUEUE", risk: "low", en: "Queue Action", vi: "Đưa vào hàng đợi" },
+  { bit: CAP.RECOVERY, key: "RECOVERY", risk: "high", en: "Owner Recovery", vi: "Khôi phục chủ ví" },
 ]);
 
 export function describeCapabilities(mask, lang = "en") {
@@ -192,11 +196,20 @@ export async function readMerchantBond(S, escrowContractId, merchantAddr, tokenA
   return simRead(S, escrowContractId, "get_merchant_bond", [scAddr(merchantAddr, S), scAddr(tokenAddr, S)], getNet(netId));
 }
 
-export async function disputeEscrow(S, callerSecret, escrowContractId, escrowId, netId = "testnet") {
+export async function disputeEscrow(S, callerSecret, kernelId, escrowContractId, escrowId, pqSigOrNull = null, netId = "testnet", asAuditor = false) {
   const net = getNet(netId);
   const kp = S.Keypair.fromSecret(callerSecret);
-  const c = new S.Contract(escrowContractId);
-  return submitSorobanTx(S, kp, [c.call("dispute", scU64(S, escrowId), scAddr(kp.publicKey(), S))], "Dispute Escrow", net);
+  if (asAuditor) {
+    const c = new S.Contract(escrowContractId);
+    return submitSorobanTx(S, kp, [c.call("dispute", scU64(S, escrowId), scAddr(kp.publicKey(), S))], "Dispute Escrow (Auditor)", net);
+  }
+  const c = new S.Contract(kernelId);
+  const execCall = S.xdr.ScVal.scvMap([
+    new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("args"), val: S.xdr.ScVal.scvVec([scU64(S, escrowId), scAddr(kernelId, S)]) }),
+    new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("fn_name"), val: S.xdr.ScVal.scvSymbol("dispute") }),
+    new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("target"), val: scAddr(escrowContractId, S) }),
+  ]);
+  return submitSorobanTx(S, kp, [c.call("execute", execCall, scOpt(S, pqSigOrNull ? scBytes(pqSigOrNull, S) : null))], "Dispute Escrow", net);
 }
 
 export async function settleEscrow(S, callerSecret, escrowContractId, escrowId, netId = "testnet") {
@@ -206,7 +219,7 @@ export async function settleEscrow(S, callerSecret, escrowContractId, escrowId, 
   return submitSorobanTx(S, kp, [c.call("settle", scU64(S, escrowId))], "Settle Escrow", net);
 }
 
-export async function killEscrowAgent(S, ownerSecret, kernelId, escrowContractId, agentAddr, netId = "testnet") {
+export async function killEscrowAgent(S, ownerSecret, kernelId, escrowContractId, agentAddr, pqSigOrNull = null, netId = "testnet") {
   const net = getNet(netId);
   const kp = S.Keypair.fromSecret(ownerSecret);
   const c = new S.Contract(kernelId);
@@ -215,7 +228,66 @@ export async function killEscrowAgent(S, ownerSecret, kernelId, escrowContractId
     new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("fn_name"), val: S.xdr.ScVal.scvSymbol("kill_agent") }),
     new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("target"), val: scAddr(escrowContractId, S) }),
   ]);
-  return submitSorobanTx(S, kp, [c.call("execute", execCall, scOpt(S, null))], "Kill Escrow Agent", net);
+  return submitSorobanTx(S, kp, [c.call("execute", execCall, scOpt(S, pqSigOrNull ? scBytes(pqSigOrNull, S) : null))], "Kill Escrow Agent", net);
+}
+
+export async function setVaultOsModuleCap(S, ownerSecret, kernelId, moduleId, tokenAddr, perPeriodLimitStroops, periodLedgers = 17280, pqSigOrNull = null, netId = "testnet") {
+  const net = getNet(netId);
+  const kp = S.Keypair.fromSecret(ownerSecret);
+  const c = new S.Contract(kernelId);
+  return submitSorobanTx(
+    S,
+    kp,
+    [c.call(
+      "set_module_cap",
+      scAddr(moduleId, S),
+      scAddr(tokenAddr, S),
+      scI128(BigInt(perPeriodLimitStroops), S),
+      scU32(Number(periodLedgers), S),
+      scOpt(S, pqSigOrNull ? scBytes(pqSigOrNull, S) : null),
+    )],
+    "Set Plugin Spend Cap",
+    net,
+  );
+}
+
+export async function depositVaultOs(S, fromSecret, kernelId, tokenContractId, amountStroops, netId = "testnet") {
+  const net = getNet(netId);
+  const kp = S.Keypair.fromSecret(fromSecret);
+  const tok = new S.Contract(tokenContractId);
+  return submitSorobanTx(
+    S,
+    kp,
+    [tok.call("transfer", scAddr(kp.publicKey(), S), scAddr(kernelId, S), scI128(BigInt(amountStroops), S))],
+    "Deposit to Vault OS",
+    net,
+  );
+}
+
+export async function approveSocialRecovery(S, guardianSecret, recoveryContractId, kernelId, proposalId, expectedNewOwner, netId = "testnet") {
+  const net = getNet(netId);
+  const kp = S.Keypair.fromSecret(guardianSecret);
+  const c = new S.Contract(recoveryContractId);
+  return submitSorobanTx(
+    S,
+    kp,
+    [c.call("approve_recovery", scAddr(kernelId, S), scU64(S, proposalId), scAddr(kp.publicKey(), S), scAddr(expectedNewOwner, S))],
+    "Approve Recovery",
+    net,
+  );
+}
+
+export async function finalizeSocialRecovery(S, callerSecret, recoveryContractId, kernelId, proposalId, netId = "testnet") {
+  const net = getNet(netId);
+  const kp = S.Keypair.fromSecret(callerSecret);
+  const c = new S.Contract(recoveryContractId);
+  return submitSorobanTx(
+    S,
+    kp,
+    [c.call("finalize_recovery", scAddr(kernelId, S), scU64(S, proposalId))],
+    "Finalize Recovery",
+    net,
+  );
 }
 
 function scU64(S, v) {
@@ -357,14 +429,14 @@ export async function unfreezeVaultOs(S, ownerSecret, kernelId, pqSigOrNull, net
   );
 }
 
-export async function cancelVaultOsPending(S, ownerSecret, kernelId, actionId, netId = "testnet") {
+export async function cancelVaultOsPending(S, ownerSecret, kernelId, actionId, pqSigOrNull = null, netId = "testnet") {
   const net = getNet(netId);
   const kp = S.Keypair.fromSecret(ownerSecret);
   const c = new S.Contract(kernelId);
   return submitSorobanTx(
     S,
     kp,
-    [c.call("cancel_pending", scU64(S, actionId), scOpt(S, null))],
+    [c.call("cancel_pending", scU64(S, actionId), scOpt(S, pqSigOrNull ? scBytes(pqSigOrNull, S) : null))],
     "Cancel Pending Action",
     net,
   );

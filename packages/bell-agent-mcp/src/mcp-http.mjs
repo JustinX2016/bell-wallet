@@ -8,11 +8,14 @@ import { pathToFileURL } from "node:url";
 import { createMcpHandler } from "./mcp-server.mjs";
 
 const PROTOCOL_VERSION = "2025-03-26";
+const SESSION_TTL_MS = 30 * 60 * 1000;
+const MAX_SESSIONS = 128;
 const DEFAULT_ALLOWED_ORIGINS = [
   "https://bell.astroteam.site",
-  "http://localhost",
-  "http://127.0.0.1",
+  "http://localhost:8788",
+  "http://127.0.0.1:8788",
 ];
+const DEFAULT_ALLOWED_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "bell.astroteam.site"]);
 
 function isAllowedOrigin(origin, allowList) {
   if (!origin) return true; // Non-browser MCP clients omit Origin header
@@ -21,9 +24,6 @@ function isAllowedOrigin(origin, allowList) {
     return allowList.some((allowed) => {
       if (allowed === "*") return true;
       const a = new URL(allowed);
-      if (a.hostname === "localhost" || a.hostname === "127.0.0.1") {
-        return parsed.hostname === a.hostname;
-      }
       return parsed.origin === a.origin;
     });
   } catch {
@@ -31,28 +31,66 @@ function isAllowedOrigin(origin, allowList) {
   }
 }
 
+function isAllowedHost(hostHeader, allowedHosts) {
+  if (!hostHeader) return false;
+  const raw = String(hostHeader).trim().toLowerCase();
+  // Extract hostname without port (handling IPv6 bracket notation)
+  const hostname = raw.startsWith("[")
+    ? raw.slice(0, raw.indexOf("]") + 1)
+    : raw.split(":")[0];
+  return allowedHosts.has(hostname) || allowedHosts.has(raw);
+}
+
+function checkBearerToken(req, expectedToken) {
+  if (!expectedToken) return true;
+  const auth = String(req.headers.authorization || "");
+  if (!auth.startsWith("Bearer ")) return false;
+  const got = Buffer.from(auth.slice(7).trim(), "utf8");
+  const exp = Buffer.from(expectedToken, "utf8");
+  if (got.length !== exp.length || got.length === 0) return false;
+  return crypto.timingSafeEqual(got, exp);
+}
+
 function readJsonBody(req, maxBytes = 1024 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0;
+    let settled = false;
     const chunks = [];
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      req.resume(); // Drain gracefully so response writes aren't reset by req.destroy()
+      reject(err);
+    };
     req.on("data", (chunk) => {
+      if (settled) return;
       size += chunk.length;
       if (size > maxBytes) {
-        reject(new Error("Payload too large"));
-        req.destroy();
+        const err = new Error("Payload too large");
+        err.statusCode = 413;
+        fail(err);
         return;
       }
       chunks.push(chunk);
     });
     req.on("end", () => {
+      if (settled) return;
+      settled = true;
       try {
         const text = Buffer.concat(chunks).toString("utf8").trim();
         resolve(text ? JSON.parse(text) : null);
       } catch {
-        reject(new Error("Invalid JSON"));
+        const err = new Error("Invalid JSON");
+        err.statusCode = 400;
+        reject(err);
       }
     });
-    req.on("error", reject);
+    req.on("error", (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
   });
 }
 
@@ -61,9 +99,29 @@ export function createMcpHttpServer({
   clientFactory,
   serverPath,
   allowedOrigins = DEFAULT_ALLOWED_ORIGINS,
+  allowedHosts = DEFAULT_ALLOWED_HOSTS,
+  authToken = env.MCP_AUTH_TOKEN || "",
+  requireAuth = true,
+  sessionTtlMs = SESSION_TTL_MS,
+  maxSessions = MAX_SESSIONS,
 } = {}) {
   const { handleMessage } = createMcpHandler({ env, clientFactory, serverPath });
+  const effectiveToken = requireAuth
+    ? (String(authToken || "").trim() || crypto.randomBytes(32).toString("hex"))
+    : "";
   const sessions = new Map();
+
+  function pruneSessions() {
+    const now = Date.now();
+    for (const [id, s] of sessions.entries()) {
+      if (now - Number(s.lastSeenAt || s.createdAt || 0) > sessionTtlMs) {
+        for (const stream of s.streams) {
+          try { stream.end(); } catch { /* ignore */ }
+        }
+        sessions.delete(id);
+      }
+    }
+  }
 
   function setCors(res, origin) {
     if (origin && isAllowedOrigin(origin, allowedOrigins)) {
@@ -71,7 +129,7 @@ export function createMcpHttpServer({
       res.setHeader("vary", "Origin");
     }
     res.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
-    res.setHeader("access-control-allow-headers", "content-type, accept, mcp-session-id, mcp-protocol-version");
+    res.setHeader("access-control-allow-headers", "content-type, accept, authorization, mcp-session-id, mcp-protocol-version");
     res.setHeader("access-control-expose-headers", "mcp-session-id, mcp-protocol-version");
   }
 
@@ -79,6 +137,12 @@ export function createMcpHttpServer({
     const origin = String(req.headers.origin || "");
     const urlObj = new URL(req.url || "/", "http://127.0.0.1");
     setCors(res, origin);
+
+    if (!isAllowedHost(req.headers.host, allowedHosts)) {
+      res.statusCode = 403;
+      res.setHeader("content-type", "application/json; charset=utf-8");
+      return res.end(JSON.stringify({ error: "Host rejected by DNS-rebinding guard" }));
+    }
 
     if (req.method === "OPTIONS") {
       if (!isAllowedOrigin(origin, allowedOrigins)) {
@@ -96,12 +160,14 @@ export function createMcpHttpServer({
     }
 
     if (urlObj.pathname === "/health" && req.method === "GET") {
+      pruneSessions();
       res.statusCode = 200;
       res.setHeader("content-type", "application/json; charset=utf-8");
       return res.end(JSON.stringify({
         ok: true,
         transport: "streamable-http",
         protocolVersion: PROTOCOL_VERSION,
+        authRequired: Boolean(effectiveToken),
         activeSessions: sessions.size,
       }));
     }
@@ -112,6 +178,14 @@ export function createMcpHttpServer({
       return res.end(JSON.stringify({ error: "Not found. Use POST/GET/DELETE /mcp or GET /health." }));
     }
 
+    if (!checkBearerToken(req, effectiveToken)) {
+      res.statusCode = 401;
+      res.setHeader("www-authenticate", 'Bearer realm="bell-agent-mcp"');
+      res.setHeader("content-type", "application/json; charset=utf-8");
+      return res.end(JSON.stringify({ error: "Unauthorized: valid Bearer token required" }));
+    }
+
+    pruneSessions();
     res.setHeader("mcp-protocol-version", PROTOCOL_VERSION);
 
     if (req.method === "DELETE") {
@@ -137,6 +211,7 @@ export function createMcpHttpServer({
         res.setHeader("content-type", "application/json; charset=utf-8");
         return res.end(JSON.stringify({ error: "Valid Mcp-Session-Id header required for SSE stream" }));
       }
+      s.lastSeenAt = Date.now();
       res.statusCode = 200;
       res.setHeader("content-type", "text/event-stream; charset=utf-8");
       res.setHeader("cache-control", "no-cache");
@@ -152,9 +227,9 @@ export function createMcpHttpServer({
       try {
         body = await readJsonBody(req);
       } catch (err) {
-        res.statusCode = 400;
+        res.statusCode = err?.statusCode === 413 ? 413 : 400;
         res.setHeader("content-type", "application/json; charset=utf-8");
-        return res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: err.message } }));
+        return res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: res.statusCode === 413 ? -32600 : -32700, message: err.message } }));
       }
       if (!body || typeof body !== "object") {
         res.statusCode = 400;
@@ -164,13 +239,27 @@ export function createMcpHttpServer({
 
       let sid = String(req.headers["mcp-session-id"] || "");
       if (body.method === "initialize") {
+        if (sessions.size >= maxSessions) {
+          res.statusCode = 503;
+          res.setHeader("content-type", "application/json; charset=utf-8");
+          return res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id ?? null, error: { code: -32000, message: "Too many active MCP sessions" } }));
+        }
         sid = crypto.randomUUID();
-        sessions.set(sid, { createdAt: Date.now(), streams: new Set() });
+        const now = Date.now();
+        sessions.set(sid, { createdAt: now, lastSeenAt: now, streams: new Set() });
         res.setHeader("mcp-session-id", sid);
-      } else if (sid && !sessions.has(sid)) {
-        res.statusCode = 404;
-        res.setHeader("content-type", "application/json; charset=utf-8");
-        return res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id ?? null, error: { code: -32001, message: "Unknown Mcp-Session-Id" } }));
+      } else {
+        const s = sid ? sessions.get(sid) : null;
+        if (!s) {
+          res.statusCode = sid ? 404 : 400;
+          res.setHeader("content-type", "application/json; charset=utf-8");
+          return res.end(JSON.stringify({
+            jsonrpc: "2.0",
+            id: body.id ?? null,
+            error: { code: -32001, message: sid ? "Unknown Mcp-Session-Id" : "Missing Mcp-Session-Id header — call initialize first" },
+          }));
+        }
+        s.lastSeenAt = Date.now();
       }
 
       const reply = await handleMessage(body);
@@ -196,6 +285,7 @@ export function createMcpHttpServer({
   });
 
   server.sessions = sessions;
+  server.authToken = effectiveToken;
   return server;
 }
 
@@ -205,11 +295,14 @@ export async function startMcpHttpServer({
   env = process.env,
   clientFactory,
   allowedOrigins,
+  allowedHosts,
+  authToken,
+  requireAuth = true,
 } = {}) {
-  const server = createMcpHttpServer({ env, clientFactory, allowedOrigins });
+  const server = createMcpHttpServer({ env, clientFactory, allowedOrigins, allowedHosts, authToken, requireAuth });
   await new Promise((resolve) => server.listen(port, host, resolve));
   const addr = server.address();
-  return { server, host, port: typeof addr === "object" && addr ? addr.port : port };
+  return { server, host, port: typeof addr === "object" && addr ? addr.port : port, authToken: server.authToken };
 }
 
 const isMain =
@@ -217,7 +310,10 @@ const isMain =
 if (isMain) {
   const port = Number(process.env.MCP_PORT || process.env.PORT || 8788);
   const host = String(process.env.MCP_HOST || "127.0.0.1");
-  startMcpHttpServer({ host, port }).then(({ port: p }) => {
+  startMcpHttpServer({ host, port }).then(({ port: p, authToken: tok }) => {
     process.stdout.write(`[bell-agent-mcp] Streamable HTTP (${PROTOCOL_VERSION}) listening on http://${host}:${p}/mcp\n`);
+    if (!process.env.MCP_AUTH_TOKEN && tok) {
+      process.stderr.write(`[bell-agent-mcp] Generated ephemeral Bearer token (set MCP_AUTH_TOKEN to persist): ${tok}\n`);
+    }
   });
 }

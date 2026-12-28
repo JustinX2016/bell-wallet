@@ -87,57 +87,61 @@
     }
   ],
   "vaultOs": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "abiVersion": 1,
-    "kernelId": "CBDWC5FDHXTFRCU2D2ZBT56KNWPUFYLJUFN2GOLY3B3MF6EGCCTYUU53",
-    "kernelWasmHash": "0476a4559d883065c8552b461afc74fc6e24e65eaadc300c6260c0235be93d00",
-    "registryId": "CA3QG4GWFWT4DNB3PMQDDKUHJ73OZWCQMZ4ALYTHEX4YIR5TF72RTZ4E",
-    "registryWasmHash": "280f2846713f18aa3d2d957bd4df9f12e2c9dfd5cd093bd075e709063dd1705b",
+    "kernelId": "CBIJR25ECCD3QXLBXW34I4BRYMPTAHSOLG46QGBWRWWAYVYV2IHDD72U",
+    "kernelWasmHash": "0de714c81ba2302e84380d7b52bcd6253984e09f5b0a1e176126e333a3795464",
+    "registryId": "CCP6DIEIX6FMFJAMUTHHWNMZAAZ7HXLWUVI3NYXS7YA6MRWQ7VMBGVPD",
+    "registryWasmHash": "b4319c2a773f0e241ff57821f5ca88cd766fe4fc502026d918d7e2ac542cfdd9",
     "modules": {
       "adaptivePolicy": {
-        "id": "CCH2USUZF2SCWZUNHNFXIDQUCHQKCMIHQN47SUOXWCRWPR2F7KP5PF5P",
-        "wasmHash": "9d4d529f5d4338298e4110a631b59ffb8b4e791fac342d280a9486eb64e1e867"
+        "id": "CDUK2UQPOCNWSBQM5WAVQ66WX57NCHK2ZPZQFZK57D4A7QFJJWLFR5D3",
+        "wasmHash": "e5d842baf4544606f3a3b0949636ab8394446b2013ecca9f09e91cff7474fe30",
+        "version": 1
       },
       "canaryGuard": {
-        "id": "CACY4O23CNUWFA6JEEGT2QGXEMYZU7VDDHVZWB4NM2LIDQBBDLWZ3VTZ",
-        "wasmHash": "767dc955f8be17fe7381d2f0c2cbf6bbfed82b551c16095d4edccbfb07ce1cf7"
+        "id": "CC5NKVNLQG4VR5V7L6VNRY6OUBV3XAIFOZ7IPPH46CX53TVDPDRLVNQQ",
+        "wasmHash": "f6bfdc00ab3911b1067230106154bb25efe00678330b1764a64876d2f2e5e81a",
+        "version": 1
       },
       "agentEscrow": {
-        "id": "CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC",
-        "wasmHash": "83d47238ed7b644c2b3403ad6846e17524c885716238bbd241146276e98958c2",
+        "id": "CDQH37F6UGZ3ZGKVRZVW7GP5RO4YYOUKW3HUEWCIO2UGNW7PISUVILMC",
+        "wasmHash": "aa8f854c8ebfc3b17a92e9d73b190272dd44d8536ca483d7010388c26b2ece1d",
         "version": 2
       },
       "passkeyValidator": {
-        "id": "CCZPCMHFYKE564OAYJPUOLZFXAEU3AJPEAF4KU22OQAP4U5F4EXLUPGY",
-        "wasmHash": "8aeef59265d648c404e02c3b83e64cd014cca1c8620a75b9e3f11e4849c99622"
+        "id": "CARHNE2LTWHMSVTXBLNTUMBJUNGYEF6DT2X5VM5WZLK4ZFFNGPMFZ6YK",
+        "wasmHash": "650df33666d8824d8d7d214ae93ae8d13bd00a7ef8372316fd7366a69f5f6214",
+        "version": 1
       },
       "velocityGuard": {
-        "id": "CD7DPXXCLKVLZYFDZCCFCTYN7C7T2TMDSK7SRYK4YU67DUPZURBOEBP7",
-        "wasmHash": "3e26eb653acfa527216c8cea71d01fcc1e2d1f1418a995771798cbb74c4d5eb6"
+        "id": "CAGYREVM2EFUEKGYQKZME2LRLK42JDXNDAQREAKK7QUB4RI4ZL42OVDI",
+        "wasmHash": "7a487a555b977017f946b24bd3542f27136da831f0fd50df204ec6924317a53b",
+        "version": 1
+      },
+      "gasSponsor": {
+        "id": "CA55LJQZGXMOMSTHLJPRSW3O6SE72ER7JNYOOSHYCRTEFPMJJMFSYXLB",
+        "wasmHash": "0a12d4d504d5a24abbc8ddcb14e7a960e39bb6d2bc0b1d17e4343d8a44701b13",
+        "version": 1
+      },
+      "moneyPipes": {
+        "id": "CBHFVOSYJG7S5JYYNAR2CMSKVCQB6Y5LRBQ4TIFRXTRGP5VY522ZOTVQ",
+        "wasmHash": "40cf6cef6195095c4822c9160ac6f0ddb26da161142257d2ccf3959a8155ed66",
+        "version": 1
+      },
+      "socialRecovery": {
+        "id": "CDK7ABGJW2F23MRRQYLTAG3F6DV6B5TNLONH2S34LZIMVKMKZLIUC6LK",
+        "wasmHash": "fc1deac10d38f4fc3af0f7836b27a562a2ac18b0527732a1abce8936a5e3331d",
+        "version": 2
+      },
+      "agentEscrowV2": {
+        "id": "CDQH37F6UGZ3ZGKVRZVW7GP5RO4YYOUKW3HUEWCIO2UGNW7PISUVILMC",
+        "wasmHash": "aa8f854c8ebfc3b17a92e9d73b190272dd44d8536ca483d7010388c26b2ece1d",
+        "version": 2
       },
       "agentEscrowV1": {
         "id": "CCLFWJRPYZJU6N3GIDRJSH7LJBAN6ZI3CBC5DRV6YJ4RJ26HTPQCVAJI",
         "wasmHash": "45239c7b734989bb9fa95bb3157707254032e6fc71994b5e6c8074c4d0380c33"
-      },
-      "agentEscrowV2": {
-        "id": "CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC",
-        "wasmHash": "83d47238ed7b644c2b3403ad6846e17524c885716238bbd241146276e98958c2",
-        "version": 2
-      },
-      "gasSponsor": {
-        "id": "CANARXBY3RW6JJUQFWE2TEX5D26QKJDOI5K3B7CW66MDWCNKN7TN4OJ7",
-        "wasmHash": "42c088a6d13aaeb6a8ce68cf6bd27951748ec8821b78b1f7fdb67d025fb4d549",
-        "version": 1
-      },
-      "moneyPipes": {
-        "id": "CBFJH2AUVAQHC4AKFWUUZ77ZHPVVR42FWUT56DRJRSCSDZX6UOX5VS5Z",
-        "wasmHash": "de4c2837543279741c3ed31e070129f010db0570743e405a7598b69a202defd0",
-        "version": 1
-      },
-      "socialRecovery": {
-        "id": "CAJW6QQ6IMIY263BQKMQ5X2XRQE7BSD2BNLPXULWPBZOFRORTUOAK3ZX",
-        "wasmHash": "37353b5a924568a9652914065abf5e6ff28d39427a276ab3dd2848a834217ad3",
-        "version": 1
       }
     },
     "labeledTxs": [
@@ -436,8 +440,153 @@
       {
         "step": "vos_c_guardian_freeze",
         "hash": "94c9ebf1255d2cf5f996820b19dc094725776bd77898ade8f2bd465d18dc7d92"
+      },
+      {
+        "step": "w1_registry_upload",
+        "hash": "60bc564b02723d461ec0a9b9c495afb109b43d3cf11316251feaf180e6d3472f"
+      },
+      {
+        "step": "w1_registry_deploy",
+        "hash": "d2788a12f208b3b7c97bd95c55e3225df6200ba838597b4f8a693b5716d2f445"
+      },
+      {
+        "step": "w1_kernel_upload",
+        "hash": "25164516ec97b51c381654db6b0ea18fb27fc3a9a1caf20a58222da6f9187691"
+      },
+      {
+        "step": "w1_kernel_deploy",
+        "hash": "f159b509d7c78dbd9e8a1c21c1a2254f9c1bd8ec960c5d1db3b5ccd445164e45"
+      },
+      {
+        "step": "w1_registry_init",
+        "hash": "20cd05e4acadaf8f98285cf2bc1a4959ed6d0443b42aef3c22c7df2203367d8c"
+      },
+      {
+        "step": "w1_adaptive_upload",
+        "hash": "8e7ea762e25898204fbcc2a60e0d120b1d1091aefaafa23d5cc8b304c73a2ee5"
+      },
+      {
+        "step": "w1_adaptive_deploy",
+        "hash": "d9d7be092755b4e57e4b121fb415ac6e33f874fc6580996be7c0f3a2341aba42"
+      },
+      {
+        "step": "w1_adaptive_register",
+        "hash": "0230c8132962217d8071d56a6261b6d54e2babba3c741986e286fb9ded53f711"
+      },
+      {
+        "step": "w1_canary_upload",
+        "hash": "e3966ee6aff5ee9021af7714ba602197a572937bcc1a1c0e0a05fa30779f0025"
+      },
+      {
+        "step": "w1_canary_deploy",
+        "hash": "9eaaf6788bcacb9f0512fefc9a8b89e5375693ba2e81bdef57a8ef313befc75a"
+      },
+      {
+        "step": "w1_canary_register",
+        "hash": "70020d3e97a0397c9ff4d911c96971f6c28550b1743032641c23f6971188884c"
+      },
+      {
+        "step": "w1_escrow_v2_upload",
+        "hash": "245ec27dca9245d7168cecbaf867fcd80874cd60fc03d6d0b688fa8dd51e31b5"
+      },
+      {
+        "step": "w1_escrow_v2_deploy",
+        "hash": "e483ec117e0861e05f44105f2db0e14904e350d6445e3cd871f4bb4b8e911732"
+      },
+      {
+        "step": "w1_escrow_v2_register",
+        "hash": "6a694e24c7f54de22d785bbc8faa3740ff82cfad415c93a07a76929f934913a4"
+      },
+      {
+        "step": "w1_passkey_upload",
+        "hash": "0840b9d59870118a5e8ad0e2ae06ed2a6ff061d6f85825906382c7ecc89bdc41"
+      },
+      {
+        "step": "w1_passkey_deploy",
+        "hash": "9621be48f33dcaba885aa0c960ca43f82d9ff14d2cdefcbe6d85ad8457f11428"
+      },
+      {
+        "step": "w1_passkey_register",
+        "hash": "70c1dbfa62a23d655ce7f5f21cdf35b65b01db3298661c4d6f9713dd6fb9243d"
+      },
+      {
+        "step": "w1_velocity_upload",
+        "hash": "557a48707ec57697a67b024808ea64389c645ec82a118d89becdac60575ef895"
+      },
+      {
+        "step": "w1_velocity_deploy",
+        "hash": "dc9e0e30c29a35b6a319e028dbf609bf7056270651f9023416c56a25a30c6bbc"
+      },
+      {
+        "step": "w1_velocity_register",
+        "hash": "6bc10b0d043bb74202c275194952474b40d98f223427a3ba4e825f549c22bff7"
+      },
+      {
+        "step": "w1_gassponsor_upload",
+        "hash": "0573f8c9bc13a7d8c6922b18baff886aa28defebc5719f1d07390159c88336a7"
+      },
+      {
+        "step": "w1_gassponsor_deploy",
+        "hash": "89788e6bf3d2f1510737aa4d1884e38262e92841d08f42d86c86e3a1eeb6294b"
+      },
+      {
+        "step": "w1_gassponsor_register",
+        "hash": "778c969706ce37dfe80cfba35aa53f170b950541fe53025a043a1d7010838b69"
+      },
+      {
+        "step": "w1_moneypipes_upload",
+        "hash": "3870b737980bcd0aa3ed252979dd079615ea331cf14f8b38c790baf3d387ec86"
+      },
+      {
+        "step": "w1_moneypipes_deploy",
+        "hash": "76c9ecd488cff136b313c6a377bcb1276179cf42df10d1781fb2ce87f8358028"
+      },
+      {
+        "step": "w1_moneypipes_register",
+        "hash": "739ce53672d697d514ef9dc7caf468acd4176ee367c29bb432f1c98d21755b53"
+      },
+      {
+        "step": "w1_socialrec_upload",
+        "hash": "ee4932c485e4d4e9f3ca0336f77acd32ede366f37e3dfe37b99c6f38ea379ae0"
+      },
+      {
+        "step": "w1_socialrec_deploy",
+        "hash": "d7496135a11fb602d27a36124c461197aca4ae22e2c90efb22d5108a207a4f9d"
+      },
+      {
+        "step": "w1_socialrec_register",
+        "hash": "3647e3da3a870dca9dbc30d7199592a079e18880465e631400995b9ed57af21e"
+      },
+      {
+        "step": "w1_kernel_init",
+        "hash": "601a5302badb26867df61b46cd5f1d193bcb99daf2153900ebaa0873ade61a15"
+      },
+      {
+        "step": "w1_kernel_deposit_1xlm",
+        "hash": "b0cf2a684b2b1cd423e69c87bfc2a7090b3dd285cc98a6743011d3712e9b3804"
+      },
+      {
+        "step": "w1_install_velocity",
+        "hash": "5b3f870b45775a7eee43772ddb1b031b07cf39129aa5c8305c7f93b2989c54bd"
+      },
+      {
+        "step": "w1_install_moneypipes",
+        "hash": "d8693f56ee72de48adf1881fa2f2317d93ee887b40af0c393c5b27f7420da51f"
+      },
+      {
+        "step": "w1_install_escrow",
+        "hash": "5cd263eb0f25d4f88cb1c6530fffbc775c8af9cf425b17d5ea5cf3b977fa6996"
+      },
+      {
+        "step": "w1_cap_moneypipes",
+        "hash": "a2bc23a414e7392b5861d6e5072964f5e16f36888185f385bd8c7b3cabc5c9be"
+      },
+      {
+        "step": "w1_install_socialrec",
+        "hash": "5d604780334e8f9fe8858a9bc3cb8a4b67c829c2bc7a04ece666dd334866f93b"
       }
     ],
+    "hardenedSandboxId": "CBIJR25ECCD3QXLBXW34I4BRYMPTAHSOLG46QGBWRWWAYVYV2IHDD72U",
     "pluginSandboxId": "CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY",
     "abSandboxId": "CBJ5K3G67GK7WUIGH47CV6M5Z4RPHTGPKJ6XCZGVQQLQAWCKO5YN7T27",
     "cSandboxId": "CABXJ4XZMMI4YBMAGZPITKDQRKXX5RRAHW5D7KTHQNZR4DX5KN4SDDYP"

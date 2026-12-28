@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org https://bell.astroteam.site; object-src 'none'; base-uri 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bell Wallet v4.7.0 — x402 &amp; MCP Interactive Sandbox</title>
   <meta name="description" content="Public interactive x402 &amp; MCP Streamable HTTP (2025-03-26) sandbox for Bell Wallet AI Agent Sub-Cards on Stellar Soroban.">
@@ -32,7 +33,7 @@
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="vi">VI</button>
         </div>
-        <a class="btn primary nav-cta" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="nav_cta">Add to Chrome</a>
+        <a class="btn primary nav-cta" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="nav_cta">Download Extension</a>
       </div>
     </div>
   </header>
@@ -54,7 +55,7 @@
         <p class="x4-muted" data-i18n="x4_probe_p">Inspect a real HTTP 402 endpoint or load the built-in Bell x402 demo invoice to test header parsing.</p>
         <div class="x4-field">
           <label for="x4-url" data-i18n="x4_probe_url">Endpoint URL</label>
-          <input id="x4-url" type="url" value="http://127.0.0.1:8799/api/x402/demo" placeholder="https://api.example.com/paid">
+          <input id="x4-url" type="url" value="http://127.0.0.1:8799/api/x402/demo" placeholder="http://127.0.0.1:8799/api/x402/demo (local demo)">
         </div>
         <div class="x4-row">
           <button type="button" id="btn-x4-probe" class="btn primary" data-i18n="x4_btn_probe">Probe URL</button>

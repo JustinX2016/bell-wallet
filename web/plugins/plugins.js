@@ -16,6 +16,7 @@ const CAP = {
   EXEC_CALL: 16,
   EMERGENCY_FREEZE: 32,
   QUEUE_ACTION: 64,
+  RECOVERY: 128,
 };
 
 const CAP_META = [
@@ -26,6 +27,7 @@ const CAP_META = [
   { bit: CAP.EXEC_CALL, key: "CALL", high: true },
   { bit: CAP.EMERGENCY_FREEZE, key: "FREEZE", high: false },
   { bit: CAP.QUEUE_ACTION, key: "QUEUE", high: false },
+  { bit: CAP.RECOVERY, key: "RECOVERY", high: true },
 ];
 
 const PLUGIN_COPY = {
@@ -63,8 +65,9 @@ const PLUGIN_COPY = {
     name: "Passkey Validator",
     en: "Verifies WebAuthn P-256 (Tag 0x02 with strict JSON + signCount anti-replay) and domain-separated raw P-256 (Tag 0x01 for Air-Gapped Cold Signer).",
     vi: "Xác thực WebAuthn P-256 (Tag 0x02 kiểm soát JSON + signCount chống replay) và Raw P-256 tách domain (Tag 0x01 cho Ví Lạnh ngoại tuyến).",
-    wasmSize: "7,921 B",
+    wasmSize: "8,654 B",
     fields: [
+      { key: "pkHex", labelEn: "P-256 Public Key (65B 04… hex)", labelVi: "Khóa công khai P-256 (65B 04… hex)", value: "" },
       { key: "rpId", labelEn: "Relying Party ID", labelVi: "Tên miền RP ID", value: "bell.astroteam.site" },
     ],
   },
@@ -102,9 +105,10 @@ const PLUGIN_COPY = {
     name: "Social Recovery",
     en: "Seedless M-of-N guardian quorum recovery with timelock, single-use validator digest authorization, owner cancel, and instant guardian emergency freeze.",
     vi: "Khôi phục xã hội M-of-N guardian không cần seed phrase kèm timelock, xác thực digest dùng 1 lần, quyền huỷ và đóng băng khẩn cấp.",
-    wasmSize: "9,593 B",
+    wasmSize: "10,832 B",
     fields: [
-      { key: "threshold", labelEn: "Quorum Threshold", labelVi: "Ngưỡng đồng thuận", value: "2" },
+      { key: "guardians", labelEn: "Guardian Addresses (comma-separated G…)", labelVi: "Địa chỉ Guardian (cách nhau dấu phẩy G…)", value: "" },
+      { key: "threshold", labelEn: "Quorum Threshold", labelVi: "Ngưỡng đồng thuận", value: "1" },
       { key: "timelock", labelEn: "Timelock (ledgers)", labelVi: "Thời gian khoá (ledger)", value: "20" },
     ],
   },
@@ -119,10 +123,10 @@ const I18N = {
     nav_claim: "Thừa kế",
     nav_cold: "Cold Signer",
     nav_docs: "Tài liệu",
-    nav_cta: "Thêm vào Chrome",
+    nav_cta: "Tải Extension",
     ps_kicker: "BELL VAULT OS · SỔ ĐĂNG KÝ MODULE ON-CHAIN",
     ps_h1: "Chợ Plugin cho Tài Khoản Stellar Dạng Module",
-    ps_sub: "Đọc trực tiếp từ BellModuleRegistry trên Stellar Testnet. Mọi plugin đều giới hạn quyền tối thiểu, đã kiểm toán và tháo lắp không cần đổi địa chỉ ví.",
+    ps_sub: "Đọc trực tiếp từ BellModuleRegistry trên Stellar Testnet. Mọi plugin đều giới hạn quyền tối thiểu, kiểm thử nội bộ và tháo lắp không cần đổi địa chỉ ví.",
     ps_kpi_reg: "Hợp đồng Registry",
     ps_kpi_count: "Plugin đã đăng ký",
     ps_kpi_abi: "ABI / Mạng",
@@ -162,10 +166,10 @@ const I18N = {
     nav_claim: "Claim",
     nav_cold: "Cold Signer",
     nav_docs: "Docs",
-    nav_cta: "Add to Chrome",
+    nav_cta: "Download Extension",
     ps_kicker: "BELL VAULT OS · ON-CHAIN MODULE REGISTRY",
     ps_h1: "Plugin Store for Modular Stellar Accounts",
-    ps_sub: "Read-only view of BellModuleRegistry on Stellar Testnet. Every plugin is capability-scoped, audited, and hot-swappable without replacing your vault address.",
+    ps_sub: "Read-only view of BellModuleRegistry on Stellar Testnet. Every plugin is capability-scoped, internally tested, and hot-swappable without replacing your vault address.",
     ps_kpi_reg: "Registry Contract",
     ps_kpi_count: "Registered Modules",
     ps_kpi_abi: "ABI / Network",
@@ -245,14 +249,14 @@ function buildSnapshotFallback() {
   if (m.velocityGuard) list.push({ id: "velocity", version: 1, module: m.velocityGuard.id, wasm_hash: m.velocityGuard.wasmHash, kind_mask: KIND.POLICY, requested_caps: CAP.PRE_EXEC_HOOK | CAP.POST_EXEC_HOOK, audit_tier: 2 });
   if (m.gasSponsor) list.push({ id: "gassponsor", version: 1, module: m.gasSponsor.id, wasm_hash: m.gasSponsor.wasmHash, kind_mask: KIND.EXECUTOR, requested_caps: CAP.EXEC_TRANSFER, audit_tier: 2 });
   if (m.moneyPipes) list.push({ id: "moneypipes", version: 1, module: m.moneyPipes.id, wasm_hash: m.moneyPipes.wasmHash, kind_mask: KIND.EXECUTOR, requested_caps: CAP.EXEC_TRANSFER, audit_tier: 2 });
-  if (m.socialRecovery) list.push({ id: "socialrec", version: 1, module: m.socialRecovery.id, wasm_hash: m.socialRecovery.wasmHash, kind_mask: KIND.GUARDIAN | KIND.VALIDATOR, requested_caps: CAP.EMERGENCY_FREEZE | CAP.VALIDATE_AUTH, audit_tier: 2 });
+  if (m.socialRecovery) list.push({ id: "socialrec", version: m.socialRecovery.version || 2, module: m.socialRecovery.id, wasm_hash: m.socialRecovery.wasmHash, kind_mask: KIND.GUARDIAN | KIND.VALIDATOR, requested_caps: CAP.EMERGENCY_FREEZE | CAP.VALIDATE_AUTH | CAP.RECOVERY, audit_tier: 1 });
   if (m.agentEscrowV1) list.push({ id: "x402escrow", version: 1, module: m.agentEscrowV1.id, wasm_hash: m.agentEscrowV1.wasmHash, kind_mask: KIND.EXECUTOR | KIND.POLICY, requested_caps: CAP.EXEC_TRANSFER | CAP.PRE_EXEC_HOOK, audit_tier: 2 });
   return list;
 }
 
 function tierInfo(tier) {
   const t = Number(tier);
-  if (t === 2) return { label: "AUDITED", cls: "ps-tier-2" };
+  if (t === 2) return { label: "INTERNAL", cls: "ps-tier-2" };
   if (t === 1) return { label: "VERIFIED", cls: "ps-tier-1" };
   if (t === 3) return { label: "REVOKED", cls: "ps-tier-3" };
   return { label: "COMMUNITY", cls: "ps-tier-0" };
@@ -288,18 +292,39 @@ function encodeConfigFor(entry) {
     const vol = BigInt(Math.round(Math.max(1, Number(s.maxVol ?? 500)) * 1e7));
     return concat(u32be(Math.max(1, Number(s.window ?? 17280))), u32be(Math.max(1, Number(s.maxTx ?? 10))), i128be(vol), u32be(360));
   }
+  if (id === "passkey") {
+    const pkHex = String(s.pkHex || "").trim().replace(/^0x/i, "").toLowerCase();
+    const rpId = String(s.rpId || "bell.astroteam.site").trim().toLowerCase();
+    if (!/^04[0-9a-f]{128}$/.test(pkHex)) return { bytes: null, error: lang === "vi" ? "Khóa P-256 phải là 65 bytes hex bắt đầu bằng 04." : "Enter a valid 65-byte uncompressed P-256 key hex (04…)." };
+    if (!rpId || !/^[a-z0-9.-]+$/.test(rpId)) return { bytes: null, error: lang === "vi" ? "RP ID không hợp lệ." : "Invalid RP ID." };
+    const pk = new Uint8Array(65);
+    for (let i = 0; i < 65; i += 1) pk[i] = parseInt(pkHex.slice(i * 2, i * 2 + 2), 16);
+    return { bytes: concat(pk, te.encode(rpId)), error: "" };
+  }
   if (id === "gassponsor") {
     const tok = String(s.token || WALLET_CONFIG?.circleUsdcSac || "").trim();
+    if (!/^C[A-Z2-7]{55}$/.test(tok)) return { bytes: null, error: lang === "vi" ? "Token trả phí phải là mã SAC C… (56 ký tự)." : "Fee token must be a valid 56-char SAC contract ID (C…)." };
     const maxFee = BigInt(Math.round(Math.max(0.01, Number(s.maxFee ?? 1)) * 1e7));
-    return concat(te.encode(tok.padEnd(56, "A").slice(0, 56)), i128be(maxFee));
+    return { bytes: concat(te.encode(tok), i128be(maxFee)), error: "" };
   }
   if (id === "moneypipes") {
-    return u32be(Math.max(1, Number(s.minInt ?? 12)));
+    return { bytes: u32be(Math.max(1, Number(s.minInt ?? 12))), error: "" };
   }
   if (id === "socialrec") {
-    return concat(u32be(Math.max(1, Number(s.threshold ?? 2))), u32be(Math.max(1, Number(s.timelock ?? 20))), new Uint8Array([0]));
+    const rawList = String(s.guardians || "").split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+    const valid = rawList.filter((x) => /^G[A-Z2-7]{55}$/.test(x));
+    const unique = Array.from(new Set(valid));
+    if (unique.length === 0) return { bytes: null, error: lang === "vi" ? "Cần ít nhất 1 địa chỉ Guardian G… hợp lệ (56 ký tự)." : "Provide at least 1 valid 56-char Guardian address (G…)." };
+    if (unique.length > 7) return { bytes: null, error: lang === "vi" ? "Tối đa 7 Guardian." : "Maximum 7 guardians." };
+    if (valid.length !== rawList.length) return { bytes: null, error: lang === "vi" ? "Một số địa chỉ Guardian không hợp lệ." : "One or more guardian addresses are invalid." };
+    const th = Math.max(1, Number(s.threshold ?? 1));
+    if (!Number.isInteger(th) || th > unique.length) return { bytes: null, error: lang === "vi" ? `Ngưỡng phải nằm trong 1..${unique.length}.` : `Threshold must be between 1 and ${unique.length}.` };
+    const tl = Math.max(1, Number(s.timelock ?? 20));
+    const parts = [u32be(th), u32be(tl), new Uint8Array([unique.length])];
+    for (const g of unique) parts.push(te.encode(g));
+    return { bytes: concat(...parts), error: "" };
   }
-  return new Uint8Array(0);
+  return { bytes: new Uint8Array(0), error: "" };
 }
 
 function renderInspector() {
@@ -337,7 +362,28 @@ function renderInspector() {
 }
 
 function updateInspectorCode(entry) {
-  const hex = toHex(encodeConfigFor(entry));
+  const res = encodeConfigFor(entry);
+  if (res && typeof res === "object" && "error" in res) {
+    if (res.error) {
+      el("ps-out-hex").textContent = `⚠ ${res.error}`;
+      el("ps-out-cli").textContent = `# Fix config error above before invoking CLI:\n# ${res.error}`;
+      return;
+    }
+    const hex = toHex(res.bytes);
+    el("ps-out-hex").textContent = hex || "(empty — configure after install)";
+    const kernelId = WALLET_CONFIG?.vaultOs?.kernelId || "<KERNEL_ID>";
+    el("ps-out-cli").textContent = [
+      "stellar contract invoke \\",
+      `  --id ${kernelId} \\`,
+      "  --network testnet \\",
+      "  -- install_module \\",
+      `  --module ${entry.module} \\`,
+      `  --granted_caps ${Number(entry.requested_caps || 0)} \\`,
+      `  --config "${hex}"`,
+    ].join("\n");
+    return;
+  }
+  const hex = toHex(res);
   el("ps-out-hex").textContent = hex || "(empty — configure after install)";
   const kernelId = WALLET_CONFIG?.vaultOs?.kernelId || "<KERNEL_ID>";
   el("ps-out-cli").textContent = [
@@ -364,8 +410,7 @@ function renderGrid() {
 
   grid.replaceChildren();
   el("ps-empty").classList.toggle("hidden", filtered.length > 0);
-  const auditedCount = plugins.filter((p) => Number(p.audit_tier) === 2).length;
-  el("ps-kpi-count").textContent = lang === "vi" ? `${auditedCount} Đã kiểm toán` : `${auditedCount} Audited`;
+  el("ps-kpi-count").textContent = lang === "vi" ? `${plugins.length} Module` : `${plugins.length} Modules`;
 
   for (const p of filtered) {
     const meta = PLUGIN_COPY[p.id] || { name: p.id, en: "Registered Vault OS plugin.", vi: "Plugin Vault OS đã đăng ký.", wasmSize: "—" };

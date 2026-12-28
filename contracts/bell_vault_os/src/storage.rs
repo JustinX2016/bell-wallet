@@ -26,6 +26,7 @@ pub const ACT_CANCEL_UPGRADE: u32 = 12;
 pub const ACT_LOCK_UPGRADES: u32 = 13;
 pub const ACT_ROTATE_OWNER: u32 = 14;
 pub const ACT_SET_MOD_TIMELOCK: u32 = 15;
+pub const ACT_CANCEL_MOD_INSTALL: u32 = 16;
 
 // ---------- Disjoint Storage Keys ----------
 
@@ -52,11 +53,24 @@ pub mod DataKey {
     // Temporary reentrancy lock key (strictly disjoint)
     pub const InExec: u32 = 200;
 
-    // Persistent tuple key for per-(module, token) spend cap
+    // Persistent tuple key for per-(module, generation, token) spend cap
     #[inline(always)]
-    pub fn ModuleCap(module: Address, token: Address) -> (u32, Address, Address) {
-        (1, module, token)
+    pub fn ModuleCap(module: Address, gen: u32, token: Address) -> (u32, Address, u32, Address) {
+        (1, module, gen, token)
     }
+
+    // Persistent generation key per module (bumped on uninstall so caps never revive on reinstall)
+    #[inline(always)]
+    pub fn ModuleGen(module: Address) -> (u32, Address) {
+        (2, module)
+    }
+}
+
+pub fn read_module_gen(env: &Env, module: &Address) -> u32 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::ModuleGen(module.clone()))
+        .unwrap_or(0u32)
 }
 
 // ---------- Events ----------
@@ -272,8 +286,13 @@ pub fn verify_pq(env: &Env, action: u32, payload: &Bytes, sig: &BytesN<2420>) {
 }
 
 #[inline(never)]
+pub fn has_pq(env: &Env) -> bool {
+    env.storage().instance().has(&DataKey::MldsaPk)
+}
+
+#[inline(never)]
 pub fn auth_owner_or_pq(env: &Env, action: u32, payload: &Bytes, sig_mldsa: Option<BytesN<2420>>) {
-    if env.storage().instance().has(&DataKey::MldsaPk) {
+    if has_pq(env) {
         let sig = sig_mldsa.unwrap_or_else(|| panic!("pq_sig"));
         verify_pq(env, action, payload, &sig);
     } else {

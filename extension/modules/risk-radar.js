@@ -3,7 +3,44 @@
 // and SAFE / CAUTION / DANGER risk verdicts.
 
 const KNOWN_DANGEROUS_OPS = new Set(["accountMerge", "setOptions"]);
-const SENSITIVE_SOROBAN_FNS = new Set(["transfer", "transfer_from", "approve", "burn", "burn_from", "set_owner", "rotate_owner", "upgrade"]);
+const SENSITIVE_OPS = new Set([
+  "clawback",
+  "clawbackClaimableBalance",
+  "revokeSponsorship",
+  "revokeAccountSponsorship",
+  "revokeTrustLineSponsorship",
+  "revokeOfferSponsorship",
+  "revokeDataSponsorship",
+  "revokeClaimableBalanceSponsorship",
+  "revokeLiquidityPoolSponsorship",
+  "revokeSignerSponsorship",
+  "setTrustLineFlags",
+  "allowTrust",
+]);
+const VALUE_SWAP_OPS = new Set([
+  "pathPaymentStrictSend",
+  "pathPaymentStrictReceive",
+  "manageSellOffer",
+  "manageBuyOffer",
+  "createPassiveSellOffer",
+]);
+const SENSITIVE_SOROBAN_FNS = new Set([
+  "transfer",
+  "transfer_from",
+  "approve",
+  "burn",
+  "burn_from",
+  "set_owner",
+  "rotate_owner",
+  "upgrade",
+  "set_mldsa_pk",
+  "disable_pq_shield",
+  "install_module",
+  "set_module_enabled",
+  "set_module_spend_cap",
+  "set_module_timelock",
+  "uninstall_module",
+]);
 
 function shortId(id) {
   const s = String(id || "");
@@ -68,39 +105,72 @@ export function assessApprovalRisk({
     plainSummary.push("Signs an off-chain text message with domain separation (cannot spend funds).");
     score += 5;
   } else if (method === "signAuthEntry") {
-    plainSummary.push("Authorizes a Soroban smart-contract sub-invocation (SEP-43 Auth Entry).");
-    const contractId = String(authEntry?.rootInvocation?.contractAddress || authEntry?.contract || "");
-    const fnName = String(authEntry?.rootInvocation?.functionName || authEntry?.fnName || "");
-    if (contractId) {
-      const trusted = knownSet.has(contractId);
-      if (trusted) {
-        plainSummary.push(`Targets verified Bell / Stellar contract ${shortId(contractId)}.`);
-      } else {
-        score += 25;
-        reasons.push(`Auth entry targets unverified contract ${shortId(contractId)}.`);
-        plainSummary.push(`Invokes ${fnName || "function"}() on ${shortId(contractId)}.`);
+    plainSummary.push("Authorizes a Soroban smart-contract invocation tree (SEP-43 Auth Entry).");
+    if (!authEntry || authEntry.error || authEntry.parsed === false) {
+      score += 80;
+      reasons.push(`Auth entry blocked/unverified: ${authEntry?.error || "failed to decode HashIdPreimage"}.`);
+    } else {
+      const visitInv = (inv, depth = 0) => {
+        if (!inv || depth > 8) return;
+        const contractId = String(inv.contractId || inv.contractAddress || inv.contract || "");
+        const fnName = String(inv.functionName || inv.fnName || "");
+        if (contractId) {
+          const trusted = knownSet.has(contractId);
+          if (trusted) {
+            plainSummary.push(`${depth > 0 ? "Sub-call targets" : "Targets"} verified Bell / Stellar contract ${shortId(contractId)}.`);
+          } else {
+            score += depth > 0 ? 30 : 25;
+            reasons.push(`Auth entry ${depth > 0 ? "sub-call " : ""}targets unverified contract ${shortId(contractId)}.`);
+            plainSummary.push(`Invokes ${fnName || "function"}() on ${shortId(contractId)}.`);
+          }
+        }
+        if (SENSITIVE_SOROBAN_FNS.has(fnName)) {
+          score += fnName === "upgrade" || fnName === "rotate_owner" || fnName === "set_owner" || fnName === "disable_pq_shield" ? 45 : 20;
+          reasons.push(`Auth entry requests sensitive function "${fnName}".`);
+        }
+        if (Array.isArray(inv.subInvocations)) {
+          for (const sub of inv.subInvocations) visitInv(sub, depth + 1);
+        }
+      };
+      visitInv(authEntry.rootInvocation || authEntry, 0);
+      if (authEntry.subInvocations && !authEntry.rootInvocation) {
+        for (const sub of authEntry.subInvocations) visitInv(sub, 1);
       }
-    }
-    if (SENSITIVE_SOROBAN_FNS.has(fnName)) {
-      score += 20;
-      reasons.push(`Auth entry requests sensitive function "${fnName}".`);
+      if (authEntry.networkMatch === false) {
+        score += 85;
+        reasons.push("CRITICAL: Auth entry networkId does not match the active wallet network!");
+      }
     }
   } else if (method === "signTransaction" && preview && typeof preview === "object") {
     const ops = Array.isArray(preview.operations) ? preview.operations : [];
     const feeStroops = Number(preview.fee || 0);
-    if (Number.isFinite(feeStroops) && feeStroops > 10_000_000) {
+    const outerFeeStroops = Number(preview.feeBumpFee || 0);
+    const effectiveFee = Math.max(
+      Number.isFinite(feeStroops) ? feeStroops : 0,
+      Number.isFinite(outerFeeStroops) ? outerFeeStroops : 0,
+    );
+    if (effectiveFee > 10_000_000) {
       score += 25;
-      reasons.push(`Unusually high network fee (${(feeStroops / 1e7).toFixed(2)} XLM).`);
+      reasons.push(`Unusually high network fee (${(effectiveFee / 1e7).toFixed(2)} XLM).`);
     }
     if (preview.feeBump && String(preview.feeBump).startsWith("YES")) {
       score += 10;
-      reasons.push("Transaction is wrapped in a Fee-Bump envelope.");
+      const srcNote = preview.feeSource ? ` (sponsor ${shortId(preview.feeSource)})` : "";
+      reasons.push(`Transaction is wrapped in a Fee-Bump envelope${srcNote}.`);
     }
     for (const op of ops) {
       if (KNOWN_DANGEROUS_OPS.has(op.type)) {
         score += 75;
         reasons.push(`DANGER: ${op.type} can permanently alter ownership or empty this account.`);
         plainSummary.push(`High-risk account operation: ${op.type}.`);
+      } else if (SENSITIVE_OPS.has(op.type)) {
+        score += 45;
+        reasons.push(`Sensitive operation: ${op.type} alters sponsorship, trust flags, or claws back funds.`);
+        plainSummary.push(`Sensitive operation: ${op.type}.`);
+      } else if (VALUE_SWAP_OPS.has(op.type)) {
+        score += 20;
+        reasons.push(`Trade/order operation: ${op.type} swaps or lists assets on the DEX.`);
+        plainSummary.push(`DEX trade/offer: ${op.type}.`);
       } else if (op.type === "payment" || op.type === "createAccount") {
         const assetName = op.asset || "XLM";
         plainSummary.push(`Sends ${op.amount ?? "?"} ${assetName} to ${shortId(op.destination)}.`);
@@ -109,8 +179,18 @@ export function assessApprovalRisk({
         plainSummary.push(`Updates trustline for ${op.asset || "token"}.`);
         score += 10;
       } else if (op.type === "invokeHostFunction") {
-        plainSummary.push("Calls a Soroban smart contract function.");
+        const target = op.contractId ? ` ${shortId(op.contractId)}` : "";
+        const fn = op.functionName ? `.${op.functionName}()` : "";
+        plainSummary.push(`Calls Soroban contract${target}${fn}.`);
         score += 15;
+        if (op.contractId && !knownSet.has(op.contractId)) {
+          score += 15;
+          reasons.push(`Calls unverified contract ${shortId(op.contractId)}.`);
+        }
+        if (op.functionName && SENSITIVE_SOROBAN_FNS.has(op.functionName)) {
+          score += 20;
+          reasons.push(`Calls sensitive Soroban function "${op.functionName}".`);
+        }
       } else {
         plainSummary.push(`Operation: ${op.type}.`);
       }
@@ -125,9 +205,23 @@ export function assessApprovalRisk({
     if (simResult.error) {
       score += 55;
       reasons.push(`Soroban simulation failed: ${String(simResult.error).slice(0, 120)}`);
-    } else if (simResult.verifiedContract) {
-      score = Math.max(0, score - 10);
-      plainSummary.push(`Verified contract on ${network}.`);
+    } else {
+      if (Array.isArray(simResult.projectedTransfers) && simResult.projectedTransfers.length > 0) {
+        const count = simResult.projectedTransfers.length;
+        plainSummary.push(`Simulation projects ${count} token transfer event${count > 1 ? "s" : ""}.`);
+        if (simResult.hasUnexpectedOutflow) {
+          score += 25;
+          reasons.push("Simulation shows token outflow(s) — verify recipient and amount.");
+        }
+      }
+      if (Array.isArray(simResult.unverifiedContracts) && simResult.unverifiedContracts.length > 0) {
+        score += 20;
+        reasons.push(`Simulation touches unverified contract(s): ${simResult.unverifiedContracts.map(shortId).join(", ")}.`);
+      }
+      if (simResult.verifiedContract) {
+        score = Math.max(0, score - 10);
+        plainSummary.push(`Verified contract on ${network}.`);
+      }
     }
   }
 

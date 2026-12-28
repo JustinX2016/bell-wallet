@@ -205,6 +205,19 @@ body {
   .cs-out-grid { grid-template-columns: 1fr; }
 }
 
+.cs-qr-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cs-qr-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
 .cs-qr-box {
   background: #ffffff;
   border-radius: 14px;

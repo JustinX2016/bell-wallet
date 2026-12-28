@@ -133,12 +133,12 @@ const I18N = {
     nav_claim: "Claim",
     nav_cold: "Cold Signer",
     nav_docs: "Docs",
-    nav_cta: "Add to Chrome",
+    nav_cta: "Download Extension",
     hero_kicker: "Bell Wallet v4.7.0 · Modular Quantum Vault OS",
     hero_h1_a: "The Guarded Stellar Wallet,",
     hero_h1_b: "built for the quantum era.",
     hero_sub: "Everyday Standard (G…) speed paired with a modular Quantum Vault OS (C…) enforcing post-quantum ML-DSA-44, 9 audited plugins, atomic Vault Swap, and zero-trust inheritance.",
-    cta_ext: "Add to Chrome (v4.7.0)",
+    cta_ext: "Download Extension (v4.7.0 .zip)",
     cta_plugins: "Explore Plugin Store",
     cta_scan: "Scan Wallet Health",
     hero_trust: "Reference vault live on Testnet",
@@ -249,7 +249,7 @@ const PREVIEWS = {
       ],
     },
     vault: {
-      addr: "CBNOZR…DJW2",
+      addr: "CBWKKM…VLTS",
       badge: "PQ SHIELD · ML-DSA-44",
       badgeClass: "wd-badge",
       rows: [
@@ -259,7 +259,7 @@ const PREVIEWS = {
       ],
     },
     coldpq: {
-      addr: "CBNOZR…DJW2",
+      addr: "CBWKKM…VLTS",
       badge: "COLD-PQ · ISOLATED",
       badgeClass: "wd-badge",
       rows: [
@@ -281,7 +281,7 @@ const PREVIEWS = {
       ],
     },
     vault: {
-      addr: "CBNOZR…DJW2",
+      addr: "CBWKKM…VLTS",
       badge: "PQ SHIELD · ML-DSA-44",
       badgeClass: "wd-badge",
       rows: [
@@ -291,7 +291,7 @@ const PREVIEWS = {
       ],
     },
     coldpq: {
-      addr: "CBNOZR…DJW2",
+      addr: "CBWKKM…VLTS",
       badge: "COLD-PQ · ISOLATED",
       badgeClass: "wd-badge",
       rows: [
@@ -360,15 +360,7 @@ async function hydrateTelemetry() {
     const idEl = el("hero-trust-id");
     if (idEl) idEl.textContent = `${WALLET_CONFIG.walletId.slice(0, 6)}…${WALLET_CONFIG.walletId.slice(-5)}`;
   }
-  let ledgerSet = false;
-  try {
-    const h = await (await fetch("/api/health")).json();
-    if (h.ok && h.latestLedger && el("tel-ledger")) {
-      el("tel-ledger").textContent = `#${h.latestLedger}`;
-      ledgerSet = true;
-    }
-  } catch {}
-  if (!ledgerSet && el("tel-ledger")) {
+  if (el("tel-ledger")) {
     try {
       const r = await fetch(WALLET_CONFIG?.rpc || "https://soroban-testnet.stellar.org", {
         method: "POST",

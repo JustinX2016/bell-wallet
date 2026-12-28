@@ -10,6 +10,11 @@ const el = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const sid = (params.get("s") || params.get("sid") || "").trim().toLowerCase();
 const isHybridMode = params.get("hybrid") === "1";
+const hashParams = new URLSearchParams(String(location.hash || "").replace(/^#/, ""));
+const submitSecret = (hashParams.get("k") || "").trim();
+if (submitSecret && window.history && typeof window.history.replaceState === "function") {
+  window.history.replaceState(null, "", `${location.pathname}${location.search}`);
+}
 
 let session = null;
 // Retained in memory if Step 1 (create) succeeds and browser requires a fresh tap for Step 2 (PoP get)
@@ -79,9 +84,6 @@ function extractPk65(response) {
         && P256_SPKI_PREFIX.every((v, i) => spki[i] === v)
         && spki[26] === 0x03 && spki[27] === 0x42 && spki[28] === 0x00 && spki[29] === 0x04;
       if (hasPrefix) return spki.slice(26 + 3);
-      if (spki.length >= 65 && spki[spki.length - 65] === 0x04) {
-        return spki.slice(spki.length - 65);
-      }
     }
   }
   // Fallback for older mobile Safari: parse COSE P-256 (-2: x, -3: y) directly from authenticatorData
@@ -250,7 +252,7 @@ async function runWebAuthn(preferCrossPlatform) {
     const r = await fetch(`/api/passkey-bridge/${encodeURIComponent(sid)}/complete`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, ...(submitSecret ? { submitSecret } : {}) }),
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d.ok) throw new Error(d.error || `Bridge error (${r.status})`);
@@ -275,6 +277,11 @@ async function runWebAuthn(preferCrossPlatform) {
 async function init() {
   // v4.3.1: the relayer mints a 32-hex-character session id (`randomBytes(16).toString("hex")`).
   // The old 16-character check rejected every valid QR link with "Invalid Passkey Link".
+  if (!sid) {
+    el("pk-title").textContent = "Passkey Bridge Ready";
+    el("pk-sub").textContent = "Start a Passkey session from Bell Wallet Chrome Extension → Settings → Passkey & Mobile Auth to generate a signed session link.";
+    return;
+  }
   if (!/^[0-9a-f]{16}(?:[0-9a-f]{16})?$/.test(sid)) {
     el("pk-title").textContent = "Invalid Passkey Link";
     el("pk-sub").textContent = "Scan a fresh QR code from Bell Wallet Chrome Extension → Settings → Passkey & Mobile Auth.";
@@ -293,6 +300,18 @@ async function init() {
       el("pk-sub").textContent = "Start a new Passkey request inside Bell Wallet Extension.";
       return;
     }
+    if (!["register", "checkin", "send"].includes(String(d.action || ""))) {
+      throw new Error("Unsupported passkey action");
+    }
+    if (!/^[CG][A-Z2-7]{55}$/.test(String(d.walletId || ""))) {
+      throw new Error("Invalid wallet identifier in passkey session");
+    }
+    if (!/^[0-9a-f]{64}$/i.test(String(d.challengeHex || ""))) {
+      throw new Error("Invalid 32-byte challenge in passkey session");
+    }
+    if (d.credIdHex && !/^[0-9a-f]+$/i.test(String(d.credIdHex))) {
+      throw new Error("Invalid credential ID format in passkey session");
+    }
     session = d;
     const titles = {
       register: "Link 0-Gas Mobile Passkey",
@@ -307,7 +326,9 @@ async function init() {
     el("pk-title").textContent = titles[d.action] || "Bell Wallet 0-Gas Passkey";
     el("pk-act").textContent = actLabels[d.action] || d.action;
     el("pk-wid").textContent = `${d.walletId.slice(0, 8)}…${d.walletId.slice(-6)}`;
-    el("pk-sum").textContent = d.summary || d.label || "Stellar Protocol 30";
+    el("pk-sum").textContent = `${d.summary || d.label || "Stellar Protocol 30"} (unverified display note)`;
+    const chalEl = el("pk-chal");
+    if (chalEl) chalEl.textContent = `${d.challengeHex.slice(0, 12)}…${d.challengeHex.slice(-8)}`;
     el("pk-info").classList.remove("hidden");
     el("pk-actions").classList.remove("hidden");
 

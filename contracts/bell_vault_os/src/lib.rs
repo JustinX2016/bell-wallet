@@ -11,20 +11,20 @@ use bell_vault_sdk::{
     invoke_pre_check, invoke_validate_auth, ActionSummary, Execution, InstalledModule,
     ModuleSpendCap, PendingAction, PendingModuleInstall, PendingUpgrade, PolicyVerdict,
     VaultAuthError, VaultAuthSig, VaultOsStatus, ACTION_AUTH_TRANSFER, AUTH_TIER_PASSKEY,
-    AUTH_TIER_PQ, CAP_PRE_EXEC_HOOK, CAP_VALIDATE_AUTH, MIN_MODULE_TIMELOCK,
+    AUTH_TIER_PQ, CAP_POST_EXEC_HOOK, CAP_PRE_EXEC_HOOK, CAP_VALIDATE_AUTH, MIN_MODULE_TIMELOCK,
 };
 use soroban_sdk::{
     auth::{Context, CustomAccountInterface},
     contract, contractimpl,
     crypto::Hash,
-    token, Address, Bytes, BytesN, Env, Symbol, TryFromVal, Val, Vec,
+    token, Address, Bytes, BytesN, Env, Map, Val, Vec,
 };
 
 use crate::storage::{
     auth_owner_or_pq, bump, enter_exec, exit_exec, find_module, is_frozen, push_u32, read_modules,
-    read_owner, read_pending_actions, read_u32_or, read_u64_or, require_init, strkey_bytes,
-    DataKey, VaultFrozen, ACT_ROTATE_OWNER, ACT_SET_MOD_TIMELOCK, ACT_SET_PQ, ACT_SET_REGISTRY,
-    ACT_UNFREEZE, CONTEXT, SCHEMA_VERSION,
+    read_owner, read_pending_actions, read_u32_or, read_u64_or, require_init, require_not_frozen,
+    strkey_bytes, DataKey, VaultFrozen, ACT_ROTATE_OWNER, ACT_SET_MOD_TIMELOCK, ACT_SET_PQ,
+    ACT_SET_REGISTRY, ACT_UNFREEZE, CONTEXT, SCHEMA_VERSION,
 };
 
 #[contract]
@@ -110,6 +110,7 @@ impl BellVaultOs {
         sig_mldsa: Option<BytesN<2420>>,
     ) {
         require_init(&env);
+        require_not_frozen(&env);
         let p = Bytes::from_slice(&env, &new_pk.to_array());
         auth_owner_or_pq(&env, ACT_SET_PQ, &p, sig_mldsa);
         env.storage().instance().set(&DataKey::MldsaPk, &new_pk);
@@ -118,6 +119,7 @@ impl BellVaultOs {
 
     pub fn rotate_owner(env: Env, new_owner: Address, sig_mldsa: Option<BytesN<2420>>) {
         require_init(&env);
+        require_not_frozen(&env);
         let p = strkey_bytes(&new_owner);
         auth_owner_or_pq(&env, ACT_ROTATE_OWNER, &p, sig_mldsa);
         env.storage().instance().set(&DataKey::Owner, &new_owner);
@@ -131,6 +133,7 @@ impl BellVaultOs {
         sig_mldsa: Option<BytesN<2420>>,
     ) {
         require_init(&env);
+        require_not_frozen(&env);
         if require_registry && registry.is_none() {
             panic!("no_registry");
         }
@@ -151,8 +154,13 @@ impl BellVaultOs {
 
     pub fn set_module_timelock(env: Env, timelock: u32, sig_mldsa: Option<BytesN<2420>>) {
         require_init(&env);
+        require_not_frozen(&env);
         if timelock != 0 && timelock < MIN_MODULE_TIMELOCK {
             panic!("timelock");
+        }
+        let cur = read_u32_or(&env, DataKey::ModuleTimelock, 0);
+        if cur > 0 && timelock < cur && sig_mldsa.is_none() {
+            panic!("timelock_pq");
         }
         let mut p = Bytes::new(&env);
         push_u32(&mut p, timelock);
@@ -330,6 +338,16 @@ impl BellVaultOs {
         exec::module_freeze(&env, module, reason_code);
     }
 
+    pub fn module_rotate_owner(env: Env, module: Address, new_owner: Address) {
+        require_init(&env);
+        exec::module_rotate_owner(&env, module, new_owner);
+    }
+
+    pub fn module_unfreeze(env: Env, module: Address) {
+        require_init(&env);
+        exec::module_unfreeze(&env, module);
+    }
+
     pub fn execute_pending(env: Env, action_id: u64) {
         require_init(&env);
         exec::execute_pending(&env, action_id);
@@ -441,27 +459,22 @@ impl CustomAccountInterface for BellVaultOs {
             }
         };
 
-        let s_t = Symbol::new(&env, "transfer");
-        let s_tf = Symbol::new(&env, "transfer_from");
         let mods = read_modules(&env);
+        let mut cumulative: Map<Address, i128> = Map::new(&env);
         for ctx in auth_contexts.iter() {
             if let Context::Contract(c) = ctx {
-                if c.fn_name != s_t && c.fn_name != s_tf {
-                    continue;
-                }
-                let (to_idx, amt_idx) = if c.fn_name == s_t { (1u32, 2u32) } else { (2u32, 3u32) };
-                let to = match c.args.get(to_idx).and_then(|v| Address::try_from_val(&env, &v).ok()) {
-                    Some(a) => a,
-                    None => continue,
-                };
-                let amount = match c.args.get(amt_idx).and_then(|v| i128::try_from_val(&env, &v).ok()) {
-                    Some(a) if a > 0 => a,
-                    _ => continue,
-                };
+                let (to_opt, amount) =
+                    match exec::parse_sep41_action(&env, &c.contract, &c.fn_name, &c.args) {
+                        Some((to, a)) if a > 0 => (to, a),
+                        _ => continue,
+                    };
+                let prev = cumulative.get(c.contract.clone()).unwrap_or(0);
+                let next = prev.saturating_add(amount);
+                cumulative.set(c.contract.clone(), next);
                 let res = exec::reserved_for_token(&env, &c.contract);
                 if res > 0 {
                     let bal = token::TokenClient::new(&env, &c.contract).balance(&me);
-                    if bal.saturating_sub(res) < amount {
+                    if bal.saturating_sub(res) < next {
                         return Err(VaultAuthError::ReservedBalance);
                     }
                 }
@@ -470,7 +483,7 @@ impl CustomAccountInterface for BellVaultOs {
                     target: c.contract.clone(),
                     fn_name: c.fn_name.clone(),
                     token: Some(c.contract.clone()),
-                    recipient: Some(to),
+                    recipient: to_opt,
                     amount,
                     auth_tier,
                 };
@@ -493,6 +506,15 @@ impl CustomAccountInterface for BellVaultOs {
                             }
                         }
                     }
+                }
+                for i in 0..mods.len() {
+                    let m = mods.get(i).unwrap();
+                    if !m.enabled || (m.granted_caps & CAP_POST_EXEC_HOOK) == 0 {
+                        continue;
+                    }
+                    enter_exec(&env);
+                    bell_vault_sdk::invoke_post_check(&env, &m.addr, &me, &me, &action);
+                    exit_exec(&env);
                 }
             }
         }

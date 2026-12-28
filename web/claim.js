@@ -279,7 +279,9 @@ async function submitWithSigner(ops, label) {
       networkPassphrase: state.networkPassphrase,
       accountToSign: pub,
     });
-    const signedXdr = typeof signedRes === "string" ? signedRes : (signedRes?.signedTxXdr || signedRes?.xdr || "");
+    const signedXdr = typeof signedRes === "string"
+      ? signedRes
+      : (signedRes?.signedXdr || signedRes?.signedTxXdr || signedRes?.xdr || "");
     if (!signedXdr) throw new Error("Extension did not return signed transaction XDR");
     signedTx = sdk.TransactionBuilder.fromXDR(signedXdr, state.networkPassphrase);
   } else {

@@ -163,7 +163,8 @@ export function estimatePasscodeStrength(passcode) {
 
 const KDF_V1_LABEL = "MEMHARD-4MB-PBKDF2-SHA256-600000";
 const KDF_V2_LABEL = "MEMHARD-4MB-PBKDF2-SHA256-600000-V2";
-const KDF_V5_LABEL = "PBKDF2-SHA256-600000";
+const KDF_V5_LEGACY_LABEL = "PBKDF2-SHA256-600000";
+const KDF_V5_LABEL = "MEMHARD-4MB-PBKDF2-SHA256-600000-V5";
 const AAD_LABEL = "bell-aad-v1";
 const SECONDARY_SLOT_PLAIN_BYTES = 512;
 
@@ -175,29 +176,46 @@ function claimKitAadBytes(format, kdf, walletId, root, saltHex) {
   return enc.encode([format, kdf, walletId || "", root || "", saltHex || ""].join("|"));
 }
 
-async function deriveAesKeyV5(passphrase, salt, usage) {
-  const base = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: 600_000, hash: "SHA-256" },
-    base,
-    { name: "AES-GCM", length: 256 },
-    false,
-    usage,
-  );
+async function deriveAesKeyV5(passphrase, salt, usage, legacyPbkdf2Only = false) {
+  const passBytes = enc.encode(passphrase);
+  let mixed = null;
+  try {
+    const keyMaterial = legacyPbkdf2Only
+      ? passBytes
+      : (mixed = await memoryHardMixV2(passBytes, salt));
+    const base = await crypto.subtle.importKey("raw", keyMaterial, "PBKDF2", false, ["deriveKey"]);
+    return await crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt, iterations: 600_000, hash: "SHA-256" },
+      base,
+      { name: "AES-GCM", length: 256 },
+      false,
+      usage,
+    );
+  } finally {
+    passBytes.fill(0);
+    if (mixed) mixed.fill(0);
+  }
 }
 
 async function deriveAesKeyV3(passphrase, salt, usage, hardened = false) {
-  const mixed = hardened
-    ? await memoryHardMixV2(enc.encode(passphrase), salt)
-    : await memoryHardMix(enc.encode(passphrase), salt);
-  const base = await crypto.subtle.importKey("raw", mixed, "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: 600_000, hash: "SHA-256" },
-    base,
-    { name: "AES-GCM", length: 256 },
-    false,
-    usage,
-  );
+  const passBytes = enc.encode(passphrase);
+  let mixed = null;
+  try {
+    mixed = hardened
+      ? await memoryHardMixV2(passBytes, salt)
+      : await memoryHardMix(passBytes, salt);
+    const base = await crypto.subtle.importKey("raw", mixed, "PBKDF2", false, ["deriveKey"]);
+    return await crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt, iterations: 600_000, hash: "SHA-256" },
+      base,
+      { name: "AES-GCM", length: 256 },
+      false,
+      usage,
+    );
+  } finally {
+    passBytes.fill(0);
+    if (mixed) mixed.fill(0);
+  }
 }
 
 function padPlainToFixedSize(jsonStr, targetBytes) {
@@ -223,9 +241,14 @@ export async function encryptPayload(obj, passphrase, opts = {}) {
   const plainBytes = opts.fixedSize
     ? padPlainToFixedSize(JSON.stringify(obj), opts.fixedSize)
     : enc.encode(JSON.stringify(obj));
-  const cipher = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad }, key, plainBytes),
-  );
+  let cipher;
+  try {
+    cipher = new Uint8Array(
+      await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad }, key, plainBytes),
+    );
+  } finally {
+    plainBytes.fill(0);
+  }
   return {
     format,
     kdf,
@@ -255,7 +278,8 @@ export async function decryptPayload(bundle, passphrase) {
   const saltHex = toHex(salt);
   let key;
   if (fmt === "bell-wallet-key-v5") {
-    key = await deriveAesKeyV5(passphrase, salt, ["decrypt"]);
+    const legacyPbkdf2 = bundle.kdf === KDF_V5_LEGACY_LABEL;
+    key = await deriveAesKeyV5(passphrase, salt, ["decrypt"], legacyPbkdf2);
   } else if (fmt === "bell-wallet-key-v4" || fmt === "bell-wallet-key-v3") {
     const hardened = bundle.kdf === KDF_V2_LABEL;
     key = await deriveAesKeyV3(passphrase, salt, ["decrypt"], hardened);
@@ -270,12 +294,19 @@ export async function decryptPayload(bundle, passphrase) {
       ["decrypt"],
     );
   }
-  const params = { name: "AES-GCM", iv: fromHex(bundle.iv) };
+  const iv = fromHex(bundle.iv);
+  if (iv.length !== 12) throw new Error("Invalid AES-GCM IV length (expected 12 bytes)");
+  const params = { name: "AES-GCM", iv };
   if (bundle.aad === AAD_LABEL) {
     params.additionalData = aadBytes(bundle.format, bundle.kdf, bundle.walletId, bundle.ownerPub, saltHex);
   }
-  const plain = await crypto.subtle.decrypt(params, key, fromHex(bundle.ciphertext));
-  return JSON.parse(dec.decode(plain).trim());
+  const plainBuf = await crypto.subtle.decrypt(params, key, fromHex(bundle.ciphertext));
+  const plainBytes = new Uint8Array(plainBuf);
+  try {
+    return JSON.parse(dec.decode(plainBytes).trim());
+  } finally {
+    plainBytes.fill(0);
+  }
 }
 
 // ---------- Separate Encrypted PQ Secret Vault & Cold-PQ Separation Helpers ----------
@@ -732,6 +763,7 @@ export async function savePinVault(snapshot, pin, duressConfig = null, opts = {}
 
   let secondarySlot;
   let duressArmed = Boolean(snapshot?.duressArmed);
+  let wipeBackupsForDeniability = false;
   if (duressConfig && typeof duressConfig === "object" && duressConfig.duressPin) {
     const cleanDuressPin = String(duressConfig.duressPin || "").trim();
     if (cleanDuressPin.length < 6) throw new Error("Duress PIN must be at least 6 characters");
@@ -740,14 +772,17 @@ export async function savePinVault(snapshot, pin, duressConfig = null, opts = {}
     const decoyObj = sanitizeDecoyPayload(decoySrc, normalized.ownerPub);
     secondarySlot = await encryptPayload(decoyObj, cleanDuressPin, { fixedSize: SECONDARY_SLOT_PLAIN_BYTES });
     duressArmed = true;
+    wipeBackupsForDeniability = true;
   } else if (opts?.clearDuress) {
     secondarySlot = await makeDummySecondarySlot();
     duressArmed = false;
+    wipeBackupsForDeniability = true;
   } else if (prevRecord?.secondarySlot) {
     secondarySlot = prevRecord.secondarySlot;
     if (snapshot?.duressArmed === undefined) {
       if (prevRecord.encrypted?.format === "bell-wallet-key-v5") {
-        const prevPlain = await decryptPayload(prevRecord.encrypted, cleanPin).catch(() => null);
+        const probePin = String(opts?.prevPin || cleanPin);
+        const prevPlain = await decryptPayload(prevRecord.encrypted, probePin).catch(() => null);
         duressArmed = Boolean(prevPlain?.duressArmed);
       } else {
         duressArmed = true;
@@ -773,8 +808,16 @@ export async function savePinVault(snapshot, pin, duressConfig = null, opts = {}
     updatedAt: new Date().toISOString(),
   };
 
-  // Copy-on-Write: preserve previous encrypted snapshot before replacing active record
-  if (prevRecord) await pushEncryptedBackup(prevRecord);
+  // Copy-on-Write: preserve previous encrypted snapshot — EXCEPT when arming/clearing Duress,
+  // where prior backup slots would break plausible deniability by leaking slot-change history.
+  if (wipeBackupsForDeniability) {
+    if (hasChromeLocal()) {
+      await chromeLocalSet({ [VAULT_BACKUPS_KEY]: [] });
+    }
+    await idbPut("backups", []);
+  } else if (prevRecord) {
+    await pushEncryptedBackup(prevRecord);
+  }
 
   if (hasChromeLocal()) {
     await chromeLocalSet({ [VAULT_STORAGE_KEY]: record });

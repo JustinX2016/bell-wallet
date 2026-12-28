@@ -252,6 +252,9 @@ impl PasskeyValidatorModule {
         }
         let mut pk_arr = [0u8; 65];
         config.slice(0..65).copy_into_slice(&mut pk_arr);
+        if pk_arr[0] != 0x04 {
+            panic!("pk_prefix");
+        }
         let rp_id = if config.len() > 65 {
             let rp = config.slice(65..config.len());
             let _ = validate_rp_bytes(&rp);
@@ -278,6 +281,14 @@ impl PasskeyValidatorModule {
         env.storage().persistent().remove(&DataKey::Passkey(vault));
     }
 
+    pub fn extend(env: Env, vault: Address) {
+        let key = DataKey::Passkey(vault);
+        let ps = env.storage().persistent();
+        if ps.has(&key) {
+            ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+    }
+
     pub fn set_passkey(
         env: Env,
         vault: Address,
@@ -286,29 +297,52 @@ impl PasskeyValidatorModule {
         allow_raw_p256: bool,
     ) {
         vault.require_auth();
+        if pk.to_array()[0] != 0x04 {
+            panic!("pk_prefix");
+        }
         let _ = validate_rp_bytes(&rp_id);
         let key = DataKey::Passkey(vault);
         let ps = env.storage().persistent();
+        // Preserve sign_count if keeping the same public key (prevents downgrade reset).
+        let sign_count = match ps.get::<_, PasskeyConfig>(&key) {
+            Some(prev) if prev.pk == pk => prev.sign_count,
+            _ => 0,
+        };
         ps.set(
             &key,
             &PasskeyConfig {
                 pk,
                 rp_id,
-                sign_count: 0,
+                sign_count,
                 allow_raw_p256,
             },
         );
         ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
     }
 
+    /// Monotonically advances the stored WebAuthn sign_count (vault-authenticated only).
+    /// Separated from `validate_auth` so unauthenticated callers cannot DoS hardware passkeys.
+    pub fn advance_sign_count(env: Env, vault: Address, new_count: u32) {
+        vault.require_auth();
+        let key = DataKey::Passkey(vault);
+        let ps = env.storage().persistent();
+        let mut cfg: PasskeyConfig = ps.get(&key).unwrap_or_else(|| panic!("no_passkey"));
+        if new_count > cfg.sign_count {
+            cfg.sign_count = new_count;
+            ps.set(&key, &cfg);
+            ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+    }
+
     pub fn get_passkey(env: Env, vault: Address) -> Option<PasskeyConfig> {
         env.storage().persistent().get(&DataKey::Passkey(vault))
     }
 
+    /// Pure read-only validator (never mutates persistent state).
     pub fn validate_auth(env: Env, vault: Address, digest: BytesN<32>, sig_data: Bytes) -> bool {
         let key = DataKey::Passkey(vault.clone());
         let ps = env.storage().persistent();
-        let mut cfg: PasskeyConfig = match ps.get(&key) {
+        let cfg: PasskeyConfig = match ps.get(&key) {
             Some(c) => c,
             None => return false,
         };
@@ -323,6 +357,7 @@ impl PasskeyValidatorModule {
             let mut sig_arr = [0u8; 64];
             sig_data.slice(1..65).copy_into_slice(&mut sig_arr);
             let mut msg = Bytes::from_slice(&env, RAW_DOMAIN);
+            msg.extend_from_slice(&env.ledger().network_id().to_array());
             msg.append(&vault.to_string().to_bytes());
             msg.extend_from_slice(&digest.to_array());
             let hash = env.crypto().sha256(&msg);
@@ -392,11 +427,6 @@ impl PasskeyValidatorModule {
             let signed_hash = env.crypto().sha256(&signed);
             env.crypto()
                 .secp256r1_verify(&cfg.pk, &signed_hash, &BytesN::from_array(&env, &sig_arr));
-            if new_count > cfg.sign_count {
-                cfg.sign_count = new_count;
-                ps.set(&key, &cfg);
-                ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
-            }
             return true;
         }
         false

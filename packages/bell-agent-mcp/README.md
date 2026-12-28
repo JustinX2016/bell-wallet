@@ -30,7 +30,7 @@ Paste into your MCP client config:
       "command": "node",
       "args": ["packages/bell-agent-mcp/src/mcp-server.mjs"],
       "env": {
-        "BELL_WALLET_ID": "CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2",
+        "BELL_WALLET_ID": "CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS",
         "BELL_AGENT_SECRET": "<S..._SCOPED_SUBCARD_HOLDER_KEY_ONLY>",
         "BELL_NETWORK": "testnet",
         "BELL_RPC_URL": "https://soroban-testnet.stellar.org",

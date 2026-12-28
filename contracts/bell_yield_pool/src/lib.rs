@@ -114,6 +114,15 @@ impl BellYieldPool {
         }
     }
 
+    pub fn extend_deposit(env: Env, depositor: Address, token: Address) {
+        let key = Key::Deposited(depositor, token);
+        let ps = env.storage().persistent();
+        if ps.has(&key) {
+            ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+
     pub fn extend(env: Env) {
         env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
     }

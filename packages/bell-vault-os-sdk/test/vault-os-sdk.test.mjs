@@ -38,7 +38,10 @@ test("capability bitmasks match canonical ABI and describe risks", () => {
   const vi = describeCapabilities(CAP.EMERGENCY_FREEZE, "vi");
   assert.equal(vi.hasHighRisk, false);
   assert.match(vi.items[0].label, /đóng băng/i);
-  assert.equal((CAP_ALL_KNOWN & ~0x7f) === 0, true);
+  assert.equal((CAP_ALL_KNOWN & ~0xff) === 0, true);
+  const rec = describeCapabilities(CAP.RECOVERY, "en");
+  assert.equal(rec.hasHighRisk, true);
+  assert.equal(rec.items[0].key, "RECOVERY");
 });
 
 test("validateInstallRequest detects overgrants, bad ABI, and revoked modules", () => {

@@ -64,6 +64,12 @@ pub fn set_subcard(
         enabled,
     };
     write_card(env, &holder, &card);
+    // Clear stale per-asset spend tracking on reconfigure so prior epoch spends cannot carry over (M-04).
+    let ps = env.storage().persistent();
+    for asset in 1..=(2 + MAX_EXTRA_ASSETS) {
+        ps.remove(&DataKey::SubCardAssetSpent(holder.clone(), asset));
+        ps.remove(&DataKey::SubCardAssetStart(holder.clone(), asset));
+    }
     bump(env);
 }
 

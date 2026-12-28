@@ -65,6 +65,28 @@ pub fn require_unreserved(env: &Env, asset: u32, amount: i128) {
     }
 }
 
+/// Returns `(is_transfer, to_arg_idx, amount_arg_idx)` for SEP-41 mutating token methods.
+pub fn sep41_indices(env: &Env, fn_name: &Symbol) -> Option<(bool, Option<u32>, u32)> {
+    let s_t = soroban_sdk::symbol_short!("transfer");
+    let s_tf = Symbol::new(env, "transfer_from");
+    let s_ap = soroban_sdk::symbol_short!("approve");
+    let s_b = soroban_sdk::symbol_short!("burn");
+    let s_bf = soroban_sdk::symbol_short!("burn_from");
+    if *fn_name == s_t {
+        Some((true, Some(1), 2))
+    } else if *fn_name == s_tf {
+        Some((true, Some(2), 3))
+    } else if *fn_name == s_ap {
+        Some((false, Some(1), 2))
+    } else if *fn_name == s_bf {
+        Some((false, None, 2))
+    } else if *fn_name == s_b {
+        Some((false, None, 1))
+    } else {
+        None
+    }
+}
+
 pub fn enforce_pending_reservation(
     env: &Env,
     contexts: &Vec<Context>,
@@ -74,11 +96,6 @@ pub fn enforce_pending_reservation(
         return Ok(());
     }
     let mut seen_asset = [false; 7];
-    let s_transfer = Symbol::new(env, "transfer");
-    let s_transfer_from = Symbol::new(env, "transfer_from");
-    let s_burn = Symbol::new(env, "burn");
-    let s_burn_from = Symbol::new(env, "burn_from");
-    let s_approve = Symbol::new(env, "approve");
     for i in 0..list.len() {
         let p = list.get(i).unwrap();
         let a = p.asset as usize;
@@ -94,17 +111,9 @@ pub fn enforce_pending_reservation(
                 if c.contract != target_token {
                     continue;
                 }
-                let idx = if c.fn_name == s_transfer
-                    || c.fn_name == s_burn_from
-                    || c.fn_name == s_approve
-                {
-                    2u32
-                } else if c.fn_name == s_transfer_from {
-                    3u32
-                } else if c.fn_name == s_burn {
-                    1u32
-                } else {
-                    continue;
+                let (_, _, idx) = match sep41_indices(env, &c.fn_name) {
+                    Some(x) => x,
+                    None => continue,
                 };
                 let v = c.args.get(idx).ok_or(WalletAuthError::UnauthorizedTransfer)?;
                 let amt = i128::try_from_val(env, &v)

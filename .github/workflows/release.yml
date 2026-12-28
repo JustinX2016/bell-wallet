@@ -19,15 +19,25 @@ jobs:
       - uses: stellar/stellar-cli@v30.0.1
       - name: Add wasm32v1-none target
         run: rustup target add wasm32v1-none
-      - name: Build contract
-        run: stellar contract build --meta source_repo=github:${{ github.repository }}
-      - name: Attest wasm
+      - name: Build all workspace contracts
+        run: |
+          stellar contract build --meta source_repo=github:${{ github.repository }}
+          ls -la target/wasm32v1-none/release/*.wasm
+          sha256sum target/wasm32v1-none/release/*.wasm > target/wasm32v1-none/release/SHA256SUMS.txt
+      - name: Attest bell_wallet.wasm
         uses: actions/attest-build-provenance@v2
         with:
           subject-name: bell_wallet.wasm
           subject-path: target/wasm32v1-none/release/bell_wallet.wasm
+      - name: Attest bell_vault_os.wasm
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: bell_vault_os.wasm
+          subject-path: target/wasm32v1-none/release/bell_vault_os.wasm
       - uses: actions/upload-artifact@v4
         with:
-          name: bell_wallet-wasm
-          path: target/wasm32v1-none/release/bell_wallet.wasm
+          name: bell-wallet-wasms
+          path: |
+            target/wasm32v1-none/release/*.wasm
+            target/wasm32v1-none/release/SHA256SUMS.txt
           if-no-files-found: error

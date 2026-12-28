@@ -396,14 +396,19 @@ test("End-to-end HTTP 402 -> middleware -> 200 -> 409 anti-replay (plus TOCTOU &
     });
 
     // 1) autoPay=false stops at 402 and returns parsed invoice
-    const probe = await client.fetchX402({ url: baseUrl, autoPay: false });
+    const probe = await client.fetchX402({ url: baseUrl, autoPay: false, allowPrivateHosts: true });
     assert.equal(probe.status, 402);
     assert.equal(probe.paymentRequired, true);
     assert.equal(probe.invoice.payTo, merchant);
     assert.equal(probe.invoice.amountStroops, "10000000");
 
     // 2) autoPay=true pays via subcard_pay, retries with X-Payment-Tx + X-PAYMENT, gets HTTP 200
-    const paid = await client.fetchX402({ url: baseUrl, autoPay: true });
+    const paid = await client.fetchX402({
+      url: baseUrl,
+      autoPay: true,
+      allowPrivateHosts: true,
+      allowInsecureHttp: true,
+    });
     assert.equal(paid.status, 200);
     assert.equal(paid.paid, true);
     assert.equal(paid.data.intel, "quantum-safe");
@@ -677,6 +682,10 @@ test("Audit regressions: CAP-67 no double-count, subcard binding, cross-network,
       ),
   });
   await assert.rejects(
+    () => badNetClient.fetchX402({ url: "http://169.254.169.254/latest/meta-data/", autoPay: false }),
+    /SSRF_BLOCK/,
+  );
+  await assert.rejects(
     () => badNetClient.fetchX402({ url: "https://example.com/paid", autoPay: true }),
     /NETWORK_MISMATCH/,
   );
@@ -759,29 +768,48 @@ test("v1.1.0 Streamable HTTP (2025-03-26) MCP server & Origin guard + v4.7b subc
   });
   const httpServer = createMcpHttpServer({
     clientFactory: () => mockClient,
-    allowedOrigins: ["https://bell.astroteam.site", "http://127.0.0.1"],
+    allowedOrigins: ["https://bell.astroteam.site", "http://127.0.0.1:8788"],
+    authToken: "test-bearer-secret-token-2026",
   });
   await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
   const { port } = httpServer.address();
   const base = `http://127.0.0.1:${port}`;
+  const authHdr = { authorization: `Bearer ${httpServer.authToken}` };
   try {
     // 1. Health endpoint
     const health = await fetch(`${base}/health`).then((r) => r.json());
     assert.equal(health.ok, true);
     assert.equal(health.protocolVersion, "2025-03-26");
+    assert.equal(health.authRequired, true);
+
+    // 1b. Missing Bearer token rejected (401)
+    const unauth = await fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+    });
+    assert.equal(unauth.status, 401);
 
     // 2. Untrusted Origin rejected (403)
     const evil = await fetch(`${base}/mcp`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin: "https://evil.example" },
+      headers: { "content-type": "application/json", ...authHdr, origin: "https://evil.example" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
     });
     assert.equal(evil.status, 403);
 
+    // 2b. Wildcard port on 127.0.0.1 rejected (403)
+    const wrongPort = await fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...authHdr, origin: "http://127.0.0.1:9999" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+    });
+    assert.equal(wrongPort.status, 403);
+
     // 3. Initialize returns Mcp-Session-Id & Mcp-Protocol-Version
     const initRes = await fetch(`${base}/mcp`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin: "http://127.0.0.1" },
+      headers: { "content-type": "application/json", ...authHdr, origin: "http://127.0.0.1:8788" },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 1,
@@ -796,17 +824,25 @@ test("v1.1.0 Streamable HTTP (2025-03-26) MCP server & Origin guard + v4.7b subc
     const initJson = await initRes.json();
     assert.equal(initJson.result.protocolVersion, "2025-03-26");
 
+    // 3b. Missing Mcp-Session-Id on non-initialize POST rejected (400)
+    const noSid = await fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...authHdr },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/list" }),
+    });
+    assert.equal(noSid.status, 400);
+
     // 4. tools/list and bell_agent_mcp_config streamable-http
     const listRes = await fetch(`${base}/mcp`, {
       method: "POST",
-      headers: { "content-type": "application/json", "mcp-session-id": sid },
+      headers: { "content-type": "application/json", ...authHdr, "mcp-session-id": sid },
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
     }).then((r) => r.json());
     assert.ok(listRes.result.tools.some((t) => t.name === "bell_agent_mcp_config"));
 
     const cfgRes = await fetch(`${base}/mcp`, {
       method: "POST",
-      headers: { "content-type": "application/json", "mcp-session-id": sid },
+      headers: { "content-type": "application/json", ...authHdr, "mcp-session-id": sid },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 3,
@@ -825,7 +861,7 @@ test("v1.1.0 Streamable HTTP (2025-03-26) MCP server & Origin guard + v4.7b subc
     // 5. GET /mcp SSE stream emits ready event
     const sseAbort = new AbortController();
     const sseRes = await fetch(`${base}/mcp`, {
-      headers: { accept: "text/event-stream", "mcp-session-id": sid },
+      headers: { accept: "text/event-stream", ...authHdr, "mcp-session-id": sid },
       signal: sseAbort.signal,
     });
     assert.equal(sseRes.status, 200);
@@ -837,9 +873,9 @@ test("v1.1.0 Streamable HTTP (2025-03-26) MCP server & Origin guard + v4.7b subc
     sseAbort.abort();
 
     // 6. DELETE /mcp tears down session cleanly
-    const delRes = await fetch(`${base}/mcp`, { method: "DELETE", headers: { "mcp-session-id": sid } });
+    const delRes = await fetch(`${base}/mcp`, { method: "DELETE", headers: { ...authHdr, "mcp-session-id": sid } });
     assert.equal(delRes.status, 204);
-    const delAgain = await fetch(`${base}/mcp`, { method: "DELETE", headers: { "mcp-session-id": sid } });
+    const delAgain = await fetch(`${base}/mcp`, { method: "DELETE", headers: { ...authHdr, "mcp-session-id": sid } });
     assert.equal(delAgain.status, 404);
 
     // 7. v4.7b pre-authorized Sub-Card with get_subcard_spent allows threshold >= 2

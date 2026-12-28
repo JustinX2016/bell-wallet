@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org; object-src 'none'; base-uri 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bell Wallet v4.7.0 — The Guarded Stellar Wallet</title>
   <meta name="description" content="Bell Wallet v4.7.0 — Non-custodial Chrome Extension for Stellar. Standard (G…) everyday speed paired with Quantum Vault (C…) ML-DSA-44 security, Vault Swap, Undo Send, Bell Legacy Claim Portal, and 0-Gas Passkey.">
@@ -32,7 +33,7 @@
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="vi">VI</button>
         </div>
-        <a class="btn primary nav-cta" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="nav_cta">Add to Chrome</a>
+        <a class="btn primary nav-cta" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="nav_cta">Download Extension</a>
       </div>
     </div>
   </header>
@@ -58,7 +59,7 @@
         <div class="hero-ctas">
           <a class="btn primary lg" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download>
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.4M8.9 13.7L4.7 6.5M15.1 13.7l-4.2 7.2"/></svg>
-            <span data-i18n="cta_ext">Add to Chrome (v4.7.0)</span>
+            <span data-i18n="cta_ext">Download Extension (v4.7.0 .zip)</span>
           </a>
           <a class="btn secondary lg" href="./plugins/">
             <span data-i18n="cta_plugins">Explore Plugin Store</span>
@@ -91,7 +92,7 @@
           </div>
           <div class="tel-item">
             <span class="tel-lbl" data-i18n="tel_plugins">Vault OS Registry</span>
-            <div class="tel-val tabular"><span id="tel-plugins">9 Audited</span><span class="tel-status is-ok">ABI v1</span></div>
+            <div class="tel-val tabular"><span id="tel-plugins">8 Modules</span><span class="tel-status is-ok">ABI v1</span></div>
           </div>
           <div class="tel-item">
             <span class="tel-lbl" data-i18n="tel_2">Quantum Crypto</span>
@@ -135,7 +136,7 @@
 
             <div class="mini-preview">
               <div class="mp-head">
-                <span id="pv-addr" class="mono mp-addr">CBNOZR…DJW2</span>
+                <span id="pv-addr" class="mono mp-addr">CBWKKM…VLTS</span>
                 <span id="pv-badge" class="wd-badge">PQ SHIELD</span>
               </div>
               <div id="pv-rows" class="mp-rows"></div>
@@ -213,14 +214,14 @@
             <p data-i18n="s4_p">Approve daily transfers with phone biometrics (0 XLM gas), hand heirs encrypted ClaimKits for trustless recovery, and issue scoped x402/MCP Sub-Cards for AI agents.</p>
             <div class="show-actions">
               <a class="btn secondary sm" href="./claim.html" data-i18n="s4_btn_claim">Open Claim Portal →</a>
-              <a class="btn ghost sm" href="./p.html" data-i18n="s4_btn_pk">0-Gas Passkey Bridge ↗</a>
+              <a class="btn ghost sm" href="./docs/#sec-security" data-i18n="s4_btn_pk">0-Gas Passkey Docs ↗</a>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- BELL VAULT OS & 9 AUDITED PLUGINS -->
+    <!-- BELL VAULT OS & 8 MODULAR PLUGINS -->
     <section id="vault-os" class="sec sec-compact">
       <div class="wrap">
         <div class="sec-head center">
@@ -389,7 +390,7 @@
         <a href="./x402.html" data-i18n="nav_x402">x402</a>
         <a href="./claim.html" data-i18n="nav_claim">Claim</a>
         <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
-        <a href="./p.html">Passkey</a>
+        <a href="./docs/#sec-security">Passkey</a>
         <a href="./docs/" data-i18n="ft_docs">Docs</a>
         <a href="./privacy.html" data-i18n="ft_priv">Privacy</a>
         <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>

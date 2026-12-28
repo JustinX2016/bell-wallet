@@ -34,7 +34,8 @@ pub const CAP_EXEC_TRANSFER: u32 = 1 << 3;
 pub const CAP_EXEC_CALL: u32 = 1 << 4;
 pub const CAP_EMERGENCY_FREEZE: u32 = 1 << 5;
 pub const CAP_QUEUE_ACTION: u32 = 1 << 6;
-pub const CAP_ALL_KNOWN: u32 = (1 << 7) - 1;
+pub const CAP_RECOVERY: u32 = 1 << 7;
+pub const CAP_ALL_KNOWN: u32 = (1 << 8) - 1;
 
 // ---------- Auth Tiers (higher = stronger) ----------
 
@@ -297,5 +298,26 @@ pub fn invoke_module_freeze(env: &Env, vault: &Address, module: &Address, reason
         vault,
         &Symbol::new(env, "module_freeze"),
         vec![env, module.into_val(env), reason_code.into_val(env)],
+    );
+}
+
+pub fn invoke_module_rotate_owner(
+    env: &Env,
+    vault: &Address,
+    module: &Address,
+    new_owner: &Address,
+) {
+    env.invoke_contract::<()>(
+        vault,
+        &Symbol::new(env, "module_rotate_owner"),
+        vec![env, module.into_val(env), new_owner.into_val(env)],
+    );
+}
+
+pub fn invoke_module_unfreeze(env: &Env, vault: &Address, module: &Address) {
+    env.invoke_contract::<()>(
+        vault,
+        &Symbol::new(env, "module_unfreeze"),
+        vec![env, module.into_val(env)],
     );
 }

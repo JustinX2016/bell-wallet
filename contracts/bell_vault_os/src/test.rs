@@ -297,13 +297,22 @@ fn test_init_and_registry_gated_install() {
     let hash = BytesN::from_array(&env, &[7u8; 32]);
     let uri = Bytes::from_slice(&env, b"https://bell.astroteam.site/mod");
     reg.register_module(&author, &adaptive_id, &hash, &AUDIT_COMMUNITY, &uri);
-    reg.register_module(&author, &canary_id, &hash, &AUDIT_COMMUNITY, &uri);
+    reg.register_module(&author, &canary_id, &hash, &bell_vault_sdk::AUDIT_VERIFIED, &uri);
 
     // Unregistered module must fail when require_registry = true
     let res = vault.try_install_module(&unreg_id, &CAP_EXEC_TRANSFER, &Bytes::new(&env), &None);
     assert!(res.is_err());
 
-    // Registered modules install cleanly
+    // COMMUNITY module is NOT approved under strict registry (SC-05)
+    assert!(vault.try_install_module(
+        &adaptive_id,
+        &(CAP_PRE_EXEC_HOOK | CAP_POST_EXEC_HOOK),
+        &encode_policy_cfg(&env, 100, 1000, 50),
+        &None,
+    ).is_err());
+
+    // Promote to VERIFIED -> installs cleanly
+    reg.set_audit_tier(&adaptive_id, &bell_vault_sdk::AUDIT_VERIFIED);
     vault.install_module(
         &adaptive_id,
         &(CAP_PRE_EXEC_HOOK | CAP_POST_EXEC_HOOK),
@@ -842,9 +851,10 @@ fn test_passkey_validator_webauthn_and_raw_in_check_auth() {
     let digest = BytesN::from_array(&env, &digest_arr);
     let empty_ctx: Vec<Context> = vec![&env];
 
-    // Tag 0x01: Domain-separated Raw P-256
+    // Tag 0x01: Domain-separated Raw P-256 (binds network_id + vault + digest)
     let mut raw_msg = std::vec::Vec::new();
     raw_msg.extend_from_slice(RAW_DOMAIN);
+    raw_msg.extend_from_slice(&env.ledger().network_id().to_array());
     raw_msg.extend_from_slice(&bytes_to_vec(&strkey_bytes(&vault_id)));
     raw_msg.extend_from_slice(&digest_arr);
     let raw_hash: [u8; 32] = Sha256::digest(&raw_msg).into();
@@ -890,7 +900,15 @@ fn test_passkey_validator_webauthn_and_raw_in_check_auth() {
     )
     .unwrap();
 
-    // Replaying same signCount = 1 MUST fail!
+    // SC-10: validate_auth is strictly read-only (does not mutate sign_count on unauthenticated calls)
+    let adv_call = Execution {
+        target: pk_mod_id.clone(),
+        fn_name: Symbol::new(&env, "advance_sign_count"),
+        args: vec![&env, vault_id.clone().into_val(&env), 1u32.into_val(&env)],
+    };
+    vault.execute(&adv_call, &None);
+
+    // Replaying same signCount = 1 after vault-authenticated advance_sign_count MUST fail!
     assert_eq!(
         env.try_invoke_contract_check_auth::<VaultAuthError>(
             &vault_id,
@@ -983,11 +1001,11 @@ fn test_agent_escrow_v2_merchant_bond_slashing_and_dual_consensus() {
     esc.stake_bond(&merchant, &tok, &500);
     assert_eq!(esc.get_merchant_bond(&merchant, &tok).unwrap().staked, 500);
 
-    // Instant bonded payment of 200 -> merchant gets 200 right away, 200 bond locked
+    // Instant bonded payment of 200 -> merchant gets 200 right away, 1.2x (240) bond locked
     let memo = BytesN::from_array(&env, &[9u8; 32]);
     let id1 = esc.propose_bonded_payment(&vault_id, &agent, &tok, &merchant, &200, &memo, &true);
     assert_eq!(tc.balance(&merchant), 200);
-    assert_eq!(esc.get_merchant_bond(&merchant, &tok).unwrap().locked, 200);
+    assert_eq!(esc.get_merchant_bond(&merchant, &tok).unwrap().locked, 240);
 
     // Auditor disputes -> vault receives 200 principal + 40 (20% slash penalty) = 240
     esc.dispute(&id1, &auditor);
@@ -997,6 +1015,16 @@ fn test_agent_escrow_v2_merchant_bond_slashing_and_dual_consensus() {
     assert_eq!(b.locked, 0);
     assert_eq!(b.disputed_count, 1);
     assert_eq!(b.slashed_total, 240);
+
+    // Excessive dispute_window (> 17,280) rejected (SC-04)
+    assert!(esc.try_set_agent(&vault_id, &agent, &400, &20_000, &Some(auditor.clone()), &vec![&env, merchant.clone()], &true).is_err());
+
+    // Unbonded escrow dispute MUST NOT slash merchant bond (SC-04)
+    let id_unb = esc.propose_payment(&vault_id, &agent, &tok, &merchant, &100, &memo);
+    esc.dispute(&id_unb, &vault_id);
+    let b2 = esc.get_merchant_bond(&merchant, &tok).unwrap();
+    assert_eq!(b2.staked, 260);
+    assert_eq!(b2.slashed_total, 240);
 
     // Dual-agent consensus: threshold = 150 -> payment of 200 lands in STATUS_PENDING_AUDITOR
     esc.set_consensus_threshold(&vault_id, &agent, &150);
@@ -1085,7 +1113,11 @@ fn test_money_pipes_permissionless_trigger_interval_and_keeper_tip() {
     let pid = mp.create_pipe(&vault_id, &tok, &recipient, &1_000, &50, &10, &2, &label);
     assert_eq!(mp.get_pipe_count(&vault_id), 1);
 
-    // Run #1 by permissionless keeper
+    // Immediate run before first interval is blocked (SC-15)
+    assert!(mp.try_trigger_pipe(&vault_id, &pid, &keeper).is_err());
+
+    // Advance 10 ledgers -> Run #1 by permissionless keeper succeeds
+    set_seq(&env, 510);
     assert_eq!(mp.trigger_pipe(&vault_id, &pid, &keeper), 1);
     assert_eq!(tc.balance(&recipient), 1_000);
     assert_eq!(tc.balance(&keeper), 50);
@@ -1095,15 +1127,23 @@ fn test_money_pipes_permissionless_trigger_interval_and_keeper_tip() {
     assert!(mp.try_trigger_pipe(&vault_id, &pid, &keeper).is_err());
 
     // Advance 10 ledgers -> Run #2 succeeds
-    set_seq(&env, 510);
+    set_seq(&env, 520);
     assert_eq!(mp.trigger_pipe(&vault_id, &pid, &keeper), 2);
     assert_eq!(tc.balance(&recipient), 2_000);
     assert_eq!(tc.balance(&keeper), 100);
     assert_eq!(mp.list_pipes(&vault_id, &0, &10).len(), 1);
 
     // Advance another 10 ledgers -> Run #3 fails (max_runs)
-    set_seq(&env, 520);
+    set_seq(&env, 530);
     assert!(mp.try_trigger_pipe(&vault_id, &pid, &keeper).is_err());
+
+    // Uninstall + reinstall bumps generation so old pipe cannot fire
+    let pid_stale = mp.create_pipe(&vault_id, &tok, &recipient, &100, &0, &10, &1, &label);
+    vault.uninstall_module(&mp_id, &None);
+    vault.install_module(&mp_id, &CAP_EXEC_TRANSFER, &cfg, &None);
+    set_seq(&env, 550);
+    assert!(mp.get_pipe(&vault_id, &pid_stale).is_none());
+    assert!(mp.try_trigger_pipe(&vault_id, &pid_stale, &keeper).is_err());
 }
 
 #[test]
@@ -1131,7 +1171,12 @@ fn test_social_recovery_quorum_timelock_freeze_and_cancel() {
     cfg.append(&strkey_bytes(&g1));
     cfg.append(&strkey_bytes(&g2));
     cfg.append(&strkey_bytes(&g3));
-    vault.install_module(&sr_id, &(CAP_EMERGENCY_FREEZE | CAP_VALIDATE_AUTH), &cfg, &None);
+    vault.install_module(
+        &sr_id,
+        &(CAP_EMERGENCY_FREEZE | CAP_VALIDATE_AUTH | bell_vault_sdk::CAP_RECOVERY),
+        &cfg,
+        &None,
+    );
 
     // Guardian emergency freeze works immediately
     sr.guardian_freeze(&vault_id, &g1, &77);
@@ -1139,23 +1184,26 @@ fn test_social_recovery_quorum_timelock_freeze_and_cancel() {
     vault.unfreeze(&None);
     assert!(!vault.status().frozen);
 
-    // Proposal #1 with digest -> 2-of-3 quorum + timelock -> single-use validate_auth
+    // Proposal #1 with digest -> 2-of-3 quorum + timelock -> read-only validate_auth
     let digest_arr = [0x55u8; 32];
     let digest = BytesN::from_array(&env, &digest_arr);
     let p1 = sr.propose_recovery(&vault_id, &g1, &new_owner, &Some(digest.clone()));
     assert_eq!(p1, 1);
-    assert!(!sr.is_recovery_ready(&vault_id));
+    assert!(!sr.is_recovery_ready(&vault_id, &p1));
 
     // Duplicate approval rejected
-    assert!(sr.try_approve_recovery(&vault_id, &g1).is_err());
+    assert!(sr.try_approve_recovery(&vault_id, &p1, &g1, &new_owner).is_err());
+
+    // Wrong new_owner binding rejected
+    assert!(sr.try_approve_recovery(&vault_id, &p1, &g2, &g3).is_err());
 
     // Second guardian reaches quorum 2/3, still blocked by timelock
-    assert_eq!(sr.approve_recovery(&vault_id, &g2), 2);
-    assert!(!sr.is_recovery_ready(&vault_id));
+    assert_eq!(sr.approve_recovery(&vault_id, &p1, &g2, &new_owner), 2);
+    assert!(!sr.is_recovery_ready(&vault_id, &p1));
 
     // Advance past timelock -> ready!
     set_seq(&env, 1_020);
-    assert!(sr.is_recovery_ready(&vault_id));
+    assert!(sr.is_recovery_ready(&vault_id, &p1));
 
     let empty_ctx: Vec<Context> = vec![&env];
     let marker = Bytes::from_slice(&env, VALIDATOR_MARKER);
@@ -1167,7 +1215,8 @@ fn test_social_recovery_quorum_timelock_freeze_and_cancel() {
     )
     .unwrap();
 
-    // Replay of same executed proposal MUST fail
+    // Owner cancels proposal #1 -> validate_auth now rejects
+    sr.cancel_recovery(&vault_id, &p1);
     assert_eq!(
         env.try_invoke_contract_check_auth::<VaultAuthError>(
             &vault_id,
@@ -1179,10 +1228,122 @@ fn test_social_recovery_quorum_timelock_freeze_and_cancel() {
     );
 
     // Proposal #2 cancelled by owner blocks finalize_recovery
-    sr.propose_recovery(&vault_id, &g2, &new_owner, &None);
-    sr.approve_recovery(&vault_id, &g3);
-    sr.cancel_recovery(&vault_id);
+    let p2 = sr.propose_recovery(&vault_id, &g2, &new_owner, &None);
+    sr.approve_recovery(&vault_id, &p2, &g3, &new_owner);
+    sr.cancel_recovery(&vault_id, &p2);
     set_seq(&env, 1_045);
-    assert!(!sr.is_recovery_ready(&vault_id));
-    assert!(sr.try_finalize_recovery(&vault_id).is_err());
+    assert!(!sr.is_recovery_ready(&vault_id, &p2));
+    assert!(sr.try_finalize_recovery(&vault_id, &p2).is_err());
+
+    // Proposal #3 actually unfreezes a frozen vault AND rotates owner via CAP_RECOVERY syscalls!
+    sr.guardian_freeze(&vault_id, &g1, &99);
+    assert!(vault.status().frozen);
+    let p3 = sr.propose_recovery(&vault_id, &g1, &new_owner, &None);
+    sr.approve_recovery(&vault_id, &p3, &g2, &new_owner);
+    set_seq(&env, 1_070);
+    assert_eq!(sr.finalize_recovery(&vault_id, &p3), new_owner);
+    assert!(!vault.status().frozen);
+    assert_eq!(vault.status().owner, new_owner);
+}
+
+#[test]
+fn test_wave1_security_regressions() {
+    use soroban_sdk::xdr::ToXdr;
+    let env = Env::default();
+    env.mock_all_auths();
+    set_seq(&env, 100);
+
+    let owner = Address::generate(&env);
+    let to = Address::generate(&env);
+    let tok = setup_token(&env, &owner);
+    let (pk_bytes, sk) = gen_mldsa(1);
+    let pk = BytesN::from_array(&env, &pk_bytes);
+
+    let vault_id = env.register(BellVaultOs, ());
+    let vault = BellVaultOsClient::new(&env, &vault_id);
+    vault.init(&owner, &Some(pk), &None, &false);
+    mint(&env, &tok, &vault_id, 1_000);
+
+    // SC-02: PQ vault blocks classical owner from calling execute(None) or set_module_enabled(false, None)
+    let exec_call = Execution {
+        target: tok.clone(),
+        fn_name: Symbol::new(&env, "transfer"),
+        args: vec![&env, vault_id.clone().into_val(&env), to.clone().into_val(&env), 10i128.into_val(&env)],
+    };
+    assert!(vault.try_execute(&exec_call, &None).is_err());
+
+    // SC-01: Mutating Execution.args invalidates the XDR-bound PQ signature
+    let exec_hash = env.crypto().sha256(&exec_call.clone().to_xdr(&env));
+    let exec_payload = Bytes::from_slice(&env, &exec_hash.to_array());
+    let valid_sig = sign_action(&env, &vault_id, &sk, crate::storage::ACT_EXEC_PQ, 0, &exec_payload);
+    let tampered_call = Execution {
+        target: tok.clone(),
+        fn_name: Symbol::new(&env, "transfer"),
+        args: vec![&env, vault_id.clone().into_val(&env), to.clone().into_val(&env), 999i128.into_val(&env)],
+    };
+    assert!(vault.try_execute(&tampered_call, &Some(valid_sig.clone())).is_err());
+    vault.execute(&exec_call, &Some(valid_sig));
+    assert_eq!(token::TokenClient::new(&env, &tok).balance(&to), 10);
+
+    // SC-03: module_execute blocks SEP-41 mutating token calls
+    let exec_mod = env.register(MockExecutor, ());
+    let mut ip = strkey_bytes(&exec_mod);
+    ip.extend_from_slice(&CAP_EXEC_TRANSFER.to_be_bytes());
+    let isig = sign_action(&env, &vault_id, &sk, ACT_INSTALL_MOD, 1, &ip);
+    vault.install_module(&exec_mod, &CAP_EXEC_TRANSFER, &Bytes::new(&env), &Some(isig));
+    assert!(vault.try_set_module_enabled(&exec_mod, &false, &None).is_err());
+
+    let mut bad_call = exec_call.clone();
+    bad_call.fn_name = Symbol::new(&env, "transfer");
+    assert!(vault.try_module_execute(&exec_mod, &bad_call).is_err());
+
+    // M-06: Uninstall + reinstall clears stale ModuleSpendCap via generation bump
+    let mut cp = strkey_bytes(&exec_mod);
+    cp.append(&strkey_bytes(&tok));
+    cp.extend_from_slice(&500i128.to_be_bytes());
+    cp.extend_from_slice(&100u32.to_be_bytes());
+    let csig = sign_action(&env, &vault_id, &sk, crate::storage::ACT_SET_MOD_CAP, 2, &cp);
+    vault.set_module_spend_cap(&exec_mod, &tok, &500, &100, &Some(csig));
+    assert!(vault.get_module_spend_cap(&exec_mod, &tok).is_some());
+
+    let mut up = strkey_bytes(&exec_mod);
+    up.extend_from_slice(&[0u8]);
+    let usig = sign_action(&env, &vault_id, &sk, crate::storage::ACT_UNINSTALL_MOD, 3, &up);
+    vault.uninstall_module(&exec_mod, &Some(usig));
+    let isig2 = sign_action(&env, &vault_id, &sk, ACT_INSTALL_MOD, 4, &ip);
+    vault.install_module(&exec_mod, &CAP_EXEC_TRANSFER, &Bytes::new(&env), &Some(isig2));
+    assert!(vault.get_module_spend_cap(&exec_mod, &tok).is_none());
+
+    // SC-08: __check_auth rejects cumulative transfers exceeding available balance
+    let ctx1 = Context::Contract(ContractContext {
+        contract: tok.clone(),
+        fn_name: Symbol::new(&env, "transfer"),
+        args: vec![&env, vault_id.clone().into_val(&env), to.clone().into_val(&env), 600i128.into_val(&env)],
+    });
+    let ctx2 = Context::Contract(ContractContext {
+        contract: tok.clone(),
+        fn_name: Symbol::new(&env, "transfer"),
+        args: vec![&env, vault_id.clone().into_val(&env), to.clone().into_val(&env), 600i128.into_val(&env)],
+    });
+    // Install adaptive policy to create a pending reservation of 100 (leaving 890 available)
+    let adapt_id = env.register(AdaptivePolicyModule, ());
+    let acfg = encode_policy_cfg(&env, 50, 500, 20);
+    let mut aip = strkey_bytes(&adapt_id);
+    aip.extend_from_slice(&(CAP_PRE_EXEC_HOOK | CAP_POST_EXEC_HOOK).to_be_bytes());
+    aip.append(&acfg);
+    let aisig = sign_action(&env, &vault_id, &sk, ACT_INSTALL_MOD, 5, &aip);
+    vault.install_module(&adapt_id, &(CAP_PRE_EXEC_HOOK | CAP_POST_EXEC_HOOK), &acfg, &Some(aisig));
+    // Owner-only transfer of 100 (> soft 50, <= hard 500) queues reservation
+    let qid = vault.transfer(&tok, &to, &100, &None);
+    assert!(qid > 0);
+    let d = BytesN::from_array(&env, &[0x77u8; 32]);
+    let pq_sig = BytesN::from_array(&env, &sign_bytes(&sk, &d.to_array()));
+    let two_ctx = vec![&env, ctx1, ctx2];
+    let chk = env.try_invoke_contract_check_auth::<VaultAuthError>(
+        &vault_id,
+        &d,
+        VaultAuthSig::Mldsa(pq_sig).into_val(&env),
+        &two_ctx,
+    );
+    assert_eq!(chk, Err(Ok(VaultAuthError::ReservedBalance)));
 }

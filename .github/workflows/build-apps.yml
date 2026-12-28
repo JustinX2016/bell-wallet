@@ -17,16 +17,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Build & verify Chrome MV3 Extension v4.6.0
+      - name: Build & verify Chrome MV3 Extension v4.7.0
         run: |
           node scripts/build-extension.mjs
           node scripts/test-extension.mjs
+      - name: Run SDK & Agent MCP tests
+        run: |
+          node --test packages/bell-vault-os-sdk/test/vault-os-sdk.test.mjs
+          node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs
       - name: Upload Extension ZIP artifact
         uses: actions/upload-artifact@v4
         with:
           name: bell-wallet-extension
           path: dist/bell-wallet-extension-*.zip
           if-no-files-found: error
+
+  rust-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run Soroban workspace tests
+        run: cargo test --workspace
 
   build-android-apk:
     if: ${{ vars.ENABLE_LEGACY_MOBILE_CI == 'true' }}
@@ -122,7 +134,7 @@ jobs:
 
   publish-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-extension]
+    needs: [build-extension, rust-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

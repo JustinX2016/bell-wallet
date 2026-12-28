@@ -22,6 +22,7 @@ pub const BPS_DENOM: i128 = 10_000;
 pub const MAX_ALLOWLIST: u32 = 8;
 pub const DEFAULT_MAX_PER_TX: i128 = 100_000_000; // 10 XLM (7 decimals)
 pub const DEFAULT_DISPUTE_WINDOW: u32 = 60; // ~5 min at 5s ledgers
+pub const MAX_DISPUTE_WINDOW: u32 = 17_280; // ~24h cap at 5s ledgers
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -77,21 +78,32 @@ mod DataKey {
         (1, vault)
     }
     #[inline(always)]
-    pub fn Agent(vault: Address, agent: Address) -> (u32, Address, Address) {
-        (2, vault, agent)
+    pub fn Agent(vault: Address, gen: u32, agent: Address) -> (u32, Address, u32, Address) {
+        (2, vault, gen, agent)
     }
     #[inline(always)]
     pub fn Escrow(id: u64) -> (u32, u64) {
         (3, id)
     }
     #[inline(always)]
-    pub fn Consensus(vault: Address, agent: Address) -> (u32, Address, Address) {
-        (4, vault, agent)
+    pub fn Consensus(vault: Address, gen: u32, agent: Address) -> (u32, Address, u32, Address) {
+        (4, vault, gen, agent)
     }
     #[inline(always)]
     pub fn Bond(merchant: Address, token: Address) -> (u32, Address, Address) {
         (5, merchant, token)
     }
+    #[inline(always)]
+    pub fn Gen(vault: Address) -> (u32, Address) {
+        (6, vault)
+    }
+}
+
+fn read_gen(env: &Env, vault: &Address) -> u32 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Gen(vault.clone()))
+        .unwrap_or(0u32)
 }
 
 #[contractevent(topics = ["esc_open"], data_format = "vec")]
@@ -139,7 +151,7 @@ fn decode_defaults(config: &Bytes) -> EscrowDefaults {
     config.slice(16..20).copy_into_slice(&mut b4);
     let max_per_tx = i128::from_be_bytes(b16);
     let dispute_window = u32::from_be_bytes(b4);
-    if max_per_tx <= 0 || dispute_window == 0 {
+    if max_per_tx <= 0 || dispute_window == 0 || dispute_window > MAX_DISPUTE_WINDOW {
         panic!("esc_cfg");
     }
     EscrowDefaults {
@@ -212,7 +224,26 @@ impl AgentEscrowModule {
 
     pub fn on_uninstall(env: Env, vault: Address) {
         vault.require_auth();
-        env.storage().persistent().remove(&DataKey::Defaults(vault));
+        let ps = env.storage().persistent();
+        ps.remove(&DataKey::Defaults(vault.clone()));
+        // Bump generation so prior agent policies and consensus thresholds are cleared on reinstall.
+        let next_gen = read_gen(&env, &vault).wrapping_add(1);
+        let gkey = DataKey::Gen(vault);
+        ps.set(&gkey, &next_gen);
+        ps.extend_ttl(&gkey, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+
+    pub fn extend(env: Env, vault: Address) {
+        let ps = env.storage().persistent();
+        let dk = DataKey::Defaults(vault.clone());
+        if ps.has(&dk) {
+            ps.extend_ttl(&dk, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        let gk = DataKey::Gen(vault);
+        if ps.has(&gk) {
+            ps.extend_ttl(&gk, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -227,10 +258,16 @@ impl AgentEscrowModule {
         enabled: bool,
     ) {
         vault.require_auth();
-        if enabled && (max_per_tx <= 0 || dispute_window == 0 || allowlist.len() > MAX_ALLOWLIST) {
+        if enabled
+            && (max_per_tx <= 0
+                || dispute_window == 0
+                || dispute_window > MAX_DISPUTE_WINDOW
+                || allowlist.len() > MAX_ALLOWLIST)
+        {
             panic!("agent_cfg");
         }
-        let key = DataKey::Agent(vault, agent.clone());
+        let gen = read_gen(&env, &vault);
+        let key = DataKey::Agent(vault, gen, agent.clone());
         let ps = env.storage().persistent();
         ps.set(
             &key,
@@ -251,7 +288,8 @@ impl AgentEscrowModule {
         if threshold < 0 {
             panic!("threshold");
         }
-        let key = DataKey::Consensus(vault, agent);
+        let gen = read_gen(&env, &vault);
+        let key = DataKey::Consensus(vault, gen, agent);
         let ps = env.storage().persistent();
         if threshold == 0 {
             ps.remove(&key);
@@ -262,15 +300,17 @@ impl AgentEscrowModule {
     }
 
     pub fn get_consensus_threshold(env: Env, vault: Address, agent: Address) -> i128 {
+        let gen = read_gen(&env, &vault);
         env.storage()
             .persistent()
-            .get(&DataKey::Consensus(vault, agent))
+            .get(&DataKey::Consensus(vault, gen, agent))
             .unwrap_or(0)
     }
 
     pub fn kill_agent(env: Env, vault: Address, agent: Address) {
         vault.require_auth();
-        let key = DataKey::Agent(vault, agent);
+        let gen = read_gen(&env, &vault);
+        let key = DataKey::Agent(vault, gen, agent);
         let ps = env.storage().persistent();
         let mut pol: AgentPolicy = ps.get(&key).unwrap_or_else(|| panic!("no_agent"));
         pol.enabled = false;
@@ -353,9 +393,10 @@ impl AgentEscrowModule {
         if amount <= 0 {
             panic!("amount");
         }
+        let gen = read_gen(&env, &vault);
         let ps = env.storage().persistent();
         let pol: AgentPolicy = ps
-            .get(&DataKey::Agent(vault.clone(), agent.clone()))
+            .get(&DataKey::Agent(vault.clone(), gen, agent.clone()))
             .unwrap_or_else(|| panic!("no_agent"));
         if !pol.enabled {
             panic!("agent_off");
@@ -387,7 +428,7 @@ impl AgentEscrowModule {
         }
 
         let threshold: i128 = ps
-            .get(&DataKey::Consensus(vault.clone(), agent.clone()))
+            .get(&DataKey::Consensus(vault.clone(), gen, agent.clone()))
             .unwrap_or(0);
         let need_consensus = threshold > 0 && amount > threshold;
         let (status, bonded_instant) = if need_consensus {
@@ -396,11 +437,19 @@ impl AgentEscrowModule {
             }
             (STATUS_PENDING_AUDITOR, false)
         } else if instant_bond {
+            // Merchant must explicitly opt into bonded instant settlement and collateralize 1.2x (principal + penalty).
+            merchant.require_auth();
+            let required_bond = amount
+                .checked_add(amount.saturating_mul(SLASH_BPS) / BPS_DENOM)
+                .unwrap_or_else(|| panic!("overflow"));
             let mut bond = read_bond(&env, &merchant, &token_addr);
-            if bond.staked.saturating_sub(bond.locked) < amount {
+            if bond.staked.saturating_sub(bond.locked) < required_bond {
                 panic!("insufficient_bond");
             }
-            bond.locked = bond.locked.checked_add(amount).unwrap_or_else(|| panic!("overflow"));
+            bond.locked = bond
+                .locked
+                .checked_add(required_bond)
+                .unwrap_or_else(|| panic!("overflow"));
             write_bond(&env, &merchant, &token_addr, &bond);
             tc.transfer(&me, &merchant, &amount);
             (STATUS_OPEN, true)
@@ -453,8 +502,9 @@ impl AgentEscrowModule {
         if rec.status != STATUS_PENDING_AUDITOR {
             panic!("not_pending_auditor");
         }
+        let gen = read_gen(&env, &rec.vault);
         let pol: AgentPolicy = ps
-            .get(&DataKey::Agent(rec.vault.clone(), rec.agent.clone()))
+            .get(&DataKey::Agent(rec.vault.clone(), gen, rec.agent.clone()))
             .unwrap_or_else(|| panic!("no_agent"));
         if pol.auditor != Some(auditor) {
             panic!("unauthorized");
@@ -470,18 +520,29 @@ impl AgentEscrowModule {
         let ps = env.storage().persistent();
         let ekey = DataKey::Escrow(escrow_id);
         let mut rec: EscrowRecord = ps.get(&ekey).unwrap_or_else(|| panic!("no_escrow"));
-        if rec.status != STATUS_OPEN && rec.status != STATUS_PENDING_AUDITOR {
+        let prev_status = rec.status;
+        if prev_status != STATUS_OPEN && prev_status != STATUS_PENDING_AUDITOR {
             panic!("closed");
         }
-        if rec.status == STATUS_OPEN && env.ledger().sequence() >= rec.settle_after {
+        if prev_status == STATUS_OPEN && env.ledger().sequence() >= rec.settle_after {
             panic!("window_closed");
         }
-        let is_auditor = ps
-            .get::<_, AgentPolicy>(&DataKey::Agent(rec.vault.clone(), rec.agent.clone()))
-            .and_then(|p| p.auditor)
-            .map(|a| a == caller)
-            .unwrap_or(false);
-        if caller != rec.vault && !is_auditor {
+        let gen = read_gen(&env, &rec.vault);
+        let auditor_opt = ps
+            .get::<_, AgentPolicy>(&DataKey::Agent(rec.vault.clone(), gen, rec.agent.clone()))
+            .and_then(|p| p.auditor);
+        let is_auditor = auditor_opt.as_ref().map(|a| *a == caller).unwrap_or(false);
+        if rec.bonded_instant {
+            // Bonded-instant slashing requires neutral auditor resolution when an auditor is set,
+            // preventing unilateral self-dealing bond drains by the vault owner.
+            if auditor_opt.is_some() {
+                if !is_auditor {
+                    panic!("auditor_required");
+                }
+            } else if caller != rec.vault {
+                panic!("unauthorized");
+            }
+        } else if caller != rec.vault && !is_auditor {
             panic!("unauthorized");
         }
         rec.status = STATUS_DISPUTED;
@@ -491,22 +552,19 @@ impl AgentEscrowModule {
         let mut bond = read_bond(&env, &rec.merchant, &rec.token);
         let mut refund = rec.amount;
         let penalty: i128;
-        if rec.bonded_instant {
-            bond.locked = bond.locked.saturating_sub(rec.amount);
-            bond.staked = bond.staked.saturating_sub(rec.amount);
-            let free = bond.staked.saturating_sub(bond.locked);
-            penalty = calc_penalty(rec.amount, free);
-            bond.staked = bond.staked.saturating_sub(penalty);
-            bond.slashed_total = bond.slashed_total.saturating_add(rec.amount.saturating_add(penalty));
+        if rec.bonded_instant && prev_status == STATUS_OPEN {
+            let locked_total = rec
+                .amount
+                .saturating_add(rec.amount.saturating_mul(SLASH_BPS) / BPS_DENOM);
+            bond.locked = bond.locked.saturating_sub(locked_total);
+            penalty = calc_penalty(rec.amount, locked_total.saturating_sub(rec.amount));
+            let slash_total = rec.amount.saturating_add(penalty);
+            bond.staked = bond.staked.saturating_sub(slash_total);
+            bond.slashed_total = bond.slashed_total.saturating_add(slash_total);
             refund = refund.saturating_add(penalty);
         } else {
-            let free = bond.staked.saturating_sub(bond.locked);
-            penalty = calc_penalty(rec.amount, free);
-            if penalty > 0 {
-                bond.staked = bond.staked.saturating_sub(penalty);
-                bond.slashed_total = bond.slashed_total.saturating_add(penalty);
-                refund = refund.saturating_add(penalty);
-            }
+            // Never slash merchant bond for unbonded or PENDING_AUDITOR escrows — refund principal only.
+            penalty = 0;
         }
         bond.disputed_count = bond.disputed_count.saturating_add(1);
         write_bond(&env, &rec.merchant, &rec.token, &bond);
@@ -550,7 +608,10 @@ impl AgentEscrowModule {
         bond.settled_count = bond.settled_count.saturating_add(1);
         bond.total_volume = bond.total_volume.saturating_add(rec.amount);
         if rec.bonded_instant {
-            bond.locked = bond.locked.saturating_sub(rec.amount);
+            let locked_total = rec
+                .amount
+                .saturating_add(rec.amount.saturating_mul(SLASH_BPS) / BPS_DENOM);
+            bond.locked = bond.locked.saturating_sub(locked_total);
         }
         write_bond(&env, &rec.merchant, &rec.token, &bond);
 
@@ -582,7 +643,10 @@ impl AgentEscrowModule {
     }
 
     pub fn get_agent(env: Env, vault: Address, agent: Address) -> Option<AgentPolicy> {
-        env.storage().persistent().get(&DataKey::Agent(vault, agent))
+        let gen = read_gen(&env, &vault);
+        env.storage()
+            .persistent()
+            .get(&DataKey::Agent(vault, gen, agent))
     }
 
     pub fn get_escrow(env: Env, escrow_id: u64) -> Option<EscrowRecord> {

@@ -43,6 +43,10 @@ mod DataKey {
     pub fn State(vault: Address) -> (u32, Address) {
         (2, vault)
     }
+    #[inline(always)]
+    pub fn TokenState(vault: Address, token: Address) -> (u32, Address, Address) {
+        (3, vault, token)
+    }
 }
 
 fn validate_cfg(window_ledgers: u32, max_tx_count: u32, max_volume: i128, cooldown_ledgers: u32) {
@@ -82,13 +86,24 @@ fn decode_cfg(config: &Bytes) -> VelocityConfig {
     }
 }
 
-fn effective_state(env: &Env, vault: &Address, window_ledgers: u32) -> (u32, u32, i128) {
+fn effective_state_for(
+    env: &Env,
+    vault: &Address,
+    token: Option<&Address>,
+    window_ledgers: u32,
+) -> (u32, u32, i128) {
     let now = env.ledger().sequence();
-    match env
-        .storage()
-        .persistent()
-        .get::<_, VelocityState>(&DataKey::State(vault.clone()))
-    {
+    let stored: Option<VelocityState> = match token {
+        Some(t) => env
+            .storage()
+            .persistent()
+            .get(&DataKey::TokenState(vault.clone(), t.clone())),
+        None => env
+            .storage()
+            .persistent()
+            .get(&DataKey::State(vault.clone())),
+    };
+    match stored {
         Some(s) if now.saturating_sub(s.window_start) < window_ledgers => {
             (s.window_start, s.tx_count, s.volume)
         }
@@ -127,6 +142,18 @@ impl VelocityGuardModule {
         ps.remove(&DataKey::State(vault));
     }
 
+    pub fn extend(env: Env, vault: Address) {
+        let ps = env.storage().persistent();
+        let ckey = DataKey::Config(vault.clone());
+        if ps.has(&ckey) {
+            ps.extend_ttl(&ckey, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        let skey = DataKey::State(vault);
+        if ps.has(&skey) {
+            ps.extend_ttl(&skey, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+    }
+
     pub fn set_config(
         env: Env,
         vault: Address,
@@ -159,6 +186,12 @@ impl VelocityGuardModule {
         env.storage().persistent().get(&DataKey::State(vault))
     }
 
+    pub fn get_token_state(env: Env, vault: Address, token: Address) -> Option<VelocityState> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::TokenState(vault, token))
+    }
+
     pub fn pre_check(
         env: Env,
         vault: Address,
@@ -170,9 +203,11 @@ impl VelocityGuardModule {
         }
         let cfg: VelocityConfig = match env.storage().persistent().get(&DataKey::Config(vault.clone())) {
             Some(c) => c,
-            None => return PolicyVerdict::Allow,
+            // Fail closed if velocity config is missing/archived.
+            None => return PolicyVerdict::RequireStepUp(AUTH_TIER_PQ),
         };
-        let (_, tx_count, volume) = effective_state(&env, &vault, cfg.window_ledgers);
+        let (_, tx_count, volume) =
+            effective_state_for(&env, &vault, action.token.as_ref(), cfg.window_ledgers);
         if tx_count.saturating_add(1) > cfg.max_tx_count {
             return PolicyVerdict::RequireStepUp(AUTH_TIER_PQ);
         }
@@ -195,9 +230,25 @@ impl VelocityGuardModule {
             Some(c) => c,
             None => return,
         };
-        let (win_start, tx_count, volume) = effective_state(&env, &vault, cfg.window_ledgers);
-        let key = DataKey::State(vault);
         let ps = env.storage().persistent();
+        if let Some(ref tok) = action.token {
+            let (win_start, tx_count, volume) =
+                effective_state_for(&env, &vault, Some(tok), cfg.window_ledgers);
+            let tkey = DataKey::TokenState(vault.clone(), tok.clone());
+            ps.set(
+                &tkey,
+                &VelocityState {
+                    window_start: win_start,
+                    tx_count: tx_count.saturating_add(1),
+                    volume: volume.saturating_add(action.amount),
+                },
+            );
+            ps.extend_ttl(&tkey, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        // Keep legacy aggregate State updated for backwards-compatible inspection.
+        let (win_start, tx_count, volume) =
+            effective_state_for(&env, &vault, None, cfg.window_ledgers);
+        let key = DataKey::State(vault);
         ps.set(
             &key,
             &VelocityState {

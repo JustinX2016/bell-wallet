@@ -125,7 +125,6 @@ const jsTargets = [
   path.join(webDir, "claim.js"),
   path.join(webDir, "x402.js"),
   path.join(webDir, "qr-uri.js"),
-  path.join(webDir, "wallet.js"),
   path.join(webDir, "crypto-ux.js"),
   path.join(webDir, "bip39-stellar.js"),
   path.join(webDir, "soroban-client.js"),
@@ -137,7 +136,7 @@ for (const f of jsTargets) {
   const src = readFileSync(f, "utf8");
   assert.ok(!/\beval\s*\(/.test(src), `eval() found in ${f}`);
   assert.ok(!/\bnew\s+Function\s*\(/.test(src), `new Function() found in ${f}`);
-  assert.ok(!/\.innerHTML\s*=/.test(src) || f.endsWith("wallet.js"), `unexpected .innerHTML assignment in ${f}`);
+  assert.ok(!/\.innerHTML\s*=/.test(src), `unexpected .innerHTML assignment in ${f}`);
   assert.ok(!/\bnew\s+(?:sdk|getSdk)\s*\(\)\./.test(src), `JS operator-precedence bug (new sdk().X) found in ${f}`);
 }
 // Verify Extension v4.0 architecture, security invariants, zero bloat & exact Rust field names
@@ -199,8 +198,8 @@ for (const f of jsTargets) {
   assert.equal(assessApprovalRisk({ method: "requestAccess", origin: "https://bell.astroteam.site" }).level, "SAFE");
   assert.equal(assessApprovalRisk({ method: "signTransaction", origin: "http://evil.example", preview: { operations: [{ type: "accountMerge" }] } }).level, "DANGER");
   assert.equal(assessApprovalRisk({ method: "signMessage", origin: "https://xn--stllar-abc.example" }).level, "DANGER");
-  // v4.5.0+: verify zero native dialogs in claim.js, x402.js and wallet.js
-  for (const webJs of ["claim.js", "x402.js", "wallet.js"]) {
+  // v4.5.0+: verify zero native dialogs in claim.js and x402.js
+  for (const webJs of ["claim.js", "x402.js"]) {
     const ws = readFileSync(path.join(webDir, webJs), "utf8");
     assert.ok(!/\bwindow\.(?:prompt|alert|confirm)\s*\(/.test(ws), `blocking browser dialog found in web/${webJs}`);
   }
@@ -209,7 +208,7 @@ for (const f of jsTargets) {
   const x402Js = readFileSync(path.join(webDir, "x402.js"), "utf8");
   assert.ok(!/\.innerHTML\s*=/.test(x402Js), "web/x402.js must have zero .innerHTML assignments");
   assert.ok(existsSync(path.join(webDir, "tokens.css")), "missing shared web/tokens.css");
-  for (const cssFile of ["landing.css", "styles.css", "claim.css", "x402.css", "docs/docs.css", "plugins/plugins.css", "scanner.css"]) {
+  for (const cssFile of ["landing.css", "claim.css", "x402.css", "docs/docs.css", "plugins/plugins.css", "scanner.css"]) {
     assert.ok(!/:root\s*\{/.test(readFileSync(path.join(webDir, cssFile), "utf8")), `duplicate :root found in web/${cssFile}`);
   }
   for (const cssFile of ["popup.css", "onboarding.css"]) {
@@ -291,12 +290,12 @@ assert.ok(!readFileSync(path.join(webDir, "docs", "index.html"), "utf8").include
   console.log(`I18N_PARITY_OK EXTENSION keys=${keys.length}`);
 }
 
-// 7. Verify Standard WebCrypto KDF v5 (PBKDF2-SHA256-600000 + AES-256-GCM + AAD) & v4 Schema
+// 7. Verify Hardened WebCrypto KDF v5 (Memory-Hard 4MB + PBKDF2-SHA256-600000 + AES-256-GCM + AAD) & v4 Schema
 const st = estimatePasscodeStrength("BellQuantum#2026!");
 assert.equal(st.score, 4, "expected strong passphrase score 4");
 const encV5 = await encryptPayload({ walletId: "CTEST", secret: "pq-ok" }, "BellQuantum#2026!");
 assert.equal(encV5.format, "bell-wallet-key-v5");
-assert.equal(encV5.kdf, "PBKDF2-SHA256-600000");
+assert.equal(encV5.kdf, "MEMHARD-4MB-PBKDF2-SHA256-600000-V5");
 assert.equal(encV5.aad, "bell-aad-v1", "v5 bundles must bind AES-GCM AAD metadata");
 const decV5 = await decryptPayload(encV5, "BellQuantum#2026!");
 assert.equal(decV5.secret, "pq-ok");

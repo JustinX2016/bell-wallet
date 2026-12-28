@@ -1163,6 +1163,26 @@
         </div>
       </div>
 
+      <div id="vos-ops-card" class="card stagger-3">
+        <h3 data-i18n="vos_ops_h">Vault OS Funding, Caps &amp; Cold Signer</h3>
+        <div class="grid2">
+          <div class="field"><label for="vos-dep-amt" data-i18n="vos_dep_lbl">Deposit (XLM)</label><input id="vos-dep-amt" type="number" min="0.1" step="0.5" value="2"></div>
+          <div class="field vos-align-end"><button type="button" id="btn-vos-deposit" class="btn secondary pill-btn sm full" data-i18n="vos_btn_deposit">Deposit XLM</button></div>
+        </div>
+        <div class="cap-divider mt-sm">
+          <div class="field"><label for="vos-cap-mod" data-i18n="vos_cap_mod_lbl">Module Contract (C…)</label><input id="vos-cap-mod" type="text" placeholder="C… module ID" data-i18n-ph="vos_cap_mod_ph" spellcheck="false"></div>
+          <div class="grid2">
+            <div class="field"><label for="vos-cap-xlm" data-i18n="vos_cap_xlm_lbl">24h Cap (XLM)</label><input id="vos-cap-xlm" type="number" min="0" step="1" value="10"></div>
+            <div class="field vos-align-end"><button type="button" id="btn-vos-set-cap" class="btn secondary pill-btn sm full" data-i18n="vos_btn_set_cap">Set Spend Cap</button></div>
+          </div>
+        </div>
+        <div class="cap-divider mt-sm">
+          <div class="field"><label for="vos-cs-in" data-i18n="vos_cs_lbl">Import Cold Signer JSON / bcs2: Frames</label><textarea id="vos-cs-in" rows="3" spellcheck="false" placeholder='Paste signed JSON or bcs2:1/N:... lines' data-i18n-ph="vos_cs_ph"></textarea></div>
+          <button type="button" id="btn-vos-cs-import" class="btn ghost pill-btn sm full" data-i18n="vos_btn_cs_import">Verify Cold Signature</button>
+          <div id="vos-cs-preview" class="pf-box hidden mt-sm"></div>
+        </div>
+      </div>
+
       <div class="card stagger-3">
         <h3 data-i18n="vos_custom_h">Inspect &amp; Install Custom Plugin</h3>
         <div class="field"><input id="vos-custom-addr" type="text" placeholder="Plugin Contract ID (C…)" data-i18n-ph="vos_custom_ph" spellcheck="false"></div>

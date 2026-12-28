@@ -2656,6 +2656,10 @@ h1, h2, h3, h4, button, input, select, textarea,
   gap: 6px;
   margin-top: 8px;
 }
+.vos-align-end {
+  display: flex;
+  align-items: flex-end;
+}
 .vos-config-box {
   padding: 10px;
   border-radius: 12px;

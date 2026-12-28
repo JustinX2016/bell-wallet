@@ -9,9 +9,11 @@ use bell_vault_sdk::{
 use soroban_sdk::{Address, Bytes, BytesN, Env, Vec};
 
 use crate::storage::{
-    auth_owner_or_pq, bump, enter_exec, exit_exec, find_module, push_i128, push_u32, read_modules,
-    read_owner, read_u32_or, strkey_bytes, write_modules, DataKey, ModuleInstalled, ModuleToggled,
-    ModuleUninstalled, ACT_INSTALL_MOD, ACT_SET_MOD_CAP, ACT_SET_MOD_ENABLED, ACT_UNINSTALL_MOD,
+    auth_owner_or_pq, bump, enter_exec, exit_exec, find_module, push_i128, push_u32,
+    read_module_gen, read_modules, read_owner, read_u32_or, require_not_frozen, strkey_bytes,
+    write_modules, DataKey, ModuleInstalled, ModuleToggled, ModuleUninstalled,
+    ACT_CANCEL_MOD_INSTALL, ACT_INSTALL_MOD, ACT_SET_MOD_CAP, ACT_SET_MOD_ENABLED,
+    ACT_UNINSTALL_MOD,
 };
 
 fn validate_and_install(env: &Env, module: Address, granted_caps: u32, config: Bytes) {
@@ -85,6 +87,7 @@ pub fn install_module(
     config: Bytes,
     sig_mldsa: Option<BytesN<2420>>,
 ) {
+    require_not_frozen(env);
     let has_pq = env.storage().instance().has(&DataKey::MldsaPk);
     if !has_pq && read_u32_or(env, DataKey::ModuleTimelock, 0) > 0 {
         panic!("use_propose");
@@ -101,6 +104,7 @@ pub fn propose_module_install(
     config: Bytes,
     sig_mldsa: Option<BytesN<2420>>,
 ) -> u32 {
+    require_not_frozen(env);
     let p = install_payload(&module, granted_caps, &config);
     auth_owner_or_pq(env, ACT_INSTALL_MOD, &p, sig_mldsa);
     if module == env.current_contract_address() {
@@ -135,7 +139,7 @@ pub fn cancel_module_install(env: &Env, sig_mldsa: Option<BytesN<2420>>) {
         panic!("no_pending_mod");
     }
     if sig_mldsa.is_some() {
-        auth_owner_or_pq(env, ACT_UNINSTALL_MOD, &Bytes::new(env), sig_mldsa);
+        auth_owner_or_pq(env, ACT_CANCEL_MOD_INSTALL, &Bytes::new(env), sig_mldsa);
     } else {
         read_owner(env).require_auth();
     }
@@ -144,6 +148,7 @@ pub fn cancel_module_install(env: &Env, sig_mldsa: Option<BytesN<2420>>) {
 }
 
 pub fn execute_module_install(env: &Env) {
+    require_not_frozen(env);
     let store = env.storage().instance();
     let pi: PendingModuleInstall = store
         .get(&DataKey::PendingInstall)
@@ -161,14 +166,11 @@ pub fn set_module_enabled(
     enabled: bool,
     sig_mldsa: Option<BytesN<2420>>,
 ) {
-    if enabled {
-        let mut p = strkey_bytes(&module);
-        p.extend_from_slice(&[1u8]);
-        auth_owner_or_pq(env, ACT_SET_MOD_ENABLED, &p, sig_mldsa);
-    } else {
-        // Owner can always disable a module immediately for rapid incident response.
-        read_owner(env).require_auth();
-    }
+    require_not_frozen(env);
+    let mut p = strkey_bytes(&module);
+    p.extend_from_slice(&[if enabled { 1u8 } else { 0u8 }]);
+    // Require PQ whenever PQ shield is armed so classical key cannot silently disable policies/guardians.
+    auth_owner_or_pq(env, ACT_SET_MOD_ENABLED, &p, sig_mldsa);
     let (idx, mut m) = find_module(env, &module).unwrap_or_else(|| panic!("no_mod"));
     m.enabled = enabled;
     let mut mods = read_modules(env);
@@ -184,6 +186,9 @@ pub fn uninstall_module(
     emergency: bool,
     sig_mldsa: Option<BytesN<2420>>,
 ) {
+    if !emergency {
+        require_not_frozen(env);
+    }
     let mut p = strkey_bytes(&module);
     p.extend_from_slice(&[if emergency { 1u8 } else { 0u8 }]);
     auth_owner_or_pq(env, ACT_UNINSTALL_MOD, &p, sig_mldsa);
@@ -191,6 +196,12 @@ pub fn uninstall_module(
     let mut mods = read_modules(env);
     mods.remove(idx);
     write_modules(env, &mods);
+    // Bump generation so reinstalling this module never inherits stale ModuleSpendCap entries (M-06).
+    let next_gen = read_module_gen(env, &module).wrapping_add(1);
+    let gkey = DataKey::ModuleGen(module.clone());
+    let ps = env.storage().persistent();
+    ps.set(&gkey, &next_gen);
+    ps.extend_ttl(&gkey, TTL_THRESHOLD, TTL_EXTEND_TO);
     if !emergency {
         let me = env.current_contract_address();
         enter_exec(env);
@@ -209,6 +220,7 @@ pub fn set_module_spend_cap(
     window_ledgers: u32,
     sig_mldsa: Option<BytesN<2420>>,
 ) {
+    require_not_frozen(env);
     if limit < 0 || (limit > 0 && window_ledgers == 0) {
         panic!("cap_cfg");
     }
@@ -220,7 +232,8 @@ pub fn set_module_spend_cap(
     if find_module(env, &module).is_none() {
         panic!("no_mod");
     }
-    let key = DataKey::ModuleCap(module, token);
+    let gen = read_module_gen(env, &module);
+    let key = DataKey::ModuleCap(module, gen, token);
     let ps = env.storage().persistent();
     if limit == 0 {
         ps.remove(&key);
@@ -248,9 +261,10 @@ pub fn list_modules(env: &Env) -> Vec<InstalledModule> {
 }
 
 pub fn get_module_spend_cap(env: &Env, module: Address, token: Address) -> Option<ModuleSpendCap> {
+    let gen = read_module_gen(env, &module);
     env.storage()
         .persistent()
-        .get(&DataKey::ModuleCap(module, token))
+        .get(&DataKey::ModuleCap(module, gen, token))
 }
 
 pub fn get_pending_install(env: &Env) -> Option<PendingModuleInstall> {

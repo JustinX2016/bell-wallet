@@ -498,6 +498,8 @@ el("btn-s4-create").addEventListener("click", async () => {
 
     chosenPasscode = p1;
     await persistAccountAndSession(account, p1);
+    pqSeed.fill?.(0);
+    if (pq?.secretKey?.fill) pq.secretKey.fill(0);
     draftMnemonic = "";
     el("ob-pass").value = "";
     el("ob-pass2").value = "";
@@ -537,7 +539,16 @@ el("btn-ob-friendbot").addEventListener("click", async () => {
 // Download Encrypted .bellkey.json Backup
 el("btn-ob-backup").addEventListener("click", async () => {
   if (!createdAccount) return;
+  if (!chosenPasscode) {
+    const st = el("ob-fb-status");
+    if (st) {
+      st.classList.remove("hidden");
+      st.textContent = "Passcode cleared from memory — export backups anytime from Bell Wallet → Settings → Export Backup.";
+    }
+    return;
+  }
   const bundle = await encryptPayload({ version: 4, schemaVersion: 4, accounts: [createdAccount], ...createdAccount }, chosenPasscode);
+  chosenPasscode = "";
   const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   const tag = (createdAccount.walletId || createdAccount.ownerPub || "bell").slice(0, 6);
@@ -546,8 +557,17 @@ el("btn-ob-backup").addEventListener("click", async () => {
   a.click();
 });
 
+// Clear sensitive onboarding RAM before leaving
+function clearOnboardingSecrets() {
+  chosenPasscode = "";
+  draftMnemonic = "";
+  createdAccount = null;
+}
+window.addEventListener("pagehide", clearOnboardingSecrets);
+
 // Open Extension / Close Tab actions on animated Welcome screen
 el("btn-ob-open-ext")?.addEventListener("click", async () => {
+  clearOnboardingSecrets();
   try {
     if (typeof chrome !== "undefined" && chrome.action && typeof chrome.action.openPopup === "function") {
       await chrome.action.openPopup();
@@ -568,6 +588,7 @@ el("btn-ob-open-ext")?.addEventListener("click", async () => {
 });
 
 el("btn-ob-close")?.addEventListener("click", () => {
+  clearOnboardingSecrets();
   try {
     window.close();
   } catch {}

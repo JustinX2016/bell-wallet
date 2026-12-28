@@ -63,7 +63,7 @@ const I18N = {
     nav_claim: "Claim",
     nav_cold: "Cold Signer",
     nav_docs: "Docs",
-    nav_cta: "Add to Chrome",
+    nav_cta: "Download Extension",
     x4_atp_h: "Live Escrow v2 & Merchant Bond Inspector",
     x4_atp_p: "Query the live Testnet x402escrow v2 contract to inspect active escrows, Merchant Bond stakes, 20% fraud slashes, and dispute outcomes.",
     x4_atp_lbl_esc: "Escrow Contract (C…)",
@@ -268,8 +268,8 @@ function renderMcpConfig() {
         transport: "stdio",
         mcpServers: {
           "bell-agent-wallet": {
-            command: "npx",
-            args: ["-y", "bell-agent-mcp"],
+            command: "node",
+            args: ["packages/bell-agent-mcp/src/cli.mjs"],
             env: {
               BELL_WALLET_ID: walletId,
               BELL_ESCROW_ID: DEFAULT_ESCROW_ID,

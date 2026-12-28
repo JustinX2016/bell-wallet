@@ -23,6 +23,7 @@ export const CAP = Object.freeze({
   EXEC_CALL: 1 << 4,
   EMERGENCY_FREEZE: 1 << 5,
   QUEUE_ACTION: 1 << 6,
+  RECOVERY: 1 << 7,
 });
 
 export const CAP_ALL_KNOWN =
@@ -32,7 +33,8 @@ export const CAP_ALL_KNOWN =
   CAP.EXEC_TRANSFER |
   CAP.EXEC_CALL |
   CAP.EMERGENCY_FREEZE |
-  CAP.QUEUE_ACTION;
+  CAP.QUEUE_ACTION |
+  CAP.RECOVERY;
 
 export const AUTH_TIER = Object.freeze({
   MODULE: 1,
@@ -99,10 +101,17 @@ const CAP_META = Object.freeze([
   },
   {
     bit: CAP.QUEUE_ACTION,
-    key: "QUEUE_ACTION",
+    key: "QUEUE",
     risk: "low",
     en: "Queue delayed actions for owner approval",
     vi: "Đưa hành động vào hàng đợi chờ chủ ví duyệt",
+  },
+  {
+    bit: CAP.RECOVERY,
+    key: "RECOVERY",
+    risk: "high",
+    en: "Unfreeze the vault or rotate owner key via approved recovery quorum",
+    vi: "Mở khóa vault hoặc đổi khóa chủ ví qua hội đồng khôi phục hợp lệ",
   },
 ]);
 

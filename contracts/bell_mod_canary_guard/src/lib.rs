@@ -75,6 +75,14 @@ impl CanaryGuardModule {
         env.storage().persistent().remove(&DataKey::Canary(vault));
     }
 
+    pub fn extend(env: Env, vault: Address) {
+        let key = DataKey::Canary(vault);
+        let ps = env.storage().persistent();
+        if ps.has(&key) {
+            ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+    }
+
     pub fn set_canary(env: Env, vault: Address, watcher: Address, armed: bool) {
         vault.require_auth();
         let key = DataKey::Canary(vault);
@@ -106,6 +114,8 @@ impl CanaryGuardModule {
             panic!("disarmed");
         }
         cfg.watcher.require_auth();
+        // Auto-disarm after firing so a compromised watcher cannot repeatedly re-freeze.
+        cfg.armed = false;
         cfg.triggered_count = cfg.triggered_count.saturating_add(1);
         ps.set(&key, &cfg);
         ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);

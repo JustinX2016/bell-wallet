@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://bell.astroteam.site https://horizon-testnet.stellar.org https://soroban-testnet.stellar.org; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://bell.astroteam.site https://horizon-testnet.stellar.org https://soroban-testnet.stellar.org; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bell Wallet · 0-Gas Passkey Signer (FIDO2 P-256)</title>
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
@@ -174,7 +174,8 @@
     <div id="pk-info" class="pk-info hidden">
       <div class="pk-row"><span>Action</span><strong id="pk-act">—</strong></div>
       <div class="pk-row"><span>Wallet</span><strong id="pk-wid">—</strong></div>
-      <div class="pk-row"><span>Details</span><strong id="pk-sum">—</strong></div>
+      <div class="pk-row"><span>Session note</span><strong id="pk-sum">—</strong></div>
+      <div class="pk-row"><span>Challenge</span><strong id="pk-chal" style="font-family:var(--font-mono);font-size:11px">—</strong></div>
     </div>
 
     <div id="pk-actions" class="pk-actions hidden">

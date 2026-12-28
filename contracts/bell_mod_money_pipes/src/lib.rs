@@ -45,9 +45,20 @@ mod DataKey {
         (2, vault)
     }
     #[inline(always)]
-    pub fn Pipe(vault: Address, pipe_id: u64) -> (u32, Address, u64) {
-        (3, vault, pipe_id)
+    pub fn Pipe(vault: Address, gen: u32, pipe_id: u64) -> (u32, Address, u32, u64) {
+        (3, vault, gen, pipe_id)
     }
+    #[inline(always)]
+    pub fn Gen(vault: Address) -> (u32, Address) {
+        (4, vault)
+    }
+}
+
+fn read_gen(env: &Env, vault: &Address) -> u32 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Gen(vault.clone()))
+        .unwrap_or(0u32)
 }
 
 #[contractevent(topics = ["pipe_exec"], data_format = "vec")]
@@ -118,9 +129,30 @@ impl MoneyPipesModule {
 
     pub fn on_uninstall(env: Env, vault: Address) {
         vault.require_auth();
-        env.storage()
-            .persistent()
-            .remove(&DataKey::MinInterval(vault));
+        let ps = env.storage().persistent();
+        ps.remove(&DataKey::MinInterval(vault.clone()));
+        ps.remove(&DataKey::PipeCount(vault.clone()));
+        // Bump generation so prior pipes can never fire if the module is reinstalled.
+        let next_gen = read_gen(&env, &vault).wrapping_add(1);
+        let gkey = DataKey::Gen(vault);
+        ps.set(&gkey, &next_gen);
+        ps.extend_ttl(&gkey, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+
+    pub fn extend(env: Env, vault: Address) {
+        let ps = env.storage().persistent();
+        let mk = DataKey::MinInterval(vault.clone());
+        if ps.has(&mk) {
+            ps.extend_ttl(&mk, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        let ck = DataKey::PipeCount(vault.clone());
+        if ps.has(&ck) {
+            ps.extend_ttl(&ck, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        let gk = DataKey::Gen(vault);
+        if ps.has(&gk) {
+            ps.extend_ttl(&gk, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -142,7 +174,8 @@ impl MoneyPipesModule {
         if amount <= 0 {
             panic!("amount");
         }
-        if keeper_tip < 0 || keeper_tip.saturating_mul(20) > amount {
+        let scaled_tip = keeper_tip.checked_mul(20).unwrap_or_else(|| panic!("tip_cap"));
+        if keeper_tip < 0 || scaled_tip > amount {
             panic!("tip_cap");
         }
         let min_int = read_min_interval(&env, &vault);
@@ -150,6 +183,7 @@ impl MoneyPipesModule {
             panic!("interval");
         }
 
+        let gen = read_gen(&env, &vault);
         let ps = env.storage().persistent();
         let next_id = read_pipe_count(&env, &vault).saturating_add(1);
         let ckey = DataKey::PipeCount(vault.clone());
@@ -165,13 +199,13 @@ impl MoneyPipesModule {
             amount,
             keeper_tip,
             interval_ledgers,
-            next_run_ledger: now,
+            next_run_ledger: now.saturating_add(interval_ledgers),
             runs_completed: 0,
             max_runs,
             enabled: true,
             label,
         };
-        let pkey = DataKey::Pipe(vault, next_id);
+        let pkey = DataKey::Pipe(vault, gen, next_id);
         ps.set(&pkey, &rule);
         ps.extend_ttl(&pkey, TTL_THRESHOLD, TTL_EXTEND_TO);
         next_id
@@ -179,8 +213,9 @@ impl MoneyPipesModule {
 
     pub fn set_pipe_enabled(env: Env, vault: Address, pipe_id: u64, enabled: bool) {
         vault.require_auth();
+        let gen = read_gen(&env, &vault);
         let ps = env.storage().persistent();
-        let pkey = DataKey::Pipe(vault, pipe_id);
+        let pkey = DataKey::Pipe(vault, gen, pipe_id);
         let mut rule: PipeRule = ps.get(&pkey).unwrap_or_else(|| panic!("no_pipe"));
         rule.enabled = enabled;
         ps.set(&pkey, &rule);
@@ -189,8 +224,9 @@ impl MoneyPipesModule {
 
     pub fn delete_pipe(env: Env, vault: Address, pipe_id: u64) {
         vault.require_auth();
+        let gen = read_gen(&env, &vault);
         let ps = env.storage().persistent();
-        let pkey = DataKey::Pipe(vault, pipe_id);
+        let pkey = DataKey::Pipe(vault, gen, pipe_id);
         if !ps.has(&pkey) {
             panic!("no_pipe");
         }
@@ -199,8 +235,9 @@ impl MoneyPipesModule {
 
     pub fn trigger_pipe(env: Env, vault: Address, pipe_id: u64, keeper: Address) -> u32 {
         keeper.require_auth();
+        let gen = read_gen(&env, &vault);
         let ps = env.storage().persistent();
-        let pkey = DataKey::Pipe(vault.clone(), pipe_id);
+        let pkey = DataKey::Pipe(vault.clone(), gen, pipe_id);
         let mut rule: PipeRule = ps.get(&pkey).unwrap_or_else(|| panic!("no_pipe"));
         if !rule.enabled {
             panic!("pipe_off");
@@ -269,9 +306,10 @@ impl MoneyPipesModule {
     }
 
     pub fn get_pipe(env: Env, vault: Address, pipe_id: u64) -> Option<PipeRule> {
+        let gen = read_gen(&env, &vault);
         env.storage()
             .persistent()
-            .get(&DataKey::Pipe(vault, pipe_id))
+            .get(&DataKey::Pipe(vault, gen, pipe_id))
     }
 
     pub fn get_pipe_count(env: Env, vault: Address) -> u64 {
@@ -284,15 +322,19 @@ impl MoneyPipesModule {
         if cap == 0 {
             return out;
         }
+        let gen = read_gen(&env, &vault);
         let total = read_pipe_count(&env, &vault);
         let first = if start == 0 { 1u64 } else { start };
         let ps = env.storage().persistent();
         let mut id = first;
-        while id <= total && out.len() < cap {
-            if let Some(rule) = ps.get::<_, PipeRule>(&DataKey::Pipe(vault.clone(), id)) {
+        let mut scanned: u32 = 0;
+        const MAX_SCAN: u32 = 64;
+        while id <= total && out.len() < cap && scanned < MAX_SCAN {
+            if let Some(rule) = ps.get::<_, PipeRule>(&DataKey::Pipe(vault.clone(), gen, id)) {
                 out.push_back(rule);
             }
             id = id.saturating_add(1);
+            scanned = scanned.saturating_add(1);
         }
         out
     }

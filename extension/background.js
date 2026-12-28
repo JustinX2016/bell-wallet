@@ -56,12 +56,28 @@ let passkeyPollSid = "";
 
 function isTrustedExtensionSender(sender) {
   const extPrefix = chrome.runtime.getURL("");
+  const senderUrl = String((sender && sender.url) || "");
   return Boolean(
     sender
     && sender.id === chrome.runtime.id
-    && (!sender.url || String(sender.url).startsWith(extPrefix))
-    && (!sender.tab || String(sender.url || sender.tab.url || "").startsWith(extPrefix)),
+    && senderUrl.startsWith(extPrefix)
+    && (!sender.tab || String(sender.tab.url || senderUrl).startsWith(extPrefix)),
   );
+}
+
+function isTrustedPasskeyBridgeUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || ""));
+    return u.origin === PASSKEY_BRIDGE_API
+      && (u.pathname === "/wallet/p.html" || u.pathname === "/p.html");
+  } catch {
+    return false;
+  }
+}
+
+async function sha256HexStr(input) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(input || "")));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 // NEVER persist mnemonic, pqSkHex, pqSeedHex, or pqEncryptedVault inside chrome.storage.session!
@@ -453,7 +469,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg.type === "EXT_GET_SIGNING_SECRET") {
         const entry = pendingApprovals.get(String(msg.reqId || ""));
         if (!entry) { sendResponse({ ok: false, error: "Request expired or not found" }); return; }
-        if (entry.method !== "signTransaction" && entry.method !== "signMessage") {
+        if (entry.method !== "signTransaction" && entry.method !== "signMessage" && entry.method !== "signAuthEntry") {
           sendResponse({ ok: false, error: "No signing secret required for this request" });
           return;
         }
@@ -486,6 +502,39 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return;
       }
 
+      if (msg.type === "EXT_TRIGGER_DURESS_LOCK") {
+        const vaultId = String(msg.vaultId || "").trim();
+        const duressSecret = String(msg.duressSecret || "").trim();
+        const watchdogAlert = msg.watchdogAlert !== false;
+        const dNet = NETWORK_DETAILS[msg.network === "mainnet" ? "mainnet" : "testnet"];
+        // Fire silently in worker lifecycle so closing the popup cannot abort watchdog registration
+        (async () => {
+          if (vaultId && /^C[A-Z2-7]{55}$/.test(vaultId) && watchdogAlert) {
+            await fetch(`${PASSKEY_BRIDGE_API}/api/watchdog/register`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ vaultId, autoExtend: true, network: dNet.id }),
+            }).catch(() => {});
+          }
+          if (msg.signedLockXdr && typeof msg.signedLockXdr === "string") {
+            await fetch(dNet.rpc, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                jsonrpc: "2.0",
+                id: 1,
+                method: "sendTransaction",
+                params: { transaction: msg.signedLockXdr },
+              }),
+            }).catch(() => {});
+          }
+          // Intentionally avoid retaining duressSecret in worker memory
+          void duressSecret;
+        })();
+        sendResponse({ ok: true });
+        return;
+      }
+
       if (msg.type === "EXT_PASSKEY_START") {
         stopPasskeyPolling();
         const prev = await readPasskeyBridgeState();
@@ -496,6 +545,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             body: JSON.stringify({ creatorToken: prev.creatorToken || "" }),
           }).catch(() => {});
         }
+        const submitSecret = secureReqId();
+        const submitSecretHash = await sha256HexStr(submitSecret);
         const r = await fetch(`${PASSKEY_BRIDGE_API}/api/passkey-bridge/create`, {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -506,25 +557,33 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             credIdHex: String(msg.credIdHex || ""),
             label: String(msg.label || "Bell Wallet").slice(0, 64),
             summary: String(msg.summary || "").slice(0, 160),
+            submitSecretHash,
           }),
         });
         const d = await r.json().catch(() => ({}));
-        if (!r.ok || !d.ok || !d.sid) {
-          sendResponse({ ok: false, error: d.error || "Could not start Passkey session" });
+        if (!r.ok || !d.ok || !d.sid || !isTrustedPasskeyBridgeUrl(d.url)) {
+          sendResponse({ ok: false, error: d.error || "Invalid Passkey bridge session URL" });
           return;
         }
-        const hybridUrl = `${d.url}&hybrid=1`;
+        const baseParsed = new URL(d.url);
+        baseParsed.hash = `k=${submitSecret}`;
+        const securedUrl = baseParsed.toString();
+        const hybridParsed = new URL(d.url);
+        hybridParsed.searchParams.set("hybrid", "1");
+        hybridParsed.hash = `k=${submitSecret}`;
+        const hybridUrl = hybridParsed.toString();
         const bridgeState = await writePasskeyBridgeState({
           sid: d.sid,
           // v4.1.0: creator token proves we own this bridge session (required to cancel it).
           creatorToken: String(d.creatorToken || ""),
+          submitSecretHash,
           action: String(msg.action || ""),
           walletId: String(msg.walletId || ""),
           challengeHex: String(msg.challengeHex || ""),
           credIdHex: String(msg.credIdHex || ""),
           label: String(msg.label || "Bell Wallet").slice(0, 64),
           summary: String(msg.summary || "").slice(0, 160),
-          url: d.url,
+          url: securedUrl,
           hybridUrl,
           status: "pending",
           result: null,
@@ -606,9 +665,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const approved = await getApprovedOrigins();
       const netInfo = await getActiveNetwork();
       const originMeta = approved[origin];
-      // v4.1.0: a connection is only trusted on the network it was approved on.
+      // v4.1.0 / v4.7.1: a connection is only trusted on the network it was approved on.
+      // Legacy records without `.network` are restricted strictly to Testnet (never auto-trusted on Mainnet).
       const isTrustedSite = Boolean(originMeta)
-        && (!originMeta.network || originMeta.network === netInfo.id);
+        && (originMeta.network === netInfo.id || (!originMeta.network && netInfo.id === "testnet"));
 
       if (method === "getNetwork" || method === "getNetworkDetails") {
         sendResponse({ ok: true, result: netInfo });
@@ -621,7 +681,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (method === "getAddress" || method === "getWalletState") {
         if (!isTrustedSite) { sendResponse({ ok: false, error: "Origin not connected. Call bellWallet.requestAccess() first." }); return; }
         if (!activeWallet) { sendResponse({ ok: false, error: "Bell Wallet is locked. Open the extension popup to unlock." }); return; }
-        await resetAutoLock();
         sendResponse({
           ok: true,
           result: {

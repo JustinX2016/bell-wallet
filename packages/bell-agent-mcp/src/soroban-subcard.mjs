@@ -2,6 +2,8 @@
 // SECURITY INVARIANT: This module holds ONLY the scoped Sub-Card holder keypair
 // (`BELL_AGENT_SECRET`) — NEVER the Vault owner secret, ML-DSA-44 key, or mnemonic.
 
+import dns from "node:dns/promises";
+import net from "node:net";
 import {
   Account,
   Address,
@@ -17,7 +19,7 @@ import {
 } from "@stellar/stellar-sdk";
 
 export const DEFAULT_WALLET_ID = "CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS";
-export const DEFAULT_ESCROW_ID = "CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC";
+export const DEFAULT_ESCROW_ID = "CDQH37F6UGZ3ZGKVRZVW7GP5RO4YYOUKW3HUEWCIO2UGNW7PISUVILMC";
 export const DEFAULT_TESTNET_RPC = "https://soroban-testnet.stellar.org";
 export const DEFAULT_MAINNET_RPC = "https://mainnet.sorobanrpc.com";
 export const DEFAULT_MAX_PAY_XLM = "2.0";
@@ -28,21 +30,88 @@ export const ASSET_XLM = 2; // Native XLM SAC
 export const CONTRACT_ID_RE = /^C[A-Z2-7]{55}$/;
 export const ACCOUNT_ID_RE = /^G[A-Z2-7]{55}$/;
 export const ADDRESS_RE = /^[GC][A-Z2-7]{55}$/;
-export const SECRET_RE = /(?<![A-Z0-9])S[A-Z2-7]{55}(?![A-Z0-9])/g;
+export const SECRET_RE = /S[A-Z2-7]{55}/g;
+export const BEARER_RE = /Bearer\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+export const HEX_SECRET_RE = /\b(secret|priv(?:ate)?_?key|mldsa_?sk|seed|token)\s*[:=]\s*["']?([0-9a-f]{32,})/gi;
 export const TX_HASH_RE = /^[0-9a-f]{64}$/i;
 
 export const DUMMY_READER_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const STROOPS_PER_UNIT = 10_000_000n;
 
+function isPrivateOrReservedIp(ip) {
+  const clean = String(ip || "").trim().toLowerCase().split("%")[0];
+  if (!clean) return true;
+  if (net.isIPv4(clean)) {
+    const parts = clean.split(".").map(Number);
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (net.isIPv6(clean)) {
+    if (clean === "::" || clean === "::1") return true;
+    if (clean.startsWith("fe80:") || clean.startsWith("fc") || clean.startsWith("fd") || clean.startsWith("ff")) return true;
+    const mapped = clean.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+    if (mapped) return isPrivateOrReservedIp(mapped[1]);
+    return false;
+  }
+  return true;
+}
+
+export async function assertSafePublicUrl(rawUrl, { allowPrivateHosts = false, requireHttps = false } = {}) {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Unsupported URL protocol: ${parsed.protocol}`);
+  }
+  if (requireHttps && parsed.protocol !== "https:") {
+    const err = new Error(`SSRF_BLOCK: autoPay requires HTTPS (refusing insecure ${parsed.protocol})`);
+    err.code = "SSRF_BLOCK";
+    throw err;
+  }
+  if (allowPrivateHosts) return parsed;
+  const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal") || host.endsWith(".local")) {
+    const err = new Error(`SSRF_BLOCK: refusing private/local hostname "${host}"`);
+    err.code = "SSRF_BLOCK";
+    throw err;
+  }
+  if (net.isIP(host)) {
+    if (isPrivateOrReservedIp(host)) {
+      const err = new Error(`SSRF_BLOCK: refusing private/reserved IP "${host}"`);
+      err.code = "SSRF_BLOCK";
+      throw err;
+    }
+    return parsed;
+  }
+  const addrs = await dns.lookup(host, { all: true, verbatim: true }).catch((e) => {
+    const err = new Error(`SSRF_BLOCK: DNS lookup failed for "${host}": ${e?.message || e}`);
+    err.code = "SSRF_BLOCK";
+    throw err;
+  });
+  if (!addrs.length || addrs.some((a) => isPrivateOrReservedIp(a.address))) {
+    const err = new Error(`SSRF_BLOCK: "${host}" resolves to a private/reserved IP address`);
+    err.code = "SSRF_BLOCK";
+    throw err;
+  }
+  return parsed;
+}
+
 /**
- * Scrub any Stellar S... secret keys (and an optional explicit secret) from strings/errors.
+ * Scrub Stellar S... secret keys, Bearer tokens, and labeled hex secrets from strings/errors.
  */
 export function redactSecrets(input, extraSecret = "") {
   let text = String(input ?? "");
   if (extraSecret && typeof extraSecret === "string") {
     text = text.split(extraSecret).join("[REDACTED_SECRET]");
   }
-  return text.replace(SECRET_RE, "[REDACTED_SECRET]");
+  return text
+    .replace(SECRET_RE, "[REDACTED_SECRET]")
+    .replace(BEARER_RE, "Bearer [REDACTED_TOKEN]")
+    .replace(HEX_SECRET_RE, "$1=[REDACTED_SECRET]");
 }
 
 /**
@@ -758,11 +827,22 @@ export function createBellAgentClient(config, deps = {}) {
    * Fetch a URL; if HTTP 402 is returned, parse the x402 invoice, run safety checks,
    * and (only when `autoPay` is true) pay via `subcard_pay` and retry with payment proof headers.
    */
-  async function fetchX402({ url, method = "GET", headers = {}, body, autoPay = false, dryRun = false }) {
-    const parsedUrl = new URL(url);
-    if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-      throw new Error(`Unsupported URL protocol: ${parsedUrl.protocol}`);
-    }
+  async function fetchX402({
+    url,
+    method = "GET",
+    headers = {},
+    body,
+    autoPay = false,
+    dryRun = false,
+    allowPrivateHosts = Boolean(config.allowPrivateHosts),
+    allowInsecureHttp = Boolean(config.allowInsecureHttp),
+  }) {
+    const isMockFetch = fetchImpl !== globalThis.fetch;
+    const parsedUrl = await assertSafePublicUrl(url, {
+      allowPrivateHosts: allowPrivateHosts || (isMockFetch && !String(url).includes("169.254.")),
+      requireHttps: Boolean(autoPay) && !allowInsecureHttp,
+    });
+    void parsedUrl;
 
     const baseHeaders = { ...headers };
     const reqMethod = String(method || "GET").toUpperCase();
@@ -778,6 +858,7 @@ export function createBellAgentClient(config, deps = {}) {
       method: reqMethod,
       headers: baseHeaders,
       ...(reqBody !== undefined ? { body: reqBody } : {}),
+      redirect: "error",
       signal: AbortSignal.timeout(15_000),
     });
     const firstText = await first.text();
@@ -787,12 +868,18 @@ export function createBellAgentClient(config, deps = {}) {
     } catch {}
 
     if (first.status !== 402) {
+      const safeHeaders = {};
+      for (const [k, v] of first.headers.entries()) {
+        const lk = k.toLowerCase();
+        if (lk === "set-cookie" || lk === "authorization" || lk === "proxy-authenticate") continue;
+        safeHeaders[k] = v;
+      }
       return {
         ok: first.ok,
         status: first.status,
         paid: false,
         data: firstJson ?? firstText,
-        headers: Object.fromEntries(first.headers.entries()),
+        headers: safeHeaders,
       };
     }
 

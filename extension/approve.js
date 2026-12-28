@@ -37,9 +37,10 @@ function describeAsset(asset) {
   } catch { return "unknown"; }
 }
 
-/** v4.1.0: full, honest operation preview (asset, source, memo, fee-bump, dangerous ops). */
+/** v4.1.0 / v4.7.1: full, honest operation preview (asset, source, memo, fee-bump sponsor/fee, dangerous ops). */
 function describeTx(tx) {
   try {
+    const isFeeBump = Boolean(tx.innerTransaction);
     const inner = tx.innerTransaction || tx;
     const operations = (inner.operations || []).map((o) => {
       try {
@@ -50,7 +51,19 @@ function describeTx(tx) {
         if (asset) out.asset = asset;
         if (o.type === "setOptions") out.dangerous = "CHANGES SIGNERS / THRESHOLDS / MASTER WEIGHT";
         if (o.type === "accountMerge") out.dangerous = "MERGES ACCOUNT — 100% OF FUNDS LEAVE";
-        if (o.type === "invokeHostFunction") out.note = "Soroban contract invocation (arbitrary contract logic)";
+        if (o.type === "clawback" || o.type === "clawbackClaimableBalance") out.dangerous = "CLAWS BACK ASSET BALANCE";
+        if (String(o.type).startsWith("revoke")) out.dangerous = "REVOKES LEDGER SPONSORSHIP";
+        if (o.type === "invokeHostFunction") {
+          out.note = "Soroban contract invocation (arbitrary contract logic)";
+          try {
+            const cf = o.func?.invokeContract?.();
+            if (cf) {
+              out.contractId = window.StellarSdk.Address.fromScAddress(cf.contractAddress()).toString();
+              out.functionName = cf.functionName().toString("utf8");
+              out.args = (cf.args() || []).map(safeScValToJs);
+            }
+          } catch { /* non-invokeContract host fn */ }
+        }
         if (o.type === "changeTrust") out.note = "Adds/removes a trustline";
         if (o.type === "payment" || o.type === "createAccount") out.note = "Moves funds";
         return out;
@@ -61,7 +74,8 @@ function describeTx(tx) {
       network: `${activeNet.label} (${activeNet.network})`,
       source: inner.source,
       fee: String(inner.fee ?? ""),
-      feeBump: tx.innerTransaction ? "YES — fee-bump wrapper present" : "no",
+      feeBump: isFeeBump ? "YES — fee-bump wrapper present" : "no",
+      ...(isFeeBump ? { feeBumpFee: String(tx.fee ?? ""), feeSource: String(tx.feeSource ?? "") } : {}),
       timeBounds: inner.timeBounds || null,
       memo,
       operations,
@@ -100,6 +114,8 @@ function renderRiskRadar(input) {
     walletId: WALLET_CONFIG.walletId,
     nativeSac: WALLET_CONFIG.nativeSac,
     circleUsdcSac: WALLET_CONFIG.circleUsdcSac,
+    swapRouterId: WALLET_CONFIG.swapRouterId,
+    yieldPoolId: WALLET_CONFIG.yieldPoolId,
     kernelId: WALLET_CONFIG.vaultOs?.kernelId,
     registryId: WALLET_CONFIG.vaultOs?.registryId,
     adaptive: WALLET_CONFIG.vaultOs?.modules?.adaptivePolicy?.id,
@@ -108,6 +124,8 @@ function renderRiskRadar(input) {
     passkey: WALLET_CONFIG.vaultOs?.modules?.passkeyValidator?.id,
     velocity: WALLET_CONFIG.vaultOs?.modules?.velocityGuard?.id,
     gasSponsor: WALLET_CONFIG.vaultOs?.modules?.gasSponsor?.id,
+    moneyPipes: WALLET_CONFIG.vaultOs?.modules?.moneyPipes?.id,
+    socialRecovery: WALLET_CONFIG.vaultOs?.modules?.socialRecovery?.id,
   };
   const res = assessApprovalRisk({ ...input, knownContracts: known });
   box.classList.remove("hidden", "is-safe", "is-caution", "is-danger");
@@ -260,7 +278,7 @@ function init() {
       el("btn-approve").textContent = "Sign TX";
       const hasSorobanOp = (preview.operations || []).some((o) => o.type === "invokeHostFunction");
       if (hasSorobanOp && wallet && !wallet.frozen) {
-        simulateSorobanPreview(decoded, xdrStr).catch(() => {});
+        simulateSorobanPreview(decoded, xdrStr, preview).catch(() => {});
       }
     } else if (pending.method === "signAuthEntry") {
       el("req-action-title").textContent = "Sign Soroban Auth Entry (SEP-43)";
@@ -276,9 +294,19 @@ function init() {
         return;
       }
       const entryB64 = String(pending.params?.entryPreimageXdr || pending.params?.authEntryXdr || "");
-      const parsedEntry = describeAuthEntry(entryB64);
+      const parsedEntry = await describeAuthEntry(entryB64);
       el("req-payload").textContent = JSON.stringify(parsedEntry, null, 2);
       renderRiskRadar({ method: "signAuthEntry", origin: pending.origin, network: activeNet.id, authEntry: parsedEntry });
+      if (!parsedEntry.parsed || parsedEntry.error || parsedEntry.networkMatch === false) {
+        el("req-badge").textContent = parsedEntry.networkMatch === false ? "NETWORK BLOCK" : "UNDECODABLE";
+        el("guard-status").textContent = parsedEntry.networkMatch === false
+          ? "BLOCKED · Auth Entry Network ID Mismatch"
+          : "BLOCKED · Invalid Soroban Auth Entry";
+        el("guard-status").className = "is-danger";
+        el("guard-msg").textContent = parsedEntry.error || "Refusing to blind-sign an unverified HashIdPreimage.";
+        el("btn-approve").disabled = true;
+        return;
+      }
       el("btn-approve").textContent = "Sign Auth Entry";
     } else if (pending.method === "signMessage") {
       el("req-action-title").textContent = "Sign Message (Ed25519 / ML-DSA-44)";
@@ -359,6 +387,10 @@ el("btn-approve").addEventListener("click", async () => {
       }
       const preimageB64 = String(pending.params?.entryPreimageXdr || pending.params?.authEntryXdr || "").trim();
       if (!preimageB64) throw new Error("Missing auth entry preimage XDR");
+      const check = await describeAuthEntry(preimageB64);
+      if (!check.parsed || check.error || check.networkMatch !== true) {
+        throw new Error(check.error || "Invalid or cross-network Soroban authorization preimage — signing blocked.");
+      }
       const rawBytes = b64ToBytes(preimageB64);
       const hashBuf = new Uint8Array(await crypto.subtle.digest("SHA-256", rawBytes));
       const kp = window.StellarSdk.Keypair.fromSecret(ownerSecret);
@@ -434,33 +466,84 @@ function safeScValToJs(scVal) {
   }
 }
 
-function describeAuthEntry(entryB64) {
-  const out = { network: `${activeNet.label} (${activeNet.network})`, bytes: 0 };
+function decodeInvocationNode(inv, depth = 0) {
+  if (!inv || depth > 8) return null;
+  const node = {};
+  try {
+    const fn = inv.function?.();
+    const cf = fn?.contractFn?.();
+    if (cf) {
+      node.contractId = window.StellarSdk.Address.fromScAddress(cf.contractAddress()).toString();
+      node.functionName = cf.functionName().toString("utf8");
+      node.args = (cf.args() || []).map(safeScValToJs);
+    } else if (fn?.createContractHostFn?.() || fn?.createContractV2HostFn?.()) {
+      node.functionName = "create_contract";
+    } else {
+      node.functionName = fn?.switch?.()?.name || "unknown";
+    }
+  } catch {
+    node.functionName = "unparseable_invocation";
+  }
+  try {
+    const subs = inv.subInvocations?.() || [];
+    if (subs.length) {
+      node.subInvocations = subs.map((s) => decodeInvocationNode(s, depth + 1)).filter(Boolean);
+    }
+  } catch { /* ignore */ }
+  return node;
+}
+
+async function describeAuthEntry(entryB64) {
+  const out = { network: `${activeNet.label} (${activeNet.network})`, bytes: 0, parsed: false };
   if (!entryB64) return { ...out, error: "Empty auth entry preimage" };
   try {
     const raw = b64ToBytes(entryB64);
     out.bytes = raw.length;
-    if (window.StellarSdk?.xdr?.HashIdPreimage) {
-      const pre = window.StellarSdk.xdr.HashIdPreimage.fromXDR(entryB64, "base64");
-      const auth = pre.sorobanAuthorization?.();
-      if (auth) {
-        out.nonce = auth.nonce()?.toString?.() || "";
-        out.signatureExpirationLedger = auth.signatureExpirationLedger?.() || 0;
-        const root = auth.invocation?.()?.function?.()?.contractFn?.();
-        if (root) {
-          out.contractId = window.StellarSdk.Address.fromScAddress(root.contractAddress()).toString();
-          out.functionName = root.functionName().toString("utf8");
-          out.args = (root.args() || []).map(safeScValToJs);
-        }
-      }
+    if (!window.StellarSdk?.xdr?.HashIdPreimage) {
+      return { ...out, error: "Stellar SDK HashIdPreimage decoder unavailable" };
     }
-  } catch {
-    out.note = "Raw SHA-256 auth entry preimage (inspect carefully before signing)";
+    const pre = window.StellarSdk.xdr.HashIdPreimage.fromXDR(entryB64, "base64");
+    const disc = pre.switch?.()?.name || "";
+    if (disc !== "envelopeTypeSorobanAuthorization") {
+      return { ...out, envelopeType: disc, error: `Refusing non-Soroban-Authorization preimage (${disc || "unknown"})` };
+    }
+    const auth = pre.sorobanAuthorization?.();
+    if (!auth) {
+      return { ...out, error: "Missing sorobanAuthorization payload" };
+    }
+    const netIdRaw = auth.networkId?.();
+    const expectedNet = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(activeNet.passphrase)),
+    );
+    const actualNetHex = netIdRaw ? toHex(new Uint8Array(netIdRaw)) : "";
+    const expectedNetHex = toHex(expectedNet);
+    out.networkIdHex = actualNetHex;
+    out.networkMatch = Boolean(actualNetHex && actualNetHex === expectedNetHex);
+    if (!out.networkMatch) {
+      return {
+        ...out,
+        error: `Preimage networkId (${actualNetHex.slice(0, 12)}…) does not match active ${activeNet.label} (${expectedNetHex.slice(0, 12)}…)`,
+      };
+    }
+    out.nonce = auth.nonce()?.toString?.() || "";
+    out.signatureExpirationLedger = auth.signatureExpirationLedger?.() || 0;
+    const rootNode = decodeInvocationNode(auth.invocation?.(), 0);
+    if (!rootNode) {
+      return { ...out, error: "Auth entry missing root invocation" };
+    }
+    out.contractId = rootNode.contractId || "";
+    out.functionName = rootNode.functionName || "";
+    out.args = rootNode.args || [];
+    if (rootNode.subInvocations) out.subInvocations = rootNode.subInvocations;
+    out.rootInvocation = rootNode;
+    out.parsed = true;
+    return out;
+  } catch (e) {
+    return { ...out, error: `Invalid Soroban Auth Entry XDR (${e?.message || "decode failed"})` };
   }
-  return out;
 }
 
-async function simulateSorobanPreview(decodedTx, txXdr) {
+async function simulateSorobanPreview(decodedTx, txXdr, preview = null) {
   const box = el("sim-box");
   const st = el("sim-status");
   const det = el("sim-details");
@@ -472,17 +555,20 @@ async function simulateSorobanPreview(decodedTx, txXdr) {
 
   const rpcUrl = activeNet.rpcUrl || (activeNet.id === "mainnet" ? "https://mainnet.sorobanrpc.com" : "https://soroban-testnet.stellar.org");
   const inner = decodedTx.innerTransaction || decodedTx;
-  const invokeOp = (inner.operations || []).find((o) => o.type === "invokeHostFunction");
-  const callInfo = {};
-  try {
-    const hostFn = invokeOp?.func;
-    const cf = hostFn?.invokeContract?.();
-    if (cf) {
-      callInfo.contractId = window.StellarSdk.Address.fromScAddress(cf.contractAddress()).toString();
-      callInfo.function = cf.functionName().toString("utf8");
-      callInfo.args = (cf.args() || []).map(safeScValToJs);
-    }
-  } catch { /* fallback to RPC response only */ }
+  const invokeOps = (inner.operations || []).filter((o) => o.type === "invokeHostFunction");
+  const calls = invokeOps.map((invokeOp) => {
+    const info = {};
+    try {
+      const hostFn = invokeOp?.func;
+      const cf = hostFn?.invokeContract?.();
+      if (cf) {
+        info.contractId = window.StellarSdk.Address.fromScAddress(cf.contractAddress()).toString();
+        info.function = cf.functionName().toString("utf8");
+        info.args = (cf.args() || []).map(safeScValToJs);
+      }
+    } catch { /* fallback to RPC response only */ }
+    return info;
+  });
 
   let data = null;
   try {
@@ -500,7 +586,16 @@ async function simulateSorobanPreview(decodedTx, txXdr) {
   } catch (err) {
     st.textContent = "Simulation unavailable (RPC unreachable — inspect carefully)";
     st.className = "is-warn";
-    det.textContent = JSON.stringify({ call: callInfo, error: err?.message || "network error" }, null, 2);
+    det.textContent = JSON.stringify({ calls, error: err?.message || "network error" }, null, 2);
+    if (preview) {
+      renderRiskRadar({
+        method: "signTransaction",
+        origin: pending.origin,
+        network: activeNet.id,
+        preview,
+        simResult: { error: `RPC unreachable: ${err?.message || "network error"}` },
+      });
+    }
     return;
   }
 
@@ -511,7 +606,16 @@ async function simulateSorobanPreview(decodedTx, txXdr) {
     st.className = "is-danger";
     el("guard-status").textContent = "WARNING · Transaction Fails Simulation";
     el("guard-status").className = "is-danger";
-    det.textContent = JSON.stringify({ call: callInfo, error: msg }, null, 2);
+    det.textContent = JSON.stringify({ calls, error: msg }, null, 2);
+    if (preview) {
+      renderRiskRadar({
+        method: "signTransaction",
+        origin: pending.origin,
+        network: activeNet.id,
+        preview,
+        simResult: { error: msg },
+      });
+    }
     return;
   }
 
@@ -533,15 +637,26 @@ async function simulateSorobanPreview(decodedTx, txXdr) {
       }
     } catch { /* ignore non-SAC events */ }
   }
+  const hasUnexpectedOutflow = balanceChanges.some((b) =>
+    wallet && (b.from === wallet.ownerPub || (wallet.walletId && b.from === wallet.walletId)));
 
   st.textContent = `Simulation OK · minResourceFee: ${sim.minResourceFee || "0"} stroops`;
   st.className = "is-ok";
   det.textContent = JSON.stringify({
     rpc: rpcUrl,
     minResourceFee: sim.minResourceFee || "0",
-    call: callInfo,
+    calls,
     projectedTransfers: balanceChanges,
   }, null, 2);
+  if (preview) {
+    renderRiskRadar({
+      method: "signTransaction",
+      origin: pending.origin,
+      network: activeNet.id,
+      preview,
+      simResult: { projectedTransfers: balanceChanges, hasUnexpectedOutflow },
+    });
+  }
 }
 
 init();

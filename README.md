@@ -63,12 +63,14 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 - x402: in-flight hash marking (no TOCTOU), every redeemed hash persisted (no 500-entry slice), 1.0 XLM base fee.
 
 > [!IMPORTANT]
-> **On-chain status (2026-12-28 · `v4.5.0`)**: the `v4.5.0` contracts (Vault Swap, Undo Send, Duress Key, plus all `v4.0.1` hardening) are live on Testnet.
-> - Reference vault [`CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2`](https://stellar.expert/explorer/testnet/contract/CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2) runs wasm `79bcb8d9…` (`59,021 bytes`, `stellar-cli 30.1.0`).
-> - Swap router [`CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR`](https://stellar.expert/explorer/testnet/contract/CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR) runs wasm `7e7d9832…` (`7,394 bytes`).
-> - Shared yield adapter [`CB5OTM5CDXHPX5YQGMO6ESHKWI6LWBS2CQMGAAAZ5WE3HOOYBBPJEO6F`](https://stellar.expert/explorer/testnet/contract/CB5OTM5CDXHPX5YQGMO6ESHKWI6LWBS2CQMGAAAZ5WE3HOOYBBPJEO6F) runs wasm `2e4464f9…` (`3,828 bytes`).
-> - `web/config.js`, `extension/config.js` and `mobile/www/config.js` all point at these IDs; deploy with `npm run deploy:v4`.
-> - Previous `v4.1.0`/`v4.4.0` vault (`CDKJLBES…`) and `v4.0.0` vault (`CA4X4LFY…`) are superseded.
+> **On-chain status (2026-12-28 · `v4.7.0` + Vault OS `v1.1.0` hardened)**:
+> - Reference `bell_wallet` vault [`CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS`](https://stellar.expert/explorer/testnet/contract/CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS) (`wasm b13a65f8…`, workspace build `64,312 B` / `65,536 B` Soroban limit).
+> - Vault OS v1.1.0 hardened kernel [`CBIJR25ECCD3QXLBXW34I4BRYMPTAHSOLG46QGBWRWWAYVYV2IHDD72U`](https://stellar.expert/explorer/testnet/contract/CBIJR25ECCD3QXLBXW34I4BRYMPTAHSOLG46QGBWRWWAYVYV2IHDD72U) (`33,576 B`) + Registry [`CCP6DIEIX6FMFJAMUTHHWNMZAAZ7HXLWUVI3NYXS7YA6MRWQ7VMBGVPD`](https://stellar.expert/explorer/testnet/contract/CCP6DIEIX6FMFJAMUTHHWNMZAAZ7HXLWUVI3NYXS7YA6MRWQ7VMBGVPD) (`5,476 B`).
+> - Swap router [`CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR`](https://stellar.expert/explorer/testnet/contract/CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR) (`wasm 7e7d9832…`).
+> - Shared yield adapter [`CB5OTM5CDXHPX5YQGMO6ESHKWI6LWBS2CQMGAAAZ5WE3HOOYBBPJEO6F`](https://stellar.expert/explorer/testnet/contract/CB5OTM5CDXHPX5YQGMO6ESHKWI6LWBS2CQMGAAAZ5WE3HOOYBBPJEO6F) (`wasm 2e4464f9…`).
+> - **Verification**: **60 / 60 Rust workspace tests PASS** (`bell_wallet` 36, `bell_vault_os` 17, `bell_swap_router` 4, `bell_module_registry` 3), **9 / 9 Agent MCP tests PASS**, **Vault OS SDK tests PASS**, **36 / 36 Wave 1 Testnet deploy txs OK**.
+> - `web/config.js`, `extension/config.js` and `deployments.json` all point at these IDs; deploy with `node scripts/deploy-vault-os-hardened.mjs`.
+> - Previous `v4.5.0` (`CBNOZR…`), `v4.1.0`/`v4.4.0` (`CDKJLBES…`) and `v4.0.0` (`CA4X4LFY…`) vaults are superseded.
 >
 > A first deploy attempt surfaced a real bug — `yield_deposit` pushed tokens straight into the adapter, which the per-depositor ledger then refused to release (`insufficient_deposit`). `yield_deposit` now invokes the adapter's `deposit` entry point with a flat `InvokerContractAuthEntry` for the nested `token.transfer`, and verifies its own balance delta (`deposit_delta`). The unit-test mock pool now mirrors the real ledger so this class of bug fails CI.
 
@@ -88,11 +90,11 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 # Generate safe MCP client config (Claude Desktop / Cursor / Antigravity)
 node packages/bell-agent-mcp/src/cli.mjs mcp-config --client claude-desktop
 
-# Probe live v4.5.0 Quantum Vault status
-$env:BELL_WALLET_ID='CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2'
+# Probe live v4.7.0 Quantum Vault status
+$env:BELL_WALLET_ID='CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS'
 node packages/bell-agent-mcp/src/cli.mjs status
 
-# Run MCP + x402 unit tests (7/7 PASS)
+# Run MCP + x402 unit tests (9/9 PASS)
 node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs
 ```
 

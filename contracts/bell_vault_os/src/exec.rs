@@ -5,16 +5,58 @@ use bell_vault_sdk::{
     invoke_post_check, invoke_pre_check, ActionSummary, Execution, ModuleSpendCap, PendingAction,
     PolicyVerdict, ACTION_CALL, ACTION_TRANSFER, AUTH_TIER_MODULE, AUTH_TIER_OWNER, AUTH_TIER_PQ,
     CAP_EMERGENCY_FREEZE, CAP_EXEC_CALL, CAP_EXEC_TRANSFER, CAP_POST_EXEC_HOOK, CAP_PRE_EXEC_HOOK,
-    MAX_PENDING_ACTIONS, TTL_EXTEND_TO, TTL_THRESHOLD,
+    CAP_RECOVERY, MAX_PENDING_ACTIONS, TTL_EXTEND_TO, TTL_THRESHOLD,
 };
-use soroban_sdk::{token, Address, Bytes, BytesN, Env, Symbol, Val, Vec};
+use soroban_sdk::{token, xdr::ToXdr, Address, Bytes, BytesN, Env, Symbol, TryFromVal, Val, Vec};
 
 use crate::storage::{
-    auth_owner_or_pq, bump, enter_exec, exit_exec, find_module, push_i128, read_modules,
-    read_owner, read_pending_actions, read_u64_or, require_not_frozen, strkey_bytes, verify_pq,
-    window_start_for, write_pending_actions, ActionCancelled, ActionExecuted, ActionQueued,
-    DataKey, VaultFrozen, VaultTransfer, ACT_CANCEL_PENDING, ACT_EXEC_PQ, ACT_TRANSFER_PQ,
+    auth_owner_or_pq, bump, enter_exec, exit_exec, find_module, has_pq, push_i128,
+    read_module_gen, read_modules, read_owner, read_pending_actions, read_u64_or,
+    require_not_frozen, strkey_bytes, verify_pq, window_start_for, write_pending_actions,
+    ActionCancelled, ActionExecuted, ActionQueued, DataKey, VaultFrozen, VaultTransfer,
+    ACT_CANCEL_PENDING, ACT_EXEC_PQ, ACT_TRANSFER_PQ,
 };
+
+pub fn is_sep41_mutating_fn(env: &Env, fn_name: &Symbol) -> bool {
+    *fn_name == Symbol::new(env, "transfer")
+        || *fn_name == Symbol::new(env, "transfer_from")
+        || *fn_name == Symbol::new(env, "approve")
+        || *fn_name == Symbol::new(env, "burn")
+        || *fn_name == Symbol::new(env, "burn_from")
+}
+
+pub fn parse_sep41_action(
+    env: &Env,
+    target: &Address,
+    fn_name: &Symbol,
+    args: &Vec<Val>,
+) -> Option<(Option<Address>, i128)> {
+    let s_t = Symbol::new(env, "transfer");
+    let s_tf = Symbol::new(env, "transfer_from");
+    let s_ap = Symbol::new(env, "approve");
+    let s_b = Symbol::new(env, "burn");
+    let s_bf = Symbol::new(env, "burn_from");
+    let (to_idx_opt, amt_idx) = if *fn_name == s_t {
+        (Some(1u32), 2u32)
+    } else if *fn_name == s_tf {
+        (Some(2u32), 3u32)
+    } else if *fn_name == s_ap {
+        (Some(1u32), 2u32)
+    } else if *fn_name == s_b {
+        (None, 1u32)
+    } else if *fn_name == s_bf {
+        (None, 2u32)
+    } else {
+        return None;
+    };
+    let _ = target;
+    let to = to_idx_opt.and_then(|idx| args.get(idx).and_then(|v| Address::try_from_val(env, &v).ok()));
+    let amt = args
+        .get(amt_idx)
+        .and_then(|v| i128::try_from_val(env, &v).ok())
+        .unwrap_or(0);
+    Some((to, amt))
+}
 
 pub fn reserved_for_token(env: &Env, token: &Address) -> i128 {
     let list = read_pending_actions(env);
@@ -89,7 +131,8 @@ pub fn run_post_hooks(
 }
 
 fn check_and_take_module_cap(env: &Env, module: &Address, token: &Address, amount: i128) {
-    let key = DataKey::ModuleCap(module.clone(), token.clone());
+    let gen = read_module_gen(env, module);
+    let key = DataKey::ModuleCap(module.clone(), gen, token.clone());
     let ps = env.storage().persistent();
     let mut cap: ModuleSpendCap = ps.get(&key).unwrap_or_else(|| panic!("no_cap"));
     let now = env.ledger().sequence();
@@ -219,11 +262,24 @@ pub fn transfer(
     queue_or_send(env, &caller, &token, &to, amount, auth_tier, delay, &action, None)
 }
 
-fn exec_payload(exec: &Execution) -> Bytes {
-    let mut p = strkey_bytes(&exec.target);
-    p.extend_from_slice(&exec.fn_name.to_val().get_payload().to_be_bytes());
-    p.extend_from_slice(&exec.args.len().to_be_bytes());
-    p
+fn exec_payload(env: &Env, exec: &Execution) -> Bytes {
+    // Canonical XDR digest binds target, fn_name string, and ALL serialized arguments.
+    let hash = env.crypto().sha256(&exec.clone().to_xdr(env));
+    Bytes::from_slice(env, &hash.to_array())
+}
+
+fn check_sep41_reserve(env: &Env, token: &Address, amount: i128) {
+    if amount <= 0 {
+        return;
+    }
+    let res = reserved_for_token(env, token);
+    if res > 0 {
+        let me = env.current_contract_address();
+        let avail = token::TokenClient::new(env, token).balance(&me).saturating_sub(res);
+        if avail < amount {
+            panic!("reserved");
+        }
+    }
 }
 
 pub fn execute(env: &Env, exec: Execution, sig_mldsa: Option<BytesN<2420>>) -> Val {
@@ -234,23 +290,33 @@ pub fn execute(env: &Env, exec: Execution, sig_mldsa: Option<BytesN<2420>>) -> V
     }
     let (caller, auth_tier) = match sig_mldsa {
         Some(sig) => {
-            let p = exec_payload(&exec);
+            let p = exec_payload(env, &exec);
             verify_pq(env, ACT_EXEC_PQ, &p, &sig);
             (me, AUTH_TIER_PQ)
         }
         None => {
+            if has_pq(env) {
+                panic!("pq_sig");
+            }
             let owner = read_owner(env);
             owner.require_auth();
             (owner, AUTH_TIER_OWNER)
         }
     };
+    let (tok_opt, to_opt, amt) = match parse_sep41_action(env, &exec.target, &exec.fn_name, &exec.args) {
+        Some((to, a)) => {
+            check_sep41_reserve(env, &exec.target, a);
+            (Some(exec.target.clone()), to, a.max(0))
+        }
+        None => (None, None, 0),
+    };
     let action = ActionSummary {
         kind: ACTION_CALL,
         target: exec.target.clone(),
         fn_name: exec.fn_name.clone(),
-        token: None,
-        recipient: None,
-        amount: 0,
+        token: tok_opt,
+        recipient: to_opt,
+        amount: amt,
         auth_tier,
     };
     let delay = eval_pre_hooks(env, None, &caller, &action);
@@ -273,12 +339,15 @@ pub fn execute_batch(env: &Env, execs: Vec<Execution>, sig_mldsa: Option<BytesN<
             let mut p = Bytes::new(env);
             p.extend_from_slice(&execs.len().to_be_bytes());
             for i in 0..execs.len() {
-                p.append(&exec_payload(&execs.get(i).unwrap()));
+                p.append(&exec_payload(env, &execs.get(i).unwrap()));
             }
             verify_pq(env, ACT_EXEC_PQ, &p, &sig);
             (me.clone(), AUTH_TIER_PQ)
         }
         None => {
+            if has_pq(env) {
+                panic!("pq_sig");
+            }
             let owner = read_owner(env);
             owner.require_auth();
             (owner, AUTH_TIER_OWNER)
@@ -290,13 +359,20 @@ pub fn execute_batch(env: &Env, execs: Vec<Execution>, sig_mldsa: Option<BytesN<
         if exec.target == me {
             panic!("self_call");
         }
+        let (tok_opt, to_opt, amt) = match parse_sep41_action(env, &exec.target, &exec.fn_name, &exec.args) {
+            Some((to, a)) => {
+                check_sep41_reserve(env, &exec.target, a);
+                (Some(exec.target.clone()), to, a.max(0))
+            }
+            None => (None, None, 0),
+        };
         let action = ActionSummary {
             kind: ACTION_CALL,
             target: exec.target.clone(),
             fn_name: exec.fn_name.clone(),
-            token: None,
-            recipient: None,
-            amount: 0,
+            token: tok_opt,
+            recipient: to_opt,
+            amount: amt,
             auth_tier,
         };
         let delay = eval_pre_hooks(env, None, &caller, &action);
@@ -360,6 +436,11 @@ pub fn module_execute(env: &Env, module: Address, exec: Execution) -> Val {
     if exec.target == me || find_module(env, &exec.target).is_some() {
         panic!("forbidden_target");
     }
+    // Block SEP-41 mutating token calls here: executors MUST use module_transfer()
+    // so ModuleSpendCap, reservations, and policy hooks are always enforced.
+    if is_sep41_mutating_fn(env, &exec.fn_name) {
+        panic!("use_module_transfer");
+    }
     let (_, m) = find_module(env, &module).unwrap_or_else(|| panic!("no_mod"));
     if !m.enabled || (m.granted_caps & CAP_EXEC_CALL) == 0 {
         panic!("no_cap");
@@ -383,6 +464,31 @@ pub fn module_execute(env: &Env, module: Address, exec: Execution) -> Val {
     run_post_hooks(env, Some(&module), &module, &action);
     bump(env);
     res
+}
+
+pub fn module_rotate_owner(env: &Env, module: Address, new_owner: Address) {
+    module.require_auth();
+    let (_, m) = find_module(env, &module).unwrap_or_else(|| panic!("no_mod"));
+    if !m.enabled || (m.granted_caps & CAP_RECOVERY) == 0 {
+        panic!("no_cap");
+    }
+    env.storage().instance().set(&DataKey::Owner, &new_owner);
+    bump(env);
+}
+
+pub fn module_unfreeze(env: &Env, module: Address) {
+    module.require_auth();
+    let (_, m) = find_module(env, &module).unwrap_or_else(|| panic!("no_mod"));
+    if !m.enabled || (m.granted_caps & CAP_RECOVERY) == 0 {
+        panic!("no_cap");
+    }
+    env.storage().instance().set(&DataKey::Frozen, &false);
+    bump(env);
+    VaultFrozen {
+        frozen: false,
+        reason_code: 0,
+    }
+    .publish(env);
 }
 
 pub fn module_freeze(env: &Env, module: Address, reason_code: u32) {
@@ -422,6 +528,16 @@ pub fn execute_pending(env: &Env, action_id: u64) {
     enter_exec(env);
     token::TokenClient::new(env, &p.token).transfer(&me, &p.recipient, &p.amount);
     exit_exec(env);
+    let post_action = ActionSummary {
+        kind: ACTION_TRANSFER,
+        target: p.token.clone(),
+        fn_name: Symbol::new(env, "transfer"),
+        token: Some(p.token.clone()),
+        recipient: Some(p.recipient.clone()),
+        amount: p.amount,
+        auth_tier: AUTH_TIER_OWNER,
+    };
+    run_post_hooks(env, None, &p.initiated_by, &post_action);
     bump(env);
     ActionExecuted {
         id: p.id,

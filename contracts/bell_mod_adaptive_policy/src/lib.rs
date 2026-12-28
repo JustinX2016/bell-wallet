@@ -30,9 +30,20 @@ mod DataKey {
         (1, vault)
     }
     #[inline(always)]
-    pub fn Trusted(vault: Address, recipient: Address) -> (u32, Address, Address) {
-        (2, vault, recipient)
+    pub fn Trusted(vault: Address, gen: u32, recipient: Address) -> (u32, Address, u32, Address) {
+        (2, vault, gen, recipient)
     }
+    #[inline(always)]
+    pub fn Gen(vault: Address) -> (u32, Address) {
+        (3, vault)
+    }
+}
+
+fn read_gen(env: &Env, vault: &Address) -> u32 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Gen(vault.clone()))
+        .unwrap_or(0u32)
 }
 
 fn validate_cfg(soft_limit: i128, hard_limit: i128, cooldown_ledgers: u32) {
@@ -94,7 +105,25 @@ impl AdaptivePolicyModule {
 
     pub fn on_uninstall(env: Env, vault: Address) {
         vault.require_auth();
-        env.storage().persistent().remove(&DataKey::Policy(vault));
+        let ps = env.storage().persistent();
+        ps.remove(&DataKey::Policy(vault.clone()));
+        // Bump generation so all prior Trusted entries are atomically invalidated on reinstall.
+        let next_gen = read_gen(&env, &vault).wrapping_add(1);
+        let gkey = DataKey::Gen(vault);
+        ps.set(&gkey, &next_gen);
+        ps.extend_ttl(&gkey, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+
+    pub fn extend(env: Env, vault: Address) {
+        let ps = env.storage().persistent();
+        let pkey = DataKey::Policy(vault.clone());
+        if ps.has(&pkey) {
+            ps.extend_ttl(&pkey, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        let gkey = DataKey::Gen(vault);
+        if ps.has(&gkey) {
+            ps.extend_ttl(&gkey, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
     }
 
     pub fn set_policy(
@@ -121,7 +150,8 @@ impl AdaptivePolicyModule {
 
     pub fn set_trusted(env: Env, vault: Address, recipient: Address, trusted: bool) {
         vault.require_auth();
-        let key = DataKey::Trusted(vault, recipient);
+        let gen = read_gen(&env, &vault);
+        let key = DataKey::Trusted(vault, gen, recipient);
         let ps = env.storage().persistent();
         if trusted {
             ps.set(&key, &true);
@@ -136,9 +166,10 @@ impl AdaptivePolicyModule {
     }
 
     pub fn is_trusted(env: Env, vault: Address, recipient: Address) -> bool {
+        let gen = read_gen(&env, &vault);
         env.storage()
             .persistent()
-            .get(&DataKey::Trusted(vault, recipient))
+            .get(&DataKey::Trusted(vault, gen, recipient))
             .unwrap_or(false)
     }
 
@@ -154,7 +185,8 @@ impl AdaptivePolicyModule {
         let cfg: PolicyConfig = match env.storage().persistent().get(&DataKey::Policy(vault.clone()))
         {
             Some(c) => c,
-            None => return PolicyVerdict::Allow,
+            // Fail closed if policy config is missing/archived.
+            None => return PolicyVerdict::RequireStepUp(AUTH_TIER_PQ),
         };
         if action.amount > cfg.hard_limit {
             return PolicyVerdict::RequireStepUp(AUTH_TIER_PQ);
@@ -163,10 +195,11 @@ impl AdaptivePolicyModule {
             return PolicyVerdict::RequireDelay(cfg.cooldown_ledgers);
         }
         if let Some(recipient) = action.recipient {
+            let gen = read_gen(&env, &vault);
             let trusted: bool = env
                 .storage()
                 .persistent()
-                .get(&DataKey::Trusted(vault, recipient))
+                .get(&DataKey::Trusted(vault, gen, recipient))
                 .unwrap_or(false);
             if !trusted && action.amount > cfg.soft_limit / 2 {
                 return PolicyVerdict::RequireDelay(cfg.cooldown_ledgers);

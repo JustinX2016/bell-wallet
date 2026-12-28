@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org; object-src 'none'; base-uri 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bell Wallet v4.7.0 — Documentation</title>
   <meta name="description" content="Official Bell Wallet v4.7.0 documentation: Standard (G…) and Quantum Vault (C…) modes, Vault Swap, live Activity feed, Undo Send, Duress/Travel Mode, Bell Legacy Heir Claim Portal, 0-Gas Passkey Signer, Agent Wallet (x402/MCP), security architecture, developer API, and live Stellar Testnet contract reference.">
@@ -513,7 +514,7 @@ contractId = predictContractId(ownerPub, salt, networkPassphrase)</code></pre>
               <span data-i18n="pk_note_p">WebAuthn assertions are checked against rpIdHash for bell.astroteam.site and the exact origin https://bell.astroteam.site; any crossOrigin marker other than false is rejected.</span>
             </div>
           </div>
-          <p class="docs-card-actions"><a class="btn secondary sm" href="../p.html" data-i18n="pk_btn">Open 0-Gas Passkey Bridge →</a></p>
+          <p class="docs-card-actions"><a class="btn secondary sm" href="#sec-security" data-i18n="pk_btn">View Passkey Setup Guide →</a></p>
         </section>
 
         <!-- 09 AGENT WALLET -->
@@ -561,22 +562,22 @@ node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs</code></pre>
         <!-- 10 BELL VAULT OS & PLUGINS -->
         <section class="docs-sec" id="vault-os">
           <div class="docs-sec-head"><span class="docs-sec-num">10</span><h2 data-i18n="vos_h2">Bell Vault OS &amp; Modular Plugins</h2></div>
-          <p class="docs-lead-p" data-i18n="vos_lead">Alongside the battle-tested v4.7.0 bell_wallet contract (63,999 B), Bell Vault OS introduces a lean 31,825 B smart-account micro-kernel and an on-chain BellModuleRegistry with 9 audited module entries covering Packages A, B &amp; C.</p>
+          <p class="docs-lead-p" data-i18n="vos_lead">Alongside the v4.7.0 bell_wallet contract (64,312 B), Bell Vault OS v1.1.0 introduces a hardened 33,576 B smart-account micro-kernel and an on-chain BellModuleRegistry with 8 internally tested modules covering Packages A, B &amp; C.</p>
 
           <div class="docs-table-wrap">
             <table>
               <thead><tr><th data-i18n="vos_th_mod">Contract / Module</th><th data-i18n="vos_th_size">WASM</th><th data-i18n="vos_th_id">Live Testnet ID</th></tr></thead>
               <tbody>
-                <tr><td><strong>BellVaultOs Kernel</strong></td><td class="mono">31,825 B</td><td><code class="rf-code">CBDWC5FDHXTFRCU2D2ZBT56KNWPUFYLJUFN2GOLY3B3MF6EGCCTYUU53</code></td></tr>
-                <tr><td><strong>BellModuleRegistry</strong></td><td class="mono">5,329 B</td><td><code class="rf-code">CA3QG4GWFWT4DNB3PMQDDKUHJ73OZWCQMZ4ALYTHEX4YIR5TF72RTZ4E</code></td></tr>
-                <tr><td><strong>adaptive</strong> (Policy)</td><td class="mono">6,130 B</td><td><code class="rf-code">CCH2USUZF2SCWZUNHNFXIDQUCHQKCMIHQN47SUOXWCRWPR2F7KP5PF5P</code></td></tr>
-                <tr><td><strong>canary</strong> (Guardian)</td><td class="mono">3,337 B</td><td><code class="rf-code">CACY4O23CNUWFA6JEEGT2QGXEMYZU7VDDHVZWB4NM2LIDQBBDLWZ3VTZ</code></td></tr>
-                <tr><td><strong>x402escrow v2</strong> (ATP)</td><td class="mono">17,588 B</td><td><code class="rf-code">CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC</code></td></tr>
-                <tr><td><strong>passkey</strong> (Validator)</td><td class="mono">7,921 B</td><td><code class="rf-code">CCZPCMHFYKE564OAYJPUOLZFXAEU3AJPEAF4KU22OQAP4U5F4EXLUPGY</code></td></tr>
-                <tr><td><strong>velocity</strong> (Policy)</td><td class="mono">6,660 B</td><td><code class="rf-code">CD7DPXXCLKVLZYFDZCCFCTYN7C7T2TMDSK7SRYK4YU67DUPZURBOEBP7</code></td></tr>
-                <tr><td><strong>gassponsor</strong> (Paymaster)</td><td class="mono">5,820 B</td><td><code class="rf-code">CANARXBY3RW6JJUQFWE2TEX5D26QKJDOI5K3B7CW66MDWCNKN7TN4OJ7</code></td></tr>
-                <tr><td><strong>moneypipes</strong> (Executor)</td><td class="mono">7,940 B</td><td><code class="rf-code">CBFJH2AUVAQHC4AKFWUUZ77ZHPVVR42FWUT56DRJRSCSDZX6UOX5VS5Z</code></td></tr>
-                <tr><td><strong>socialrec</strong> (Guardian/Val)</td><td class="mono">9,593 B</td><td><code class="rf-code">CAJW6QQ6IMIY263BQKMQ5X2XRQE7BSD2BNLPXULWPBZOFRORTUOAK3ZX</code></td></tr>
+                <tr><td><strong>BellVaultOs Kernel</strong> (v1.1)</td><td class="mono">33,576 B</td><td><code class="rf-code">CBIJR25ECCD3QXLBXW34I4BRYMPTAHSOLG46QGBWRWWAYVYV2IHDD72U</code></td></tr>
+                <tr><td><strong>BellModuleRegistry</strong> (v1.1)</td><td class="mono">5,476 B</td><td><code class="rf-code">CCP6DIEIX6FMFJAMUTHHWNMZAAZ7HXLWUVI3NYXS7YA6MRWQ7VMBGVPD</code></td></tr>
+                <tr><td><strong>adaptive</strong> (Policy)</td><td class="mono">6,413 B</td><td><code class="rf-code">CDUK2UQPOCNWSBQM5WAVQ66WX57NCHK2ZPZQFZK57D4A7QFJJWLFR5D3</code></td></tr>
+                <tr><td><strong>canary</strong> (Guardian)</td><td class="mono">3,445 B</td><td><code class="rf-code">CC5NKVNLQG4VR5V7L6VNRY6OUBV3XAIFOZ7IPPH46CX53TVDPDRLVNQQ</code></td></tr>
+                <tr><td><strong>x402escrow v2</strong> (ATP)</td><td class="mono">18,050 B</td><td><code class="rf-code">CDQH37F6UGZ3ZGKVRZVW7GP5RO4YYOUKW3HUEWCIO2UGNW7PISUVILMC</code></td></tr>
+                <tr><td><strong>passkey</strong> (Validator)</td><td class="mono">8,654 B</td><td><code class="rf-code">CARHNE2LTWHMSVTXBLNTUMBJUNGYEF6DT2X5VM5WZLK4ZFFNGPMFZ6YK</code></td></tr>
+                <tr><td><strong>velocity</strong> (Policy)</td><td class="mono">8,544 B</td><td><code class="rf-code">CAGYREVM2EFUEKGYQKZME2LRLK42JDXNDAQREAKK7QUB4RI4ZL42OVDI</code></td></tr>
+                <tr><td><strong>gassponsor</strong> (Paymaster)</td><td class="mono">5,951 B</td><td><code class="rf-code">CA55LJQZGXMOMSTHLJPRSW3O6SE72ER7JNYOOSHYCRTEFPMJJMFSYXLB</code></td></tr>
+                <tr><td><strong>moneypipes</strong> (Executor)</td><td class="mono">8,350 B</td><td><code class="rf-code">CBHFVOSYJG7S5JYYNAR2CMSKVCQB6Y5LRBQ4TIFRXTRGP5VY522ZOTVQ</code></td></tr>
+                <tr><td><strong>socialrec v2</strong> (Guardian/Val)</td><td class="mono">10,832 B</td><td><code class="rf-code">CDK7ABGJW2F23MRRQYLTAG3F6DV6B5TNLONH2S34LZIMVKMKZLIUC6LK</code></td></tr>
               </tbody>
             </table>
           </div>
@@ -651,7 +652,7 @@ node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs</code></pre>
             </article>
             <article class="docs-card">
               <span class="d-tag" data-i18n="se_c4_tag">VERIFICATION</span>
-              <h3 data-i18n="se_c4_t">Audited &amp; reproducible</h3>
+              <h3 data-i18n="se_c4_t">Tested &amp; reproducible</h3>
               <p data-i18n="se_c4_p">Open-source Rust contract with 35 passing workspace tests, adversarial fuzz coverage, documented live Testnet revert proofs, and SEP-55 signed Wasm build provenance.</p>
             </article>
           </div>

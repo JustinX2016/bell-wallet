@@ -3,10 +3,12 @@
 #![cfg_attr(not(test), no_std)]
 
 use bell_vault_sdk::{
-    invoke_manifest, RegistryEntry, AUDIT_COMMUNITY, AUDIT_REVOKED, CAP_ALL_KNOWN, TTL_EXTEND_TO,
-    TTL_THRESHOLD, VAULT_OS_ABI_VERSION,
+    invoke_manifest, RegistryEntry, AUDIT_AUDITED, AUDIT_COMMUNITY, AUDIT_REVOKED, AUDIT_VERIFIED,
+    CAP_ALL_KNOWN, TTL_EXTEND_TO, TTL_THRESHOLD, VAULT_OS_ABI_VERSION,
 };
 use soroban_sdk::{contract, contractevent, contractimpl, Address, Bytes, BytesN, Env, Symbol, Vec};
+
+const MAX_REGISTRY_ENTRIES: u32 = 256;
 
 #[allow(non_upper_case_globals, non_snake_case)]
 mod DataKey {
@@ -75,6 +77,11 @@ impl BellModuleRegistry {
         bump(&env);
     }
 
+    pub fn extend(env: Env) {
+        require_init(&env);
+        bump(&env);
+    }
+
     pub fn register_module(
         env: Env,
         author: Address,
@@ -88,8 +95,24 @@ impl BellModuleRegistry {
         if audit_tier > AUDIT_REVOKED {
             panic!("tier");
         }
+        let key = DataKey::Entry(module_addr.clone());
+        let ps = env.storage().persistent();
+        let existing: Option<RegistryEntry> = ps.get(&key);
+        let existed = existing.is_some();
+        if let Some(prev) = &existing {
+            // Only registry admin may modify VERIFIED/AUDITED/REVOKED entries or reassign author.
+            if prev.audit_tier != AUDIT_COMMUNITY || prev.author != author {
+                read_admin(&env).require_auth();
+            }
+        }
         if audit_tier != AUDIT_COMMUNITY {
             read_admin(&env).require_auth();
+        }
+        if !existed {
+            let idx = read_index(&env);
+            if idx.len() >= MAX_REGISTRY_ENTRIES {
+                read_admin(&env).require_auth();
+            }
         }
         let manifest = invoke_manifest(&env, &module_addr);
         if manifest.abi_version != VAULT_OS_ABI_VERSION {
@@ -98,9 +121,6 @@ impl BellModuleRegistry {
         if (manifest.requested_caps & !CAP_ALL_KNOWN) != 0 {
             panic!("caps");
         }
-        let key = DataKey::Entry(module_addr.clone());
-        let ps = env.storage().persistent();
-        let existed = ps.has(&key);
         let entry = RegistryEntry {
             module: module_addr.clone(),
             id: manifest.id.clone(),
@@ -182,7 +202,9 @@ impl BellModuleRegistry {
             .persistent()
             .get::<_, RegistryEntry>(&DataKey::Entry(module_addr))
         {
-            Some(entry) => entry.audit_tier != AUDIT_REVOKED,
+            Some(entry) => {
+                entry.audit_tier == AUDIT_VERIFIED || entry.audit_tier == AUDIT_AUDITED
+            }
             None => false,
         }
     }
@@ -262,10 +284,12 @@ mod test {
 
         assert!(!client.is_approved(&m1));
         client.register_module(&author, &m1, &hash, &AUDIT_COMMUNITY, &uri);
-        assert!(client.is_approved(&m1));
+        // COMMUNITY tier is NOT auto-approved for strict registries (requires VERIFIED or AUDITED).
+        assert!(!client.is_approved(&m1));
         assert_eq!(client.get_entry(&m1).unwrap().audit_tier, AUDIT_COMMUNITY);
 
         client.register_module(&author, &m2, &hash, &AUDIT_VERIFIED, &uri);
+        assert!(client.is_approved(&m2));
         assert_eq!(client.list_entries(&0, &1).len(), 1);
         assert_eq!(client.list_entries(&1, &5).len(), 1);
         assert_eq!(client.list_entries(&2, &5).len(), 0);

@@ -29,6 +29,8 @@ import {
   readVaultOsModules,
   readVaultOsPending,
   readVaultOsStatus,
+  depositVaultOs,
+  setVaultOsModuleCap,
   setVaultOsModuleEnabled,
   settleEscrow,
   unfreezeVaultOs,
@@ -511,7 +513,11 @@ async function resolveInputAddress(raw) {
     const r = await fetch(`${API_BASE}/api/federation?q=${encodeURIComponent(v)}`);
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d.ok) throw new Error(d.error || "Federation lookup failed");
-    return d.account_id;
+    const acc = String(d.account_id || "").trim();
+    if (!/^[GC][A-Z2-7]{55}$/.test(acc)) {
+      throw new Error("Federation server returned an invalid Stellar address");
+    }
+    return acc;
   }
   throw new Error("Enter a valid Stellar G… / C… address or user*domain.com");
 }
@@ -1385,26 +1391,6 @@ function openModal({ title, desc = "", label1, type1 = "password", ph1 = "", val
   });
 }
 
-// Local WebAuthn metadata check for legacy pre-v4.4.0 linked passkeys missing stored public key bytes.
-async function verifyWebAuthnMetadataLocal(proof, expectedChallengeHex) {
-  const authData = fromHex(proof?.authDataHex || "");
-  if (authData.length < 37 || (authData[32] & 0x05) !== 0x05) {
-    throw new Error("Passkey assertion missing required UP+UV verification flags");
-  }
-  const rpHash = await sha256(enc.encode("bell.astroteam.site"));
-  if (toHex(rpHash) !== toHex(authData.subarray(0, 32))) {
-    throw new Error("Passkey rpIdHash mismatch");
-  }
-  const cdBytes = fromHex(proof?.clientDataJsonHex || "");
-  const cd = JSON.parse(new TextDecoder().decode(cdBytes));
-  if (cd.type !== "webauthn.get" || cd.origin !== "https://bell.astroteam.site" || cd.crossOrigin === true) {
-    throw new Error("Passkey origin/type check failed");
-  }
-  if (cd.challenge !== base64UrlEncode(fromHex(expectedChallengeHex))) {
-    throw new Error("Passkey challenge mismatch");
-  }
-}
-
 // Policy-Aware Transaction Review, Passcode Gate & Local Passkey Assertion (for Standard G… wallets).
 async function authorizeTx({
   badge = "CONFIRM TX",
@@ -1533,19 +1519,18 @@ async function authorizeTx({
       challengeHex: chHex,
       summary: `${title} · Local Extension Auth`,
     });
-    if (state.passkeyPkHex) {
-      await verifyWebAuthnAssertionLocal({
-        pk65Hex: state.passkeyPkHex,
-        expectedChallengeHex: chHex,
-        authDataHex: proof.authDataHex,
-        clientDataJsonHex: proof.clientDataJsonHex,
-        sigHex: proof.sigHex,
-        expectedRpId: "bell.astroteam.site",
-        expectedOrigin: "https://bell.astroteam.site",
-      });
-    } else {
-      await verifyWebAuthnMetadataLocal(proof, chHex);
+    if (!state.passkeyPkHex) {
+      throw new Error("Stored Passkey P-256 public key is missing — unlink and re-link your Passkey in Settings to enable cryptographic verification.");
     }
+    await verifyWebAuthnAssertionLocal({
+      pk65Hex: state.passkeyPkHex,
+      expectedChallengeHex: chHex,
+      authDataHex: proof.authDataHex,
+      clientDataJsonHex: proof.clientDataJsonHex,
+      sigHex: proof.sigHex,
+      expectedRpId: "bell.astroteam.site",
+      expectedOrigin: "https://bell.astroteam.site",
+    });
   }
   return { passcode: resultPass === "__OK__" ? sessionPasscode : resultPass };
 }
@@ -1618,7 +1603,13 @@ function requestMobilePasskey({ action, challengeHex, summary, openHybridImmedia
       }
       const st0 = startResp.state;
       sid = st0.sid;
-      hybridUrl = st0.hybridUrl || `${st0.url}&hybrid=1`;
+      if (st0.hybridUrl) {
+        hybridUrl = st0.hybridUrl;
+      } else {
+        const hu = new URL(st0.url);
+        hu.searchParams.set("hybrid", "1");
+        hybridUrl = hu.toString();
+      }
 
       const titles = {
         register: "Link Optional 0-Gas Passkey",
@@ -4300,6 +4291,8 @@ el("btn-save-pin").addEventListener("click", () => guard(async () => {
   if (p.length < 6) throw new Error("Passcode must be at least 6 characters");
   if (p !== c) throw new Error("Passcodes do not match");
   let fullAccounts = state.accounts;
+  let preservedDuressArmed;
+  let prevPin = "";
   if (await hasPinVault()) {
     const oldPass = sessionPasscode || await openModal({
       title: "Current Passcode Required",
@@ -4310,11 +4303,24 @@ el("btn-save-pin").addEventListener("click", () => guard(async () => {
       okLabel: "Verify & Update",
     });
     if (!oldPass) return;
+    prevPin = oldPass;
     const { unlocked } = await unlockAccountSecretFromVault(oldPass);
+    preservedDuressArmed = unlocked.snapshot.duressArmed;
     fullAccounts = mergeVaultAccounts(unlocked.snapshot.accounts, [activeAccountObj()]);
   }
   const active = fullAccounts.find((a) => getAccountKey(a) === state.activeAccountKey) || activeAccountObj();
-  await savePinVault({ accounts: fullAccounts, activeWalletId: active.walletId || "", activeAccountKey: getAccountKey(active), ...active }, p);
+  await savePinVault(
+    {
+      accounts: fullAccounts,
+      activeWalletId: active.walletId || "",
+      activeAccountKey: getAccountKey(active),
+      ...(preservedDuressArmed !== undefined ? { duressArmed: preservedDuressArmed } : {}),
+      ...active,
+    },
+    p,
+    null,
+    prevPin ? { prevPin } : {},
+  );
   sessionPasscode = p;
   syncBackgroundSession(p).catch(() => {});
   el("pin-main").value = "";
@@ -4613,7 +4619,7 @@ function clearEphemeralAgentSecret() {
 
 function syncDecoyUiChrome() {
   const hide = Boolean(state.decoyMode);
-  for (const nav of ["set-recovery", "set-legacy", "set-agents", "set-shield", "set-safety", "set-accounts", "set-passkey", "set-passcode", "set-pin", "set-dapps"]) {
+  for (const nav of ["set-recovery", "set-legacy", "set-agents", "set-plugins", "set-shield", "set-safety", "set-accounts", "set-passkey", "set-passcode", "set-pin", "set-dapps"]) {
     document.querySelectorAll(`[data-nav="${nav}"]`).forEach((n) => n.classList.toggle("hidden", hide));
   }
   el("menu-export")?.classList.toggle("hidden", hide);
@@ -4621,30 +4627,36 @@ function syncDecoyUiChrome() {
 }
 
 async function triggerSilentDuressLock(decoy) {
+  let signedLockXdr = "";
+  const vaultId = String(decoy?.vaultId || "").trim();
+  const duressSecret = String(decoy?.duressSecret || "").trim();
+  const dNet = getNet(decoy?.network || "testnet");
   try {
-    const vaultId = String(decoy?.vaultId || "").trim();
-    const duressSecret = String(decoy?.duressSecret || "").trim();
     if (vaultId && isStellarSecret(duressSecret)) {
       const S = sdk();
-      const dNet = getNet(decoy.network || "testnet");
       const dKp = S.Keypair.fromSecret(duressSecret);
-      await submitSorobanTx(
-        S,
-        dKp,
-        [new S.Contract(vaultId).call("duress_lock_by_key")],
-        "duress_lock_by_key",
-        dNet,
-      );
+      const server = new S.rpc.Server(dNet.rpcUrl || dNet.rpc);
+      const acc = await server.getAccount(dKp.publicKey());
+      const rawTx = new S.TransactionBuilder(acc, { fee: "10000000", networkPassphrase: dNet.passphrase })
+        .addOperation(new S.Contract(vaultId).call("duress_lock_by_key"))
+        .setTimeout(180)
+        .build();
+      const sim = await server.simulateTransaction(rawTx);
+      if (!S.rpc.Api.isSimulationError(sim)) {
+        const assembled = S.rpc.assembleTransaction(rawTx, sim).build();
+        assembled.sign(dKp);
+        signedLockXdr = assembled.toXDR();
+      }
     }
-  } catch { /* silent background duress lock — never reveal to coercing viewer */ }
+  } catch { /* silent — never reveal duress failure to coercing viewer */ }
   try {
-    if (decoy?.vaultId && decoy.watchdogAlert !== false) {
-      await fetch(`${API_BASE}/api/watchdog/register`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ vaultId: decoy.vaultId, autoExtend: true }),
-      });
-    }
+    await chrome.runtime.sendMessage({
+      type: "EXT_TRIGGER_DURESS_LOCK",
+      vaultId,
+      network: dNet.id,
+      watchdogAlert: decoy?.watchdogAlert !== false,
+      signedLockXdr,
+    });
   } catch { /* silent */ }
 }
 
@@ -5993,7 +6005,7 @@ async function renderVaultOsView() {
         btnCancel.textContent = te("vos_btn_cancel");
         btnCancel.addEventListener("click", () => guard(async () => {
           const kp = await ownerKeypair("");
-          await cancelVaultOsPending(S, kp.secret(), targetId, p.id, net.id);
+          await cancelVaultOsPending(S, kp.secret(), targetId, p.id, null, net.id);
           toast("Pending action cancelled");
           await renderVaultOsView();
         }));
@@ -6147,7 +6159,7 @@ el("btn-vos-esc-lookup")?.addEventListener("click", () => guard(async () => {
     btnDisp.textContent = "Dispute";
     btnDisp.addEventListener("click", () => guard(async () => {
       const kp = await ownerKeypair("");
-      await disputeEscrow(S, kp.secret(), escContract, rec.id, net.id);
+      await disputeEscrow(S, kp.secret(), targetId, escContract, rec.id, null, net.id, false);
       toast(`✓ Disputed escrow #${rec.id}`);
     }));
     const btnSet = document.createElement("button");
@@ -6201,9 +6213,110 @@ el("btn-vos-kill-agent")?.addEventListener("click", () => guard(async () => {
   const escContract = WALLET_CONFIG.vaultOs?.modules?.agentEscrowV2?.id || WALLET_CONFIG.vaultOs?.modules?.agentEscrow?.id || "";
   if (!targetId || !escContract) throw new Error("Deploy your Vault OS first.");
   const kp = await ownerKeypair("");
-  const res = await killEscrowAgent(S, kp.secret(), targetId, escContract, agent, net.id);
+  const res = await killEscrowAgent(S, kp.secret(), targetId, escContract, agent, null, net.id);
   recordSessionTx("Kill Escrow Agent", res.hash || "");
   toast("✓ Agent revoked immediately");
+}));
+
+el("btn-vos-deposit")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const targetId = getActiveVosTargetId();
+  if (!targetId) throw new Error("Deploy or select a Vault OS first.");
+  const amt = Number(el("vos-dep-amt")?.value || 0);
+  if (!Number.isFinite(amt) || amt <= 0) throw new Error("Enter a positive XLM amount.");
+  const stroops = BigInt(Math.round(amt * 1e7));
+  const kp = await ownerKeypair("");
+  const res = await depositVaultOs(S, kp.secret(), targetId, net.nativeSac, stroops, net.id);
+  recordSessionTx(`Deposit ${amt} XLM → Vault OS`, res.hash || "");
+  toast(`✓ Deposited ${amt} XLM to Vault OS`);
+  await renderVaultOsView();
+}));
+
+el("btn-vos-set-cap")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const targetId = getActiveVosTargetId();
+  if (!targetId) throw new Error("Deploy your Vault OS first.");
+  const modId = String(el("vos-cap-mod")?.value || "").trim();
+  if (!/^C[A-Z2-7]{55}$/.test(modId)) throw new Error("Enter a valid module contract ID (C…).");
+  const capXlm = Number(el("vos-cap-xlm")?.value ?? -1);
+  if (!Number.isFinite(capXlm) || capXlm < 0) throw new Error("Enter a valid 24h cap (XLM >= 0).");
+  const stroops = BigInt(Math.round(capXlm * 1e7));
+  const kp = await ownerKeypair("");
+  const res = await setVaultOsModuleCap(S, kp.secret(), targetId, modId, net.nativeSac, stroops, 17280, null, net.id);
+  recordSessionTx(`Set Cap ${capXlm} XLM`, res.hash || "");
+  toast(`✓ Cap set to ${capXlm} XLM / 24h`);
+}));
+
+function decodeBase64UrlBytes(b64u) {
+  const pad = b64u.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = pad + "=".repeat((4 - (pad.length % 4)) % 4);
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+el("btn-vos-cs-import")?.addEventListener("click", () => guard(async () => {
+  const raw = String(el("vos-cs-in")?.value || "").trim();
+  const box = el("vos-cs-preview");
+  if (!box) return;
+  box.replaceChildren();
+  box.classList.remove("hidden");
+  if (!raw) throw new Error("Paste signed JSON or bcs2: QR frames first.");
+  let parsed;
+  if (raw.includes("bcs2:")) {
+    const tokens = raw.split(/\s+/).filter((t) => t.startsWith("bcs2:"));
+    const parts = new Map();
+    let expectedTotal = 0;
+    let expectedSha8 = "";
+    for (const tok of tokens) {
+      const m = tok.match(/^bcs2:(\d+)\/(\d+):([0-9a-f]{8}):([A-Za-z0-9_-]+)$/);
+      if (!m) throw new Error(`Malformed bcs2 frame: ${tok.slice(0, 24)}…`);
+      const idx = Number(m[1]);
+      const tot = Number(m[2]);
+      if (tot <= 0 || idx < 1 || idx > tot) throw new Error("Frame index out of range.");
+      if (!expectedTotal) expectedTotal = tot;
+      else if (expectedTotal !== tot) throw new Error("Mismatched bcs2 frame totals.");
+      if (!expectedSha8) expectedSha8 = m[3];
+      else if (expectedSha8 !== m[3]) throw new Error("Frames belong to different payloads.");
+      parts.set(idx, m[4]);
+    }
+    if (!expectedTotal || parts.size !== expectedTotal) {
+      throw new Error(`Incomplete animated QR: got ${parts.size}/${expectedTotal || "?"} frames.`);
+    }
+    let joined = "";
+    for (let i = 1; i <= expectedTotal; i += 1) joined += parts.get(i);
+    const bytes = decodeBase64UrlBytes(joined);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const sha8 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 8);
+    if (sha8 !== expectedSha8) throw new Error(`Checksum mismatch (${sha8} != ${expectedSha8}).`);
+    parsed = JSON.parse(new TextDecoder().decode(bytes));
+  } else {
+    parsed = JSON.parse(raw);
+  }
+  const proto = String(parsed.protocol || "");
+  const h = document.createElement("strong");
+  const det = document.createElement("div");
+  det.className = "mono list-sub";
+  if (proto === "bell-vault-os-v1") {
+    const sigLen = typeof parsed.sigHex === "string" && /^[0-9a-f]+$/i.test(parsed.sigHex) ? parsed.sigHex.length / 2 : 0;
+    if (sigLen !== 2420) throw new Error(`Invalid ML-DSA-44 signature length (${sigLen} B != 2420 B).`);
+    h.className = "is-ok";
+    h.textContent = `✓ ML-DSA-44 Verified Structure (${sigLen} B)`;
+    det.textContent = `${String(parsed.network || "?")} · ${shortAddr(String(parsed.vaultId || ""))} · action #${parsed.action} · nonce ${parsed.nonce}`;
+  } else if (proto === "bell-passkey-raw-v1") {
+    const wireLen = typeof parsed.wireHex === "string" && /^[0-9a-f]+$/i.test(parsed.wireHex) ? parsed.wireHex.length / 2 : 0;
+    const pkLen = typeof parsed.p256PkHex === "string" && /^04[0-9a-f]{128}$/i.test(parsed.p256PkHex) ? 65 : 0;
+    if (wireLen !== 65 || pkLen !== 65) throw new Error(`Invalid P-256 wire/pubkey length (wire=${wireLen}B, pk=${pkLen}B).`);
+    h.className = "is-ok";
+    h.textContent = `✓ Raw P-256 Tag 0x01 Structure (${wireLen} B)`;
+    det.textContent = `${String(parsed.network || "?")} · ${shortAddr(String(parsed.vaultId || ""))} · digest ${String(parsed.digestHex || "").slice(0, 12)}…`;
+  } else {
+    throw new Error(`Unsupported Cold Signer protocol: ${proto || "unknown"}`);
+  }
+  box.append(h, det);
 }));
 
 el("btn-vos-deploy")?.addEventListener("click", () => guard(async () => {

@@ -31,7 +31,10 @@
 
   function request(method, params = {}) {
     return new Promise((resolve, reject) => {
-      const id = `bw_${Date.now()}_${++seq}`;
+      const rand = new Uint8Array(8);
+      crypto.getRandomValues(rand);
+      const nonce = Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
+      const id = `bw_${Date.now()}_${++seq}_${nonce}`;
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error("Bell Wallet request timed out"));

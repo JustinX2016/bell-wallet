@@ -75,8 +75,9 @@
           <label for="cs-req-json" data-i18n="cs_req_lbl">Unsigned Request JSON</label>
           <textarea id="cs-req-json" rows="7" spellcheck="false" placeholder='{"network":"testnet","vaultId":"C...","action":9,"nonce":0,"payloadHex":""}'></textarea>
         </div>
-        <div id="cs-review-box" class="cs-review hidden"></div>
+        <div id="cs-pre-review" class="cs-review hidden"></div>
         <div class="cs-btn-row">
+          <button type="button" id="btn-cs-review" class="btn secondary" disabled data-i18n="cs_btn_review">Review Summary</button>
           <button type="button" id="btn-cs-sign" class="btn primary" disabled data-i18n="cs_btn_sign">Sign Offline</button>
         </div>
         <p id="cs-err" class="cs-err hidden"></p>
@@ -90,8 +91,18 @@
         <span class="cs-chip is-ok" id="cs-alg-badge">ML-DSA-44</span>
       </div>
       <div class="cs-out-grid">
-        <div id="cs-qr-wrap" class="cs-qr-box"></div>
+        <div class="cs-qr-col">
+          <div id="cs-qr-wrap" class="cs-qr-box"></div>
+          <div id="cs-qr-controls" class="cs-qr-controls hidden">
+            <button type="button" id="btn-cs-qr-prev" class="btn ghost sm" aria-label="Previous frame">◀</button>
+            <button type="button" id="btn-cs-qr-play" class="btn secondary sm">Pause</button>
+            <button type="button" id="btn-cs-qr-next" class="btn ghost sm" aria-label="Next frame">▶</button>
+            <span id="cs-qr-frame-lbl" class="cs-chip">1/1</span>
+          </div>
+          <p class="cs-note" id="cs-qr-hint"></p>
+        </div>
         <div class="cs-out-meta">
+          <div id="cs-review-box" class="cs-review hidden"></div>
           <div class="cs-kv">
             <span data-i18n="cs_sig_digest">Signed Envelope SHA-256</span>
             <code id="cs-sig-digest">—</code>
@@ -102,6 +113,7 @@
           </div>
           <div class="cs-btn-row">
             <button type="button" id="btn-cs-copy" class="btn primary" data-i18n="cs_btn_copy">Copy Signed JSON</button>
+            <button type="button" id="btn-cs-dl" class="btn secondary" data-i18n="cs_btn_dl">Download JSON</button>
           </div>
           <pre id="cs-sig-json" class="cs-pre"></pre>
         </div>

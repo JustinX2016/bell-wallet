@@ -5,9 +5,9 @@
 #![cfg_attr(not(test), no_std)]
 
 use bell_vault_sdk::{
-    invoke_module_freeze, ModuleManifest, CAP_EMERGENCY_FREEZE, CAP_VALIDATE_AUTH,
-    MODULE_KIND_GUARDIAN, MODULE_KIND_VALIDATOR, TTL_EXTEND_TO, TTL_THRESHOLD,
-    VAULT_OS_ABI_VERSION,
+    invoke_module_freeze, invoke_module_rotate_owner, invoke_module_unfreeze, ModuleManifest,
+    CAP_EMERGENCY_FREEZE, CAP_RECOVERY, CAP_VALIDATE_AUTH, MODULE_KIND_GUARDIAN,
+    MODULE_KIND_VALIDATOR, TTL_EXTEND_TO, TTL_THRESHOLD, VAULT_OS_ABI_VERSION,
 };
 use soroban_sdk::{
     contract, contractevent, contractimpl, contracttype, Address, Bytes, BytesN, Env, String,
@@ -47,13 +47,31 @@ mod DataKey {
         (1, vault)
     }
     #[inline(always)]
-    pub fn Proposal(vault: Address) -> (u32, Address) {
-        (2, vault)
+    pub fn Proposal(vault: Address, gen: u32, prop_id: u64) -> (u32, Address, u32, u64) {
+        (2, vault, gen, prop_id)
     }
     #[inline(always)]
     pub fn NextPropId(vault: Address) -> (u32, Address) {
         (3, vault)
     }
+    #[inline(always)]
+    pub fn Gen(vault: Address) -> (u32, Address) {
+        (4, vault)
+    }
+}
+
+fn read_gen(env: &Env, vault: &Address) -> u32 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Gen(vault.clone()))
+        .unwrap_or(0u32)
+}
+
+fn read_next_prop_id(env: &Env, vault: &Address) -> u64 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::NextPropId(vault.clone()))
+        .unwrap_or(0u64)
 }
 
 #[contractevent(topics = ["rec_prop"], data_format = "vec")]
@@ -182,9 +200,9 @@ impl SocialRecoveryModule {
         ModuleManifest {
             abi_version: VAULT_OS_ABI_VERSION,
             id: Symbol::new(&env, "socialrec"),
-            version: 1,
+            version: 2,
             kind_mask: MODULE_KIND_GUARDIAN | MODULE_KIND_VALIDATOR,
-            requested_caps: CAP_EMERGENCY_FREEZE | CAP_VALIDATE_AUTH,
+            requested_caps: CAP_EMERGENCY_FREEZE | CAP_VALIDATE_AUTH | CAP_RECOVERY,
         }
     }
 
@@ -202,7 +220,26 @@ impl SocialRecoveryModule {
         vault.require_auth();
         let ps = env.storage().persistent();
         ps.remove(&DataKey::Config(vault.clone()));
-        ps.remove(&DataKey::Proposal(vault));
+        let next_gen = read_gen(&env, &vault).wrapping_add(1);
+        let gkey = DataKey::Gen(vault);
+        ps.set(&gkey, &next_gen);
+        ps.extend_ttl(&gkey, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+
+    pub fn extend(env: Env, vault: Address) {
+        let ps = env.storage().persistent();
+        let ck = DataKey::Config(vault.clone());
+        if ps.has(&ck) {
+            ps.extend_ttl(&ck, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        let gk = DataKey::Gen(vault.clone());
+        if ps.has(&gk) {
+            ps.extend_ttl(&gk, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        let nk = DataKey::NextPropId(vault);
+        if ps.has(&nk) {
+            ps.extend_ttl(&nk, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
     }
 
     pub fn set_guardians(
@@ -226,8 +263,11 @@ impl SocialRecoveryModule {
             },
         );
         ps.extend_ttl(&ckey, TTL_THRESHOLD, TTL_EXTEND_TO);
-        // Clear any stale proposal when guardian set changes.
-        ps.remove(&DataKey::Proposal(vault));
+        // Bump generation to atomically invalidate all prior proposals.
+        let next_gen = read_gen(&env, &vault).wrapping_add(1);
+        let gkey = DataKey::Gen(vault);
+        ps.set(&gkey, &next_gen);
+        ps.extend_ttl(&gkey, TTL_THRESHOLD, TTL_EXTEND_TO);
     }
 
     pub fn guardian_freeze(env: Env, vault: Address, guardian: Address, reason_code: u32) {
@@ -254,6 +294,7 @@ impl SocialRecoveryModule {
         if new_owner == vault {
             panic!("self_owner");
         }
+        let gen = read_gen(&env, &vault);
         let ps = env.storage().persistent();
         let id_key = DataKey::NextPropId(vault.clone());
         let prop_id = ps.get::<_, u64>(&id_key).unwrap_or(0u64).saturating_add(1);
@@ -275,7 +316,7 @@ impl SocialRecoveryModule {
             executed: false,
             cancelled: false,
         };
-        let pkey = DataKey::Proposal(vault.clone());
+        let pkey = DataKey::Proposal(vault.clone(), gen, prop_id);
         ps.set(&pkey, &prop);
         ps.extend_ttl(&pkey, TTL_THRESHOLD, TTL_EXTEND_TO);
 
@@ -291,17 +332,27 @@ impl SocialRecoveryModule {
         prop_id
     }
 
-    pub fn approve_recovery(env: Env, vault: Address, guardian: Address) -> u32 {
+    pub fn approve_recovery(
+        env: Env,
+        vault: Address,
+        proposal_id: u64,
+        guardian: Address,
+        expected_new_owner: Address,
+    ) -> u32 {
         guardian.require_auth();
         let cfg = read_cfg(&env, &vault);
         if !cfg.enabled || !contains_addr(&cfg.guardians, &guardian) {
             panic!("not_guardian");
         }
+        let gen = read_gen(&env, &vault);
         let ps = env.storage().persistent();
-        let pkey = DataKey::Proposal(vault.clone());
+        let pkey = DataKey::Proposal(vault.clone(), gen, proposal_id);
         let mut prop: RecoveryProposal = ps.get(&pkey).unwrap_or_else(|| panic!("no_proposal"));
         if prop.executed || prop.cancelled {
             panic!("proposal_closed");
+        }
+        if prop.new_owner != expected_new_owner {
+            panic!("owner_mismatch");
         }
         if contains_addr(&prop.approvals, &guardian) {
             panic!("already_approved");
@@ -322,10 +373,11 @@ impl SocialRecoveryModule {
         count
     }
 
-    pub fn cancel_recovery(env: Env, vault: Address) {
+    pub fn cancel_recovery(env: Env, vault: Address, proposal_id: u64) {
         vault.require_auth();
+        let gen = read_gen(&env, &vault);
         let ps = env.storage().persistent();
-        let pkey = DataKey::Proposal(vault);
+        let pkey = DataKey::Proposal(vault, gen, proposal_id);
         let mut prop: RecoveryProposal = ps.get(&pkey).unwrap_or_else(|| panic!("no_proposal"));
         if prop.executed {
             panic!("proposal_closed");
@@ -335,6 +387,7 @@ impl SocialRecoveryModule {
         ps.extend_ttl(&pkey, TTL_THRESHOLD, TTL_EXTEND_TO);
     }
 
+    /// Read-only validator check (never mutates state on unauthenticated calls).
     pub fn validate_auth(env: Env, vault: Address, digest: BytesN<32>, sig_data: Bytes) -> bool {
         if sig_data != Bytes::from_slice(&env, VALIDATOR_MARKER) {
             return false;
@@ -344,33 +397,23 @@ impl SocialRecoveryModule {
             Some(c) => c,
             None => return false,
         };
-        let pkey = DataKey::Proposal(vault.clone());
-        let mut prop: RecoveryProposal = match ps.get(&pkey) {
+        let gen = read_gen(&env, &vault);
+        let last_id = read_next_prop_id(&env, &vault);
+        if last_id == 0 {
+            return false;
+        }
+        let prop: RecoveryProposal = match ps.get(&DataKey::Proposal(vault, gen, last_id)) {
             Some(p) => p,
             None => return false,
         };
-        if !is_ready_inner(&env, &cfg, &prop) {
-            return false;
-        }
-        if prop.approved_digest.as_ref() != Some(&digest) {
-            return false;
-        }
-        prop.executed = true;
-        ps.set(&pkey, &prop);
-        ps.extend_ttl(&pkey, TTL_THRESHOLD, TTL_EXTEND_TO);
-        RecoveryFinalized {
-            vault,
-            proposal_id: prop.id,
-            new_owner: prop.new_owner,
-        }
-        .publish(&env);
-        true
+        is_ready_inner(&env, &cfg, &prop) && prop.approved_digest.as_ref() == Some(&digest)
     }
 
-    pub fn finalize_recovery(env: Env, vault: Address) -> Address {
+    pub fn finalize_recovery(env: Env, vault: Address, proposal_id: u64) -> Address {
+        let gen = read_gen(&env, &vault);
         let ps = env.storage().persistent();
         let cfg = read_cfg(&env, &vault);
-        let pkey = DataKey::Proposal(vault.clone());
+        let pkey = DataKey::Proposal(vault.clone(), gen, proposal_id);
         let mut prop: RecoveryProposal = ps.get(&pkey).unwrap_or_else(|| panic!("no_proposal"));
         if prop.approved_digest.is_some() {
             panic!("digest_proposal");
@@ -381,6 +424,11 @@ impl SocialRecoveryModule {
         prop.executed = true;
         ps.set(&pkey, &prop);
         ps.extend_ttl(&pkey, TTL_THRESHOLD, TTL_EXTEND_TO);
+
+        let me = env.current_contract_address();
+        invoke_module_unfreeze(&env, &vault, &me);
+        invoke_module_rotate_owner(&env, &vault, &me, &prop.new_owner);
+
         RecoveryFinalized {
             vault,
             proposal_id: prop.id,
@@ -394,17 +442,21 @@ impl SocialRecoveryModule {
         env.storage().persistent().get(&DataKey::Config(vault))
     }
 
-    pub fn get_proposal(env: Env, vault: Address) -> Option<RecoveryProposal> {
-        env.storage().persistent().get(&DataKey::Proposal(vault))
+    pub fn get_proposal(env: Env, vault: Address, proposal_id: u64) -> Option<RecoveryProposal> {
+        let gen = read_gen(&env, &vault);
+        env.storage()
+            .persistent()
+            .get(&DataKey::Proposal(vault, gen, proposal_id))
     }
 
-    pub fn is_recovery_ready(env: Env, vault: Address) -> bool {
+    pub fn is_recovery_ready(env: Env, vault: Address, proposal_id: u64) -> bool {
         let ps = env.storage().persistent();
         let cfg: RecoveryConfig = match ps.get(&DataKey::Config(vault.clone())) {
             Some(c) => c,
             None => return false,
         };
-        let prop: RecoveryProposal = match ps.get(&DataKey::Proposal(vault)) {
+        let gen = read_gen(&env, &vault);
+        let prop: RecoveryProposal = match ps.get(&DataKey::Proposal(vault, gen, proposal_id)) {
             Some(p) => p,
             None => return false,
         };

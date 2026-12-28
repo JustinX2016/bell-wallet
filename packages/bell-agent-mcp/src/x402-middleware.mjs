@@ -109,7 +109,11 @@ export function createBellX402Middleware(options = {}) {
     options.network ||
     (networkPassphrase === Networks.PUBLIC ? "stellar-mainnet" : "stellar-testnet");
   const rpcUrl = options.rpcUrl || DEFAULT_TESTNET_RPC;
-  const realm = String(options.realm || "bell-wallet-x402");
+  const realm = String(options.realm || "bell-wallet-x402").replace(/["\\\r\n\x00-\x1f]/g, "").slice(0, 80) || "bell-wallet-x402";
+  const maxAgeLedgers = Number(options.maxAgeLedgers || 0);
+  if (!options.verifyPayment && options.requireSubcard && !options.allowAnyWalletId && (!allowedWalletIds || allowedWalletIds.length === 0)) {
+    throw new Error("allowedWalletIds is required when requireSubcard is true (prevents spoofed subcard_paid events from arbitrary contracts)");
+  }
   const description = String(
     options.description || `Pay ${stroopsToDecimal(requiredStroops)} ${asset} via Bell Wallet Sub-Card`,
   );
@@ -266,6 +270,29 @@ export function createBellX402Middleware(options = {}) {
         `Insufficient payment: tx ${txHash.slice(0, 10)}… paid ${paidStroops.toString()} stroops to ${payTo}; required >= ${requiredStroops.toString()} stroops`,
       );
       return false;
+    }
+
+    if (maxAgeLedgers > 0 && verified.ledger && !options.verifyPayment) {
+      try {
+        const latest = await rpcServer.getLatestLedger();
+        const latestSeq = Number(latest?.sequence || 0);
+        if (latestSeq > 0 && latestSeq - Number(verified.ledger) > maxAgeLedgers) {
+          inFlight.delete(txHash);
+          emit402(
+            req,
+            res,
+            `Payment transaction ledger ${verified.ledger} is too old (maxAgeLedgers=${maxAgeLedgers})`,
+          );
+          return false;
+        }
+      } catch (err) {
+        inFlight.delete(txHash);
+        sendJson(res, 502, {
+          ok: false,
+          error: `Could not verify payment recency: ${err instanceof Error ? err.message : String(err)}`,
+        });
+        return false;
+      }
     }
 
     if (requireSubcard) {

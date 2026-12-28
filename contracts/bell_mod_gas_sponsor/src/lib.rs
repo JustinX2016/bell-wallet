@@ -119,6 +119,18 @@ impl GasSponsorModule {
         env.storage().persistent().remove(&DataKey::Config(vault));
     }
 
+    pub fn extend(env: Env, vault: Address) {
+        let ps = env.storage().persistent();
+        let ckey = DataKey::Config(vault.clone());
+        if ps.has(&ckey) {
+            ps.extend_ttl(&ckey, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        let skey = DataKey::Stats(vault);
+        if ps.has(&skey) {
+            ps.extend_ttl(&skey, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+    }
+
     pub fn set_sponsor_config(
         env: Env,
         vault: Address,
@@ -153,6 +165,8 @@ impl GasSponsorModule {
         expected_nonce: u64,
     ) {
         vault.require_auth();
+        // Relayer must co-sign to prevent unauthorized third-party reimbursement spoofing/griefing.
+        relayer.require_auth();
         if fee_amount <= 0 {
             panic!("amount");
         }
