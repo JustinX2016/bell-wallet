@@ -5884,7 +5884,7 @@ async function renderVaultOsView() {
     } else {
       for (const m of mods) {
         const li = document.createElement("li");
-        li.className = "list-item";
+        li.className = "list-item vos-item";
         const top = document.createElement("div");
         top.className = "row-between";
         const title = document.createElement("strong");
@@ -5961,7 +5961,7 @@ async function renderVaultOsView() {
     pendList.replaceChildren();
     for (const p of pending) {
       const li = document.createElement("li");
-      li.className = "list-item";
+      li.className = "list-item vos-item";
       const top = document.createElement("div");
       top.className = "row-between";
       const ttl = document.createElement("strong");
@@ -6020,7 +6020,7 @@ async function renderVaultOsView() {
         const modAddr = String(entry.module || "");
         const modId = String(entry.id || "plugin");
         const li = document.createElement("li");
-        li.className = "list-item";
+        li.className = "list-item vos-item";
         const top = document.createElement("div");
         top.className = "row-between";
         const ttl = document.createElement("strong");
