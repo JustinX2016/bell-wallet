@@ -161,12 +161,21 @@
     </section>
 
     <section>
-      <h2>5. Mobile Status</h2>
-      <p>The native Capacitor mobile wrapper is currently frozen while shared native plugins are developed. Desktop users install the Bell Wallet Chrome Extension (Manifest V3), alongside the standalone Heir Claim Portal and 0-Gas Passkey Signer.</p>
+      <h2>5. Vault OS Web Portals &amp; Offline Cold Signer</h2>
+      <ul>
+        <li><strong>Air-Gapped Cold Signer (<code>/wallet/cold-signer.html</code>):</strong> Enforces a strict browser-level <code>connect-src 'none'</code> Content Security Policy. Keys stay strictly inside RAM and zero network requests can ever leave the page.</li>
+        <li><strong>Plugin Store (<code>/wallet/plugins/</code>) &amp; Quantum Health Scanner (<code>/wallet/scanner.html</code>):</strong> Perform strictly read-only queries against public Stellar Horizon and Soroban RPC nodes. No private keys, seeds, or identifiers are collected or transmitted to Bell servers.</li>
+        <li><strong>Pre-Sign Risk Radar (<code>approve.html</code>):</strong> Evaluates transaction simulations and phishing patterns 100% locally inside the extension before you sign.</li>
+      </ul>
     </section>
 
     <section>
-      <h2>6. Open Source &amp; Contact</h2>
+      <h2>6. Mobile Status</h2>
+      <p>The native Capacitor mobile wrapper is currently frozen while shared native plugins are developed. Desktop users install the Bell Wallet Chrome Extension (Manifest V3), alongside the standalone Heir Claim Portal, Plugin Store, Health Scanner, Cold Signer, and 0-Gas Passkey Bridge.</p>
+    </section>
+
+    <section>
+      <h2>7. Open Source &amp; Contact</h2>
       <p>
         Bell Wallet is open-source with SEP-55 reproducible smart contract build provenance.<br>
         Source code: <a class="inline" href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">github.com/JustinX2016/bell-wallet</a><br>

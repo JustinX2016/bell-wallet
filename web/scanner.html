@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bell Wallet — Quantum-Readiness &amp; Health Scanner</title>
+  <meta name="description" content="Scan any Stellar G... account or Soroban C... smart vault to check post-quantum ML-DSA-44 readiness, Passkey 2FA, spending caps, velocity guards, and recovery protections.">
+  <meta name="theme-color" content="#06090f">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="./tokens.css?v=4.7.0">
+  <link rel="stylesheet" href="./landing.css?v=4.7.0">
+  <link rel="stylesheet" href="./scanner.css?v=4.7.0">
+</head>
+<body>
+  <header class="nav-wrap" id="site-nav">
+    <div class="nav-pill">
+      <a class="brand" href="./">
+        <img src="./assets/logo.svg" alt="Bell Wallet" width="28" height="28">
+        <span>Bell <b>Wallet</b></span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
+        <a href="./scanner.html" class="active" aria-current="page" data-i18n="nav_scanner">Scanner</a>
+        <a href="./x402.html" data-i18n="nav_x402">x402</a>
+        <a href="./claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+        <a href="./docs/" data-i18n="nav_docs">Docs</a>
+      </nav>
+      <div class="nav-right">
+        <div class="lang-pill" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="vi">VI</button>
+        </div>
+        <a class="btn primary nav-cta" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="nav_cta">Add to Chrome</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="sc-main" id="top">
+    <section class="wrap sc-hero">
+      <div class="hero-kicker">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span data-i18n="sc_kicker">READ-ONLY ON-CHAIN AUDIT · ZERO KEYS REQUIRED</span>
+      </div>
+      <h1 data-i18n="sc_h1">Quantum-Readiness &amp; Wallet Health Scanner</h1>
+      <p class="sc-sub" data-i18n="sc_sub">Paste any Stellar address (G…) or Soroban vault (C…) to evaluate post-quantum safety, spending guards, recovery coverage, and AI agent exposure directly against live RPC.</p>
+
+      <div class="sc-form-card">
+        <div class="sc-form-row">
+          <select id="sc-net" class="sc-select" aria-label="Network">
+            <option value="testnet">Testnet (Protocol 30)</option>
+            <option value="mainnet">Mainnet</option>
+          </select>
+          <input id="sc-addr" class="sc-input mono" type="text" spellcheck="false" autocomplete="off" placeholder="Enter Stellar G… or Soroban C… address" data-i18n-ph="sc_addr_ph">
+          <button type="button" id="btn-sc-scan" class="btn primary" data-i18n="sc_btn_scan">Scan Now</button>
+          <button type="button" id="btn-sc-connect" class="btn secondary" data-i18n="sc_btn_conn">Use Extension</button>
+        </div>
+
+        <div class="sc-presets">
+          <span class="sc-preset-lbl" data-i18n="sc_presets_lbl">Quick presets:</span>
+          <button type="button" class="sc-preset" data-preset="wallet470" data-i18n="sc_p_v470">Bell Vault v4.7.0</button>
+          <button type="button" class="sc-preset" data-preset="kernel" data-i18n="sc_p_kernel">Vault OS Kernel</button>
+          <button type="button" class="sc-preset" data-preset="abSandbox" data-i18n="sc_p_ab">ATP Escrow Sandbox</button>
+          <button type="button" class="sc-preset" data-preset="cSandbox" data-i18n="sc_p_c">Package C Sandbox</button>
+        </div>
+        <p id="sc-status" class="sc-status" data-i18n="sc_idle">Choose a preset or enter any Stellar address to run a live scan.</p>
+      </div>
+    </section>
+
+    <section class="wrap sc-results hidden" id="sc-results" aria-live="polite">
+      <div class="sc-top-grid">
+        <article class="sc-card sc-score-card">
+          <div class="sc-ring" id="sc-ring">
+            <div class="sc-ring-inner">
+              <span id="sc-score-val" class="sc-score-num tabular">0</span>
+              <span class="sc-score-cap">/100</span>
+            </div>
+          </div>
+          <div class="sc-grade-meta">
+            <span id="sc-grade-pill" class="sc-grade">—</span>
+            <h2 id="sc-target-type">Stellar Account</h2>
+            <p id="sc-target-addr" class="mono sc-target-addr">—</p>
+            <a id="sc-explorer-link" class="sc-exp-link" href="#" target="_blank" rel="noopener noreferrer" data-i18n="sc_view_exp">View on Stellar Expert ↗</a>
+          </div>
+        </article>
+
+        <article class="sc-card sc-pillars-card">
+          <h3 data-i18n="sc_pillars_h">Six Security Pillars</h3>
+          <div id="sc-pillars" class="sc-pillars"></div>
+        </article>
+      </div>
+
+      <article class="sc-card sc-findings-card">
+        <div class="sc-card-head">
+          <h3 data-i18n="sc_findings_h">Live Audit Findings</h3>
+          <span id="sc-summary-chip" class="sc-chip">—</span>
+        </div>
+        <ul id="sc-findings" class="sc-findings"></ul>
+      </article>
+
+      <article class="sc-card sc-upgrade-card">
+        <div>
+          <span class="eyebrow" data-i18n="sc_upg_tag">RECOMMENDED NEXT STEP</span>
+          <h3 id="sc-upg-h" data-i18n="sc_upg_h">Upgrade to Bell Vault OS</h3>
+          <p id="sc-upg-p" class="sc-muted" data-i18n="sc_upg_p">Install post-quantum ML-DSA-44 verification, Velocity Guard, Passkey 2FA, and Social Recovery in minutes with zero loss of compatibility.</p>
+        </div>
+        <div class="sc-upg-actions">
+          <a class="btn primary" href="./plugins/" data-i18n="sc_btn_plugins">Open Plugin Store →</a>
+          <a class="btn secondary" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="sc_btn_dl">Download Extension</a>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div class="foot-brand">
+        <img src="./assets/icon-32.png" alt="" width="20" height="20">
+        <span><strong>Bell Wallet v4.7.0</strong> · <span data-i18n="foot_tag">Modular Quantum Vault OS on Stellar</span></span>
+      </div>
+      <div class="foot-links">
+        <a href="./" data-i18n="nav_home">Homepage</a>
+        <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
+        <a href="./scanner.html" data-i18n="nav_scanner">Scanner</a>
+        <a href="./x402.html" data-i18n="nav_x402">x402</a>
+        <a href="./claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+        <a href="./docs/" data-i18n="nav_docs">Docs</a>
+        <a href="./privacy.html" data-i18n="ft_priv">Privacy</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./vendor/stellar-sdk.min.js"></script>
+  <script type="module" src="./scanner.js?v=4.7.0"></script>
+</body>
+</html>

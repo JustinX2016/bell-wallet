@@ -46,12 +46,17 @@ Bell Vault OS decouples Bell Wallet's monolithic smart-contract vault (`contract
 | `contracts/bell_mod_passkey_validator` | WebAuthn P-256 (`0x02`, strict JSON + `signCount`) & Raw P-256 (`0x01`) validator | **7,921 B** | `CCZPCMHFYKE564OAYJPUOLZFXAEU3AJPEAF4KU22OQAP4U5F4EXLUPGY` |
 | `contracts/bell_mod_velocity_guard` | Rolling-window TX-count & volume micro-drain guard (`pre_check` + `post_check`) | **6,660 B** | `CD7DPXXCLKVLZYFDZCCFCTYN7C7T2TMDSK7SRYK4YU67DUPZURBOEBP7` |
 | `contracts/bell_mod_gas_sponsor` | Gasless USDC/token paymaster reimbursement (replay-safe nonce + Kernel spend cap) | **5,820 B** | `CANARXBY3RW6JJUQFWE2TEX5D26QKJDOI5K3B7CW66MDWCNKN7TN4OJ7` |
+| `contracts/bell_mod_money_pipes` | Reactive Money-Pipes (permissionless recurring transfers, capped keeper tip ≤5%) | **7,940 B** | `CBFJH2AUVAQHC4AKFWUUZ77ZHPVVR42FWUT56DRJRSCSDZX6UOX5VS5Z` |
+| `contracts/bell_mod_social_recovery` | Social Recovery (M-of-N guardian quorum, timelock, single-use digest, instant freeze) | **9,593 B** | `CAJW6QQ6IMIY263BQKMQ5X2XRQE7BSD2BNLPXULWPBZOFRORTUOAK3ZX` |
 
 Plugin sandbox instances (live Testnet):
 - Round 1 (`velocity` + `passkey` + `x402escrow v1` dispute refund): `CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY`
 - Package A + B (`x402escrow v2` bond slash 24M stroops + `gassponsor v1`): `CBJ5K3G67GK7WUIGH47CV6M5Z4RPHTGPKJ6XCZGVQQLQAWCKO5YN7T27`
+- Package C (`moneypipes` keeper run + `socialrec` 2-of-3 quorum & freeze): `CABXJ4XZMMI4YBMAGZPITKDQRKXX5RRAHW5D7KTHQNZR4DX5KN4SDDYP`
 
 Companion Client Tools:
+- **Vault OS Plugin Store** (`web/plugins/`, reads live `BellModuleRegistry` with 9 audited modules).
+- **Quantum-Readiness & Wallet Health Scanner** (`web/scanner.html`, audits any `G…` or `C…` address live).
 - **Air-Gapped Quantum Cold Signer** (`web/cold-signer.html`, strict `connect-src 'none'` offline CSP, RAM-only ML-DSA-44 + low-S P-256 Tag `0x01`).
 - **Pre-Sign Risk Radar** (`extension/modules/risk-radar.js` wired into `extension/approve.html`).
 - **ATP MCP Tools** (`bell_escrow_status`, `bell_merchant_reputation` in `packages/bell-agent-mcp`).

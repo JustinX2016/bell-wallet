@@ -16,6 +16,8 @@ import {
   encodeAgentEscrowConfig,
   encodeCanaryConfig,
   encodeGasSponsorConfig,
+  encodeMoneyPipesConfig,
+  encodeSocialRecoveryConfig,
   encodeVelocityConfig,
   executeVaultOsPending,
   installVaultOsModule,
@@ -6072,6 +6074,10 @@ async function renderVaultOsView() {
           } else if (modId === "gassponsor") {
             const maxFeeStroops = BigInt(Math.round(Number(el("vos-gas-max")?.value || 1) * 1e7));
             cfg = encodeGasSponsorConfig(net.nativeSac, maxFeeStroops);
+          } else if (modId === "moneypipes") {
+            cfg = encodeMoneyPipesConfig({ minIntervalLedgers: 12 });
+          } else if (modId === "socialrec") {
+            cfg = encodeSocialRecoveryConfig({ guardians: [] });
           }
           const caps = Number(entry.requested_caps || 0) >>> 0;
           const payload = buildVosInstallPayload(modAddr, caps, cfg);
@@ -6099,6 +6105,12 @@ el("btn-vos-use-demo")?.addEventListener("click", () => {
 
 el("btn-vos-cold-signer")?.addEventListener("click", () => {
   chrome.tabs.create({ url: `${FULL_APP_URL}cold-signer.html` });
+});
+el("btn-vos-plugin-store")?.addEventListener("click", () => {
+  chrome.tabs.create({ url: `${FULL_APP_URL}plugins/` });
+});
+el("btn-vos-scanner")?.addEventListener("click", () => {
+  chrome.tabs.create({ url: `${FULL_APP_URL}scanner.html` });
 });
 
 el("btn-vos-esc-lookup")?.addEventListener("click", () => guard(async () => {

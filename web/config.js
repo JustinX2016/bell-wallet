@@ -140,6 +140,16 @@ export const WALLET_CONFIG = {
         "id": "CANARXBY3RW6JJUQFWE2TEX5D26QKJDOI5K3B7CW66MDWCNKN7TN4OJ7",
         "wasmHash": "42c088a6d13aaeb6a8ce68cf6bd27951748ec8821b78b1f7fdb67d025fb4d549",
         "version": 1
+      },
+      "moneyPipes": {
+        "id": "CBFJH2AUVAQHC4AKFWUUZ77ZHPVVR42FWUT56DRJRSCSDZX6UOX5VS5Z",
+        "wasmHash": "de4c2837543279741c3ed31e070129f010db0570743e405a7598b69a202defd0",
+        "version": 1
+      },
+      "socialRecovery": {
+        "id": "CAJW6QQ6IMIY263BQKMQ5X2XRQE7BSD2BNLPXULWPBZOFRORTUOAK3ZX",
+        "wasmHash": "37353b5a924568a9652914065abf5e6ff28d39427a276ab3dd2848a834217ad3",
+        "version": 1
       }
     },
     "labeledTxs": [
@@ -370,9 +380,78 @@ export const WALLET_CONFIG = {
       {
         "step": "vos_ab_dispute_slash",
         "hash": "f708ea6f37fd104c3c99c1718804055cc9ed13d623173c3a69cb5547a23381a2"
+      },
+      {
+        "step": "vos_moneypipes_upload",
+        "hash": "068c02ec5599cfaab8dab1160991420bdc9008621b2d6c5966d0160085a91091"
+      },
+      {
+        "step": "vos_moneypipes_deploy",
+        "hash": "dba2920db8b5f91d681c0c2c7006bf93691c9d874d675d1ccf5a709ea79b5a8d"
+      },
+      {
+        "step": "vos_socialrec_upload",
+        "hash": "6128d7e0b9ab3196207a524f189e9e0c88b5f43a066fdf3bb194198e56c3673b"
+      },
+      {
+        "step": "vos_socialrec_deploy",
+        "hash": "68111f9a1d60d7e4ee098ff0a20ca9cd2aeac2d1e687d6e2a5658761c98feef9"
+      },
+      {
+        "step": "vos_register_moneypipes",
+        "hash": "950c4380be50559d9e6bfe0f7c7e30efc84cdeb542bacbbda6ad6431292b881b"
+      },
+      {
+        "step": "vos_register_socialrec",
+        "hash": "fe0be74988dc98cb3693eefa4a8726d30ea77be6e7cd058b5168705171a4626e"
+      },
+      {
+        "step": "vos_c_sandbox_deploy",
+        "hash": "2020971c9cded720d628b59acfd42282c759608ed2552750dab0fa0ebd7d8158"
+      },
+      {
+        "step": "vos_c_sandbox_init",
+        "hash": "f7b30ce781e475283e4e931c61a459386e852659a1515e1f0d1a67d1fa146a80"
+      },
+      {
+        "step": "vos_c_sandbox_deposit_10xlm",
+        "hash": "319c2dae89d86bd279c24364fa80fa2e8d3b0234a44adf890cfc8325841e45f6"
+      },
+      {
+        "step": "vos_c_install_moneypipes",
+        "hash": "f04f62026c62000455c8ca5f4ab3c47d95e88583ae11929b154533bdf98f01b8"
+      },
+      {
+        "step": "vos_c_set_moneypipes_cap",
+        "hash": "a9cafc61508c396834d7be745327e630b312fdef7dac2d4bf2985cc807a073de"
+      },
+      {
+        "step": "vos_c_install_socialrec",
+        "hash": "9257ab59cda37d7353e9e715f6edd1f5f3c923fe0facc10583458090685d7782"
+      },
+      {
+        "step": "vos_c_create_pipe_1xlm",
+        "hash": "6f03d76560f455ed6adcbc4960143e1afdb5fa8832ee5dced411d6e5afbb31eb"
+      },
+      {
+        "step": "vos_c_trigger_pipe_keeper",
+        "hash": "4edd73a3929321d2868ae5e1fdef7dd4e1511b5e21f7b709f3571febd502b67f"
+      },
+      {
+        "step": "vos_c_rec_propose",
+        "hash": "2667055c76e2676f3ff7baa52307a546418ec8546d85b4b715f73aacd950615b"
+      },
+      {
+        "step": "vos_c_rec_approve",
+        "hash": "b0453fc9a33a97d1b2328df145516fca7186c22f724b1a4fa00bcf02e4c0427e"
+      },
+      {
+        "step": "vos_c_guardian_freeze",
+        "hash": "94c9ebf1255d2cf5f996820b19dc094725776bd77898ade8f2bd465d18dc7d92"
       }
     ],
     "pluginSandboxId": "CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY",
-    "abSandboxId": "CBJ5K3G67GK7WUIGH47CV6M5Z4RPHTGPKJ6XCZGVQQLQAWCKO5YN7T27"
+    "abSandboxId": "CBJ5K3G67GK7WUIGH47CV6M5Z4RPHTGPKJ6XCZGVQQLQAWCKO5YN7T27",
+    "cSandboxId": "CABXJ4XZMMI4YBMAGZPITKDQRKXX5RRAHW5D7KTHQNZR4DX5KN4SDDYP"
   }
 };

@@ -20,12 +20,12 @@
         <span>Bell <b>Wallet</b></span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="#features" data-i18n="nav_feat">Features</a>
-        <a href="#checks" data-i18n="nav_sec">Security</a>
-        <a href="./claim.html" data-i18n="nav_claim">Claim Portal</a>
-        <a href="./x402.html" data-i18n="nav_x402">x402 Sandbox</a>
+        <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
+        <a href="./scanner.html" data-i18n="nav_scanner">Scanner</a>
+        <a href="./x402.html" data-i18n="nav_x402">x402</a>
+        <a href="./claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
         <a href="./docs/" data-i18n="nav_docs">Docs</a>
-        <a href="#download" data-i18n="nav_dl">Download</a>
       </nav>
       <div class="nav-right">
         <div class="lang-pill" role="group" aria-label="Language">
@@ -43,7 +43,7 @@
       <div class="wrap hero-inner">
         <div class="hero-kicker">
           <span class="live-dot" aria-hidden="true"></span>
-          <span data-i18n="hero_kicker">Bell Wallet v4.7.0 · Non-Custodial Stellar Extension</span>
+          <span data-i18n="hero_kicker">Bell Wallet v4.7.0 · Modular Quantum Vault OS</span>
         </div>
 
         <h1>
@@ -52,7 +52,7 @@
         </h1>
 
         <p class="hero-sub" data-i18n="hero_sub">
-          Everyday Standard (G…) speed paired with an opt-in Quantum Vault (C…) enforcing post-quantum ML-DSA-44, atomic Vault Swap, Undo Send, and zero-trust inheritance.
+          Everyday Standard (G…) speed paired with a modular Quantum Vault OS (C…) enforcing post-quantum ML-DSA-44, 9 audited plugins, atomic Vault Swap, and zero-trust inheritance.
         </p>
 
         <div class="hero-ctas">
@@ -60,10 +60,11 @@
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.4M8.9 13.7L4.7 6.5M15.1 13.7l-4.2 7.2"/></svg>
             <span data-i18n="cta_ext">Add to Chrome (v4.7.0)</span>
           </a>
-          <a class="btn secondary lg" href="./claim.html">
-            <span data-i18n="cta_claim">Heir Claim Portal</span>
+          <a class="btn secondary lg" href="./plugins/">
+            <span data-i18n="cta_plugins">Explore Plugin Store</span>
             <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </a>
+          <a class="btn ghost lg" href="./scanner.html" data-i18n="cta_scan">Scan Wallet Health</a>
         </div>
 
         <!-- Hero 3D Stage -->
@@ -82,15 +83,19 @@
           <span class="trust-wasm">v4.7.0</span>
         </a>
 
-        <!-- Clean 3-Stat Telemetry Strip -->
-        <div class="telemetry-row tel-three" aria-label="Live Stellar Telemetry">
+        <!-- Live 4-Stat Telemetry Strip -->
+        <div class="telemetry-row tel-four" aria-label="Live Stellar Telemetry">
           <div class="tel-item">
             <span class="tel-lbl" data-i18n="tel_1">Latest Testnet Ledger</span>
-            <div class="tel-val tabular"><span id="tel-ledger">#6444620</span><span class="tel-status is-ok">LIVE</span></div>
+            <div class="tel-val tabular"><span id="tel-ledger">#—</span><span class="tel-status is-ok">LIVE</span></div>
           </div>
           <div class="tel-item">
-            <span class="tel-lbl" data-i18n="tel_2">XLM / USD Price</span>
-            <div class="tel-val tabular"><span id="tel-oracle">$0.1205</span><span id="tel-peg" class="tel-status is-ok">LIVE</span></div>
+            <span class="tel-lbl" data-i18n="tel_plugins">Vault OS Registry</span>
+            <div class="tel-val tabular"><span id="tel-plugins">9 Audited</span><span class="tel-status is-ok">ABI v1</span></div>
+          </div>
+          <div class="tel-item">
+            <span class="tel-lbl" data-i18n="tel_2">Quantum Crypto</span>
+            <div class="tel-val tabular"><span id="tel-oracle">ML-DSA-44</span><span id="tel-peg" class="tel-status is-ok">CAP-87</span></div>
           </div>
           <div class="tel-item">
             <span class="tel-lbl" data-i18n="tel_4">Security Audit</span>
@@ -215,6 +220,66 @@
       </div>
     </section>
 
+    <!-- BELL VAULT OS & 9 AUDITED PLUGINS -->
+    <section id="vault-os" class="sec sec-compact">
+      <div class="wrap">
+        <div class="sec-head center">
+          <span class="eyebrow" data-i18n="vos_tag">BELL VAULT OS v1.0 · MODULAR MICRO-KERNEL</span>
+          <h2 data-i18n="vos_h2">One 31.8 KB kernel. Nine audited plugins.</h2>
+          <p class="sec-lead" data-i18n="vos_lead">Snap least-privilege Soroban plugins in or out without replacing your vault address — from AI Agent Escrow and Gasless USDC Paymaster to Reactive Money-Pipes and Social Recovery.</p>
+        </div>
+
+        <div class="vos-plugin-grid">
+          <article class="vos-pcard">
+            <span class="vos-pcat">POLICY</span>
+            <strong data-i18n="vp1_t">Adaptive Policy</strong>
+            <p data-i18n="vp1_d">Dynamic soft/hard caps with cooldown delay and PQ step-up.</p>
+          </article>
+          <article class="vos-pcard">
+            <span class="vos-pcat">GUARDIAN</span>
+            <strong data-i18n="vp2_t">Canary Guard</strong>
+            <p data-i18n="vp2_d">Honeypot tripwire that freezes the entire vault on intrusion.</p>
+          </article>
+          <article class="vos-pcard">
+            <span class="vos-pcat">EXECUTOR · ATP v2</span>
+            <strong data-i18n="vp3_t">Agent Escrow v2</strong>
+            <p data-i18n="vp3_d">Merchant bond, 20% fraud slash, Dual-Agent Consensus &amp; kill-switch.</p>
+          </article>
+          <article class="vos-pcard">
+            <span class="vos-pcat">VALIDATOR</span>
+            <strong data-i18n="vp4_t">Passkey Validator</strong>
+            <p data-i18n="vp4_d">WebAuthn P-256 (0x02) + Raw Cold Signer Tag 0x01.</p>
+          </article>
+          <article class="vos-pcard">
+            <span class="vos-pcat">POLICY</span>
+            <strong data-i18n="vp5_t">Velocity Guard</strong>
+            <p data-i18n="vp5_d">Rolling-window TX count and volume cap blocking micro-drains.</p>
+          </article>
+          <article class="vos-pcard">
+            <span class="vos-pcat">EXECUTOR</span>
+            <strong data-i18n="vp6_t">Gas Sponsor</strong>
+            <p data-i18n="vp6_d">Zero-XLM UX paymaster reimbursing relayers in USDC/XLM.</p>
+          </article>
+          <article class="vos-pcard">
+            <span class="vos-pcat">EXECUTOR</span>
+            <strong data-i18n="vp7_t">Money-Pipes</strong>
+            <p data-i18n="vp7_d">Permissionless recurring transfers with capped keeper tips (&le;5%).</p>
+          </article>
+          <article class="vos-pcard">
+            <span class="vos-pcat">GUARDIAN · VALIDATOR</span>
+            <strong data-i18n="vp8_t">Social Recovery</strong>
+            <p data-i18n="vp8_d">Seedless M-of-N guardian quorum, timelock &amp; instant freeze.</p>
+          </article>
+        </div>
+
+        <div class="gates-links">
+          <a class="btn primary sm" href="./plugins/" data-i18n="vos_cta_store">Open Plugin Store →</a>
+          <a class="btn secondary sm" href="./scanner.html" data-i18n="vos_cta_scan">Quantum Health Scanner →</a>
+          <a class="btn ghost sm" href="./docs/#vault-os" data-i18n="vos_cta_docs">Vault OS Architecture ↗</a>
+        </div>
+      </div>
+    </section>
+
     <!-- COMPACT 5 ON-CHAIN SECURITY GATES -->
     <section id="checks" class="sec sec-compact">
       <div class="wrap">
@@ -281,18 +346,30 @@
             <div id="ext-demo-out" class="ext-console"></div>
           </div>
 
-          <div class="dl-clean-right">
+          <div class="dl-clean-right dl-portal-grid">
+            <a class="comp-card" href="./plugins/">
+              <strong data-i18n="cp_plug_t">Vault OS Plugin Store</strong>
+              <span data-i18n="cp_plug_s">Inspect 9 live audited modules &amp; config bytes →</span>
+            </a>
+            <a class="comp-card" href="./scanner.html">
+              <strong data-i18n="cp_scan_t">Quantum Health Scanner</strong>
+              <span data-i18n="cp_scan_s">Audit any G… or C… address on live RPC →</span>
+            </a>
+            <a class="comp-card" href="./cold-signer.html">
+              <strong data-i18n="cp_cold_t">Air-Gapped Cold Signer</strong>
+              <span data-i18n="cp_cold_s">Offline connect-src 'none' PQ &amp; P-256 QR signer →</span>
+            </a>
+            <a class="comp-card" href="./x402.html">
+              <strong data-i18n="cp_x402_t">x402 &amp; ATP Sandbox</strong>
+              <span data-i18n="cp_x402_s">Probe HTTP 402, Escrow v2 bonds &amp; MCP configs →</span>
+            </a>
             <a class="comp-card" href="./claim.html">
               <strong data-i18n="cp_claim_t">Heir Claim Portal</strong>
-              <span data-i18n="cp_claim_s">Verify Merkle proofs &amp; claim with Bell Wallet Extension →</span>
-            </a>
-            <a class="comp-card" href="./p.html">
-              <strong data-i18n="cp_pk_t">0-Gas Passkey Bridge</strong>
-              <span data-i18n="cp_pk_s">Link phone biometrics (FIDO2 P-256) with zero gas →</span>
+              <span data-i18n="cp_claim_s">Verify Merkle proofs &amp; claim with Extension →</span>
             </a>
             <a class="comp-card" href="./docs/">
               <strong data-i18n="cp_docs_t">Documentation</strong>
-              <span data-i18n="cp_docs_s">Guides, API integration &amp; Testnet contract reference →</span>
+              <span data-i18n="cp_docs_s">Guides, Vault OS spec &amp; contract reference →</span>
             </a>
           </div>
         </div>
@@ -307,10 +384,13 @@
         <span><strong>Bell Wallet v4.7.0</strong> · <span data-i18n="foot_tag">The Guarded Stellar Wallet</span></span>
       </div>
       <div class="foot-links">
-        <a href="./claim.html" data-i18n="nav_claim">Claim Portal</a>
-        <a href="./cold-signer.html">Cold Signer</a>
+        <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
+        <a href="./scanner.html" data-i18n="nav_scanner">Scanner</a>
+        <a href="./x402.html" data-i18n="nav_x402">x402</a>
+        <a href="./claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+        <a href="./p.html">Passkey</a>
         <a href="./docs/" data-i18n="ft_docs">Docs</a>
-        <a href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download>Extension v4.7.0</a>
         <a href="./privacy.html" data-i18n="ft_priv">Privacy</a>
         <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
       </div>

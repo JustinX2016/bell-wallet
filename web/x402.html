@@ -20,9 +20,11 @@
         <span>Bell <b>Wallet</b></span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="./" data-i18n="nav_home">Homepage</a>
-        <a href="./claim.html" data-i18n="nav_claim">Claim Portal</a>
-        <a href="./x402.html" class="active" aria-current="page" data-i18n="nav_x402">x402 Sandbox</a>
+        <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
+        <a href="./scanner.html" data-i18n="nav_scanner">Scanner</a>
+        <a href="./x402.html" class="active" aria-current="page" data-i18n="nav_x402">x402</a>
+        <a href="./claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
         <a href="./docs/" data-i18n="nav_docs">Docs</a>
       </nav>
       <div class="nav-right">
@@ -104,7 +106,37 @@
       </article>
     </section>
 
-    <!-- 3. MCP Config Generator -->
+    <!-- 3. Live ATP Escrow v2 & Merchant Bond Inspector -->
+    <section class="wrap x4-config-sec">
+      <article class="x4-card">
+        <div class="x4-card-head">
+          <span class="x4-badge is-ok">ATP v2</span>
+          <h2 data-i18n="x4_atp_h">Live Escrow v2 &amp; Merchant Bond Inspector</h2>
+        </div>
+        <p class="x4-muted" data-i18n="x4_atp_p">Query the live Testnet x402escrow v2 contract to inspect active escrows, Merchant Bond stakes, 20% fraud slashes, and dispute outcomes.</p>
+        <div class="x4-field-grid x4-atp-controls">
+          <div class="x4-field">
+            <label for="x4-atp-escrow-id" data-i18n="x4_atp_lbl_esc">Escrow Contract (C…)</label>
+            <input id="x4-atp-escrow-id" type="text" value="CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC">
+          </div>
+          <div class="x4-field">
+            <label for="x4-atp-id" data-i18n="x4_atp_lbl_id">Escrow ID</label>
+            <input id="x4-atp-id" type="number" min="1" step="1" value="1">
+          </div>
+          <div class="x4-field">
+            <label for="x4-atp-merchant" data-i18n="x4_atp_lbl_merch">Merchant Address (optional)</label>
+            <input id="x4-atp-merchant" type="text" placeholder="G... (leave blank for escrow merchant)">
+          </div>
+        </div>
+        <div class="x4-row">
+          <button type="button" id="btn-x4-atp-read" class="btn primary" data-i18n="x4_btn_atp">Query Live Escrow</button>
+          <span class="x4-chip" id="x4-atp-state" data-i18n="x4_atp_idle">Testnet live contract ready</span>
+        </div>
+        <pre class="x4-pre" id="x4-atp-out">{}</pre>
+      </article>
+    </section>
+
+    <!-- 4. MCP Config Generator -->
     <section class="wrap x4-config-sec">
       <article class="x4-card">
         <div class="x4-card-head">
@@ -154,18 +186,25 @@
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="wrap foot-inner">
-      <span><strong>Bell Wallet v4.7.0</strong> · <span data-i18n="x4_foot">x402 &amp; MCP Streamable HTTP Sandbox</span></span>
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div class="foot-brand">
+        <img src="./assets/icon-32.png" alt="" width="20" height="20">
+        <span><strong>Bell Wallet v4.7.0</strong> · <span data-i18n="x4_foot">x402 &amp; MCP Streamable HTTP Sandbox</span></span>
+      </div>
       <div class="foot-links">
         <a href="./" data-i18n="nav_home">Homepage</a>
-        <a href="./cold-signer.html">Cold Signer</a>
+        <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
+        <a href="./scanner.html" data-i18n="nav_scanner">Scanner</a>
+        <a href="./claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
         <a href="./docs/" data-i18n="nav_docs">Docs</a>
         <a href="./privacy.html" data-i18n="x4_privacy">Privacy</a>
       </div>
     </div>
   </footer>
 
+  <script src="./vendor/stellar-sdk.min.js"></script>
   <script type="module" src="./x402.js?v=4.7.0"></script>
 </body>
 </html>

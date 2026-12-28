@@ -3,31 +3,62 @@ import { WALLET_CONFIG } from "./config.js?v=4.7.0";
 const el = (id) => document.getElementById(id);
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
 const LANG_KEY = "bell_wallet_lang";
-const WALLET_VERSION = "4.6.0";
+const WALLET_VERSION = "4.7.0";
 
-let currentLang = (localStorage.getItem(LANG_KEY) === "vi") ? "vi" : "en";
+let currentLang = (() => {
+  try {
+    const v = localStorage.getItem(LANG_KEY) || localStorage.getItem("bell_lang");
+    return v === "vi" ? "vi" : "en";
+  } catch {
+    return "en";
+  }
+})();
 let currentPreview = "vault";
 
 const I18N = {
   vi: {
-    page_title: "Bell Wallet v4.6.0 — Ví Stellar Có Khiên Bảo Vệ",
-    nav_feat: "Tính năng",
-    nav_sec: "Bảo mật",
-    nav_claim: "Cổng thừa kế",
-    nav_x402: "Sandbox x402",
+    page_title: "Bell Wallet v4.7.0 — Ví Stellar Modular Quantum Vault OS",
+    nav_plugins: "Plugin Store",
+    nav_scanner: "Quét ví",
+    nav_x402: "x402",
+    nav_claim: "Thừa kế",
+    nav_cold: "Cold Signer",
     nav_docs: "Tài liệu",
-    nav_dl: "Tải về",
-    nav_cta: "Tải Extension",
-    hero_kicker: "Bell Wallet v4.6.0 · Extension Stellar Tự Quản",
+    nav_cta: "Thêm vào Chrome",
+    hero_kicker: "Bell Wallet v4.7.0 · Modular Quantum Vault OS",
     hero_h1_a: "Ví Stellar có khiên bảo vệ,",
     hero_h1_b: "vững trước kỷ nguyên lượng tử.",
-    hero_sub: "Tốc độ Standard (G…) cho chi tiêu hằng ngày, kết hợp Quantum Vault (C…) bảo vệ bằng chữ ký hậu lượng tử ML-DSA-44, Vault Swap nguyên tử, Undo Send và kế thừa không cần niềm tin.",
-    cta_ext: "Thêm vào Chrome (v4.6.0)",
-    cta_claim: "Cổng nhận thừa kế",
+    hero_sub: "Tốc độ Standard (G…) cho chi tiêu hằng ngày, kết hợp Quantum Vault OS (C…) dạng module với chữ ký hậu lượng tử ML-DSA-44, 9 plugin đã kiểm toán, Vault Swap nguyên tử và kế thừa không cần niềm tin.",
+    cta_ext: "Thêm vào Chrome (v4.7.0)",
+    cta_plugins: "Khám phá Plugin Store",
+    cta_scan: "Quét sức khoẻ ví",
     hero_trust: "Vault tham chiếu đang chạy trên Testnet",
     tel_1: "Block Testnet mới nhất",
-    tel_2: "Giá XLM / USD",
+    tel_plugins: "Registry Vault OS",
+    tel_2: "Mật mã Hậu Lượng Tử",
     tel_4: "Kiến trúc Bảo mật",
+    vos_tag: "BELL VAULT OS v1.0 · MICRO-KERNEL DẠNG MODULE",
+    vos_h2: "Một nhân 31.8 KB. Chín plugin đã kiểm toán.",
+    vos_lead: "Tháo lắp plugin Soroban quyền tối thiểu mà không cần đổi địa chỉ ví — từ Escrow AI Agent & Trả phí Gas bằng USDC tới Money-Pipes tự động & Khôi phục xã hội.",
+    vp1_t: "Adaptive Policy",
+    vp1_d: "Ngưỡng chi tiêu động soft/hard kèm chờ cooldown và nâng mức PQ.",
+    vp2_t: "Canary Guard",
+    vp2_d: "Bẫy Honeypot tự đóng băng toàn bộ két khi phát hiện xâm nhập.",
+    vp3_t: "Agent Escrow v2",
+    vp3_d: "Merchant bond, phạt slash 20%, đồng thuận 2 Agent & kill-switch.",
+    vp4_t: "Passkey Validator",
+    vp4_d: "WebAuthn P-256 (0x02) + Raw Cold Signer Tag 0x01.",
+    vp5_t: "Velocity Guard",
+    vp5_d: "Cửa sổ trượt giới hạn số TX và khối lượng chống rút rỉa.",
+    vp6_t: "Gas Sponsor",
+    vp6_d: "Trả phí gas bằng USDC/XLM, trải nghiệm không cần XLM.",
+    vp7_t: "Money-Pipes",
+    vp7_d: "Chuyển tiền định kỳ permissionless kèm tip keeper (≤5%).",
+    vp8_t: "Social Recovery",
+    vp8_d: "Khôi phục M-of-N guardian không cần seed, timelock & đóng băng.",
+    vos_cta_store: "Mở Plugin Store →",
+    vos_cta_scan: "Quét sức khoẻ ví →",
+    vos_cta_docs: "Kiến trúc Vault OS ↗",
     feat_tag: "CÁCH BELL WALLET HOẠT ĐỘNG",
     feat_h2: "Mượt mà khi sử dụng. Vững chắc ở tầng hợp đồng.",
     feat_lead: "Một cụm 12 từ duy nhất — chuyển đổi tức thì giữa ví chi tiêu hằng ngày và két bảo mật hậu lượng tử.",
@@ -65,48 +96,78 @@ const I18N = {
     c5_d: "Bắt buộc chờ tối thiểu 24 giờ và bảo vệ đồng thuận Guardians.",
     chk_docs: "Đọc Kiến trúc Bảo mật →",
     lab_audit: "Báo cáo Kiểm toán ↗",
-    dl_tag: "TẢI BELL WALLET v4.6.0",
+    dl_tag: "TẢI BELL WALLET v4.7.0",
     dl_h2: "Cài đặt Extension trong 30 giây.",
     dl_lead: "Extension Manifest V3 chủ lực cho Chrome, Brave và Edge. Không tracker, không code từ xa, tự quản 100%.",
-    dl1_s1: "Tải bell-wallet-extension-v4.6.0-cws.zip và giải nén.",
+    dl1_s1: "Tải bell-wallet-extension-v4.7.0-cws.zip và giải nén.",
     dl1_s2: "Mở chrome://extensions và bật Developer mode.",
     dl1_s3: "Bấm Load unpacked rồi chọn thư mục vừa giải nén.",
-    dl1_b1: "Tải bản v4.6.0 (.zip)",
+    dl1_b1: "Tải bản v4.7.0 (.zip)",
     dl1_b2: "Kết nối thử",
+    cp_plug_t: "Chợ Plugin Vault OS",
+    cp_plug_s: "Xem 9 module đã kiểm toán & bytes cấu hình →",
+    cp_scan_t: "Quét Sức Khoẻ Lượng Tử",
+    cp_scan_s: "Kiểm toán bất kỳ địa chỉ G… / C… trên RPC →",
+    cp_cold_t: "Ví Lạnh Ngoại Tuyến (QR)",
+    cp_cold_s: "Ký PQ & P-256 offline chuẩn connect-src 'none' →",
+    cp_x402_t: "Sandbox x402 & ATP",
+    cp_x402_s: "Thử HTTP 402, Escrow v2 & cấu hình MCP →",
     cp_claim_t: "Cổng Nhận Thừa Kế",
     cp_claim_s: "Kiểm chứng Merkle & nhận thừa kế bằng Extension →",
-    cp_pk_t: "Cầu nối Passkey 0-Gas",
-    cp_pk_s: "Liên kết sinh trắc điện thoại (FIDO2 P-256) miễn phí gas →",
     cp_docs_t: "Tài liệu hướng dẫn",
-    cp_docs_s: "Hướng dẫn sử dụng, API & địa chỉ hợp đồng Testnet →",
+    cp_docs_s: "Hướng dẫn, chuẩn Vault OS & tham chiếu hợp đồng →",
     foot_tag: "Ví Stellar có khiên bảo vệ",
     ft_docs: "Tài liệu",
     ft_priv: "Quyền riêng tư",
-    ext_idle: "Cài Extension v4.6.0 rồi bấm \"Kết nối thử\" để mở hộp thoại duyệt.",
+    ext_idle: "Cài Extension v4.7.0 rồi bấm \"Kết nối thử\" để mở hộp thoại duyệt.",
     ext_found: "Đã phát hiện Bell Wallet Extension v{v}. Bấm \"Kết nối thử\" để kiểm tra.",
     ext_missing: "Chưa phát hiện Extension. Tải file .zip, giải nén và cài qua Load unpacked rồi tải lại trang.",
     ext_opening: "Đang mở hộp thoại duyệt trên Bell Wallet Extension…",
     ext_ok: "ĐÃ KẾT NỐI:\n",
   },
   en: {
-    page_title: "Bell Wallet v4.6.0 — The Guarded Stellar Wallet",
-    nav_feat: "Features",
-    nav_sec: "Security",
-    nav_claim: "Claim Portal",
-    nav_x402: "x402 Sandbox",
+    page_title: "Bell Wallet v4.7.0 — Modular Quantum Vault OS on Stellar",
+    nav_plugins: "Plugins",
+    nav_scanner: "Scanner",
+    nav_x402: "x402",
+    nav_claim: "Claim",
+    nav_cold: "Cold Signer",
     nav_docs: "Docs",
-    nav_dl: "Download",
     nav_cta: "Add to Chrome",
-    hero_kicker: "Bell Wallet v4.6.0 · Non-Custodial Stellar Extension",
+    hero_kicker: "Bell Wallet v4.7.0 · Modular Quantum Vault OS",
     hero_h1_a: "The Guarded Stellar Wallet,",
     hero_h1_b: "built for the quantum era.",
-    hero_sub: "Everyday Standard (G…) speed paired with an opt-in Quantum Vault (C…) enforcing post-quantum ML-DSA-44, atomic Vault Swap, Undo Send, and zero-trust inheritance.",
-    cta_ext: "Add to Chrome (v4.6.0)",
-    cta_claim: "Heir Claim Portal",
+    hero_sub: "Everyday Standard (G…) speed paired with a modular Quantum Vault OS (C…) enforcing post-quantum ML-DSA-44, 9 audited plugins, atomic Vault Swap, and zero-trust inheritance.",
+    cta_ext: "Add to Chrome (v4.7.0)",
+    cta_plugins: "Explore Plugin Store",
+    cta_scan: "Scan Wallet Health",
     hero_trust: "Reference vault live on Testnet",
     tel_1: "Latest Testnet Ledger",
-    tel_2: "XLM / USD Price",
+    tel_plugins: "Vault OS Registry",
+    tel_2: "Quantum Crypto",
     tel_4: "Security Audit",
+    vos_tag: "BELL VAULT OS v1.0 · MODULAR MICRO-KERNEL",
+    vos_h2: "One 31.8 KB kernel. Nine audited plugins.",
+    vos_lead: "Snap least-privilege Soroban plugins in or out without replacing your vault address — from AI Agent Escrow and Gasless USDC Paymaster to Reactive Money-Pipes and Social Recovery.",
+    vp1_t: "Adaptive Policy",
+    vp1_d: "Dynamic soft/hard caps with cooldown delay and PQ step-up.",
+    vp2_t: "Canary Guard",
+    vp2_d: "Honeypot tripwire that freezes the entire vault on intrusion.",
+    vp3_t: "Agent Escrow v2",
+    vp3_d: "Merchant bond, 20% fraud slash, Dual-Agent Consensus & kill-switch.",
+    vp4_t: "Passkey Validator",
+    vp4_d: "WebAuthn P-256 (0x02) + Raw Cold Signer Tag 0x01.",
+    vp5_t: "Velocity Guard",
+    vp5_d: "Rolling-window TX count and volume cap blocking micro-drains.",
+    vp6_t: "Gas Sponsor",
+    vp6_d: "Zero-XLM UX paymaster reimbursing relayers in USDC/XLM.",
+    vp7_t: "Money-Pipes",
+    vp7_d: "Permissionless recurring transfers with capped keeper tips (≤5%).",
+    vp8_t: "Social Recovery",
+    vp8_d: "Seedless M-of-N guardian quorum, timelock & instant freeze.",
+    vos_cta_store: "Open Plugin Store →",
+    vos_cta_scan: "Quantum Health Scanner →",
+    vos_cta_docs: "Vault OS Architecture ↗",
     feat_tag: "HOW BELL WALLET WORKS",
     feat_h2: "Built to feel effortless. Engineered to stay unbreakable.",
     feat_lead: "One 12-word recovery phrase unlocks everything — switch seamlessly between everyday speed and post-quantum protection.",
@@ -144,24 +205,30 @@ const I18N = {
     c5_d: "Minimum 24h exit cooldown and 2-of-3 Guardian protection.",
     chk_docs: "Read Security Architecture →",
     lab_audit: "Security Audit Report ↗",
-    dl_tag: "GET BELL WALLET v4.6.0",
+    dl_tag: "GET BELL WALLET v4.7.0",
     dl_h2: "Install the Extension in 30 seconds.",
     dl_lead: "Flagship Manifest V3 extension for Chrome, Brave, and Edge. Zero trackers, zero remote code, 100% self-custodial.",
-    dl1_s1: "Download bell-wallet-extension-v4.6.0-cws.zip and unzip it.",
+    dl1_s1: "Download bell-wallet-extension-v4.7.0-cws.zip and unzip it.",
     dl1_s2: "Open chrome://extensions and enable Developer mode.",
     dl1_s3: "Click Load unpacked and select the extracted folder.",
-    dl1_b1: "Download v4.6.0 (.zip)",
+    dl1_b1: "Download v4.7.0 (.zip)",
     dl1_b2: "Test Connect",
+    cp_plug_t: "Vault OS Plugin Store",
+    cp_plug_s: "Inspect 9 live audited modules & config bytes →",
+    cp_scan_t: "Quantum Health Scanner",
+    cp_scan_s: "Audit any G… or C… address on live RPC →",
+    cp_cold_t: "Air-Gapped Cold Signer",
+    cp_cold_s: "Offline connect-src 'none' PQ & P-256 QR signer →",
+    cp_x402_t: "x402 & ATP Sandbox",
+    cp_x402_s: "Probe HTTP 402, Escrow v2 bonds & MCP configs →",
     cp_claim_t: "Heir Claim Portal",
-    cp_claim_s: "Verify Merkle proofs & claim with Bell Wallet Extension →",
-    cp_pk_t: "0-Gas Passkey Bridge",
-    cp_pk_s: "Link phone biometrics (FIDO2 P-256) with zero gas →",
+    cp_claim_s: "Verify Merkle proofs & claim with Extension →",
     cp_docs_t: "Documentation",
-    cp_docs_s: "Guides, API integration & Testnet contract reference →",
+    cp_docs_s: "Guides, Vault OS spec & contract reference →",
     foot_tag: "The Guarded Stellar Wallet",
     ft_docs: "Docs",
     ft_priv: "Privacy",
-    ext_idle: "Install Extension v4.6.0, then click \"Test Connect\" to trigger the live approval dialog.",
+    ext_idle: "Install Extension v4.7.0, then click \"Test Connect\" to trigger the live approval dialog.",
     ext_found: "Bell Wallet Extension v{v} detected. Click \"Test Connect\" to test dApp signing.",
     ext_missing: "Extension not detected in this browser. Download the .zip, unzip and load unpacked via chrome://extensions, then refresh.",
     ext_opening: "Opening Bell Wallet approval dialog…",
@@ -293,19 +360,26 @@ async function hydrateTelemetry() {
     const idEl = el("hero-trust-id");
     if (idEl) idEl.textContent = `${WALLET_CONFIG.walletId.slice(0, 6)}…${WALLET_CONFIG.walletId.slice(-5)}`;
   }
+  let ledgerSet = false;
   try {
     const h = await (await fetch("/api/health")).json();
-    if (h.ok) {
-      if (el("tel-ledger")) el("tel-ledger").textContent = `#${h.latestLedger}`;
-      if (el("tel-x402")) el("tel-x402").textContent = `v${WALLET_VERSION} · Hardened`;
+    if (h.ok && h.latestLedger && el("tel-ledger")) {
+      el("tel-ledger").textContent = `#${h.latestLedger}`;
+      ledgerSet = true;
     }
   } catch {}
-  try {
-    const o = await (await fetch("/api/oracle/prices")).json();
-    if (o.ok && el("tel-oracle")) {
-      el("tel-oracle").textContent = `$${o.xlmUsd}`;
-    }
-  } catch {}
+  if (!ledgerSet && el("tel-ledger")) {
+    try {
+      const r = await fetch(WALLET_CONFIG?.rpc || "https://soroban-testnet.stellar.org", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }),
+      });
+      const j = await r.json();
+      if (j?.result?.sequence) el("tel-ledger").textContent = `#${j.result.sequence}`;
+    } catch {}
+  }
+  if (el("tel-x402")) el("tel-x402").textContent = `v${WALLET_VERSION} · Hardened`;
 }
 
 // Floating nav scroll state

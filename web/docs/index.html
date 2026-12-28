@@ -21,9 +21,11 @@
         <span>Bell <b>Wallet</b></span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="../" data-i18n="nav_home">Homepage</a>
-        <a href="../claim.html" data-i18n="nav_claim">Claim Portal</a>
-        <a href="../x402.html" data-i18n="nav_x402">x402 Sandbox</a>
+        <a href="../plugins/" data-i18n="nav_plugins">Plugins</a>
+        <a href="../scanner.html" data-i18n="nav_scanner">Scanner</a>
+        <a href="../x402.html" data-i18n="nav_x402">x402</a>
+        <a href="../claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="../cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
         <a href="./" class="active" aria-current="page" data-i18n="nav_docs">Docs</a>
       </nav>
       <div class="nav-right">
@@ -47,12 +49,12 @@
         </nav>
         <div class="docs-hero-grid">
           <div>
-            <span class="docs-kicker"><span class="live-dot" aria-hidden="true"></span><span data-i18n="docs_kicker">DOCUMENTATION · v4.5.1</span></span>
+            <span class="docs-kicker"><span class="live-dot" aria-hidden="true"></span><span data-i18n="docs_kicker">DOCUMENTATION · v4.7.0</span></span>
             <h1 data-i18n="docs_h1">Bell Wallet Documentation</h1>
-            <p class="docs-hero-lead" data-i18n="docs_lead">Everything you need to understand, use, and integrate Bell Wallet v4.5.1 — the non-custodial Stellar wallet pairing everyday Standard (G…) payments with an opt-in Protocol 30 Quantum Vault (C…).</p>
+            <p class="docs-hero-lead" data-i18n="docs_lead">Everything you need to understand, use, and integrate Bell Wallet v4.7.0 — the non-custodial Stellar wallet pairing everyday Standard (G…) payments with the modular Bell Vault OS (C…) on Protocol 30.</p>
             <div class="docs-hero-ctas">
-              <a class="btn primary" href="../downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="docs_cta_dl">Download Extension (v4.5.1)</a>
-              <a class="btn secondary" href="../claim.html" data-i18n="docs_cta_claim">Heir Claim Portal</a>
+              <a class="btn primary" href="../downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="docs_cta_dl">Download Extension (v4.7.0)</a>
+              <a class="btn secondary" href="../plugins/" data-i18n="docs_cta_plugins">Plugin Store</a>
             </div>
           </div>
 
@@ -108,11 +110,12 @@
           <a href="#legacy"><span class="docs-toc-num">07</span><span data-i18n="toc_legacy">Bell Legacy &amp; Heirs</span></a>
           <a href="#passkey"><span class="docs-toc-num">08</span><span data-i18n="toc_passkey">0-Gas Passkey</span></a>
           <a href="#agent"><span class="docs-toc-num">09</span><span data-i18n="toc_agent">Agent Wallet</span></a>
-          <a href="#security"><span class="docs-toc-num">10</span><span data-i18n="toc_security">Security Architecture</span></a>
-          <a href="#developers"><span class="docs-toc-num">11</span><span data-i18n="toc_developers">Developer Integration</span></a>
-          <a href="#reference"><span class="docs-toc-num">12</span><span data-i18n="toc_reference">Contracts &amp; Reference</span></a>
-          <a href="#faq"><span class="docs-toc-num">13</span><span data-i18n="toc_faq">FAQ &amp; Troubleshooting</span></a>
-          <a href="#changelog"><span class="docs-toc-num">14</span><span data-i18n="toc_changelog">Changelog</span></a>
+          <a href="#vault-os"><span class="docs-toc-num">10</span><span data-i18n="toc_vault_os">Vault OS &amp; Plugins</span></a>
+          <a href="#security"><span class="docs-toc-num">11</span><span data-i18n="toc_security">Security Architecture</span></a>
+          <a href="#developers"><span class="docs-toc-num">12</span><span data-i18n="toc_developers">Developer Integration</span></a>
+          <a href="#reference"><span class="docs-toc-num">13</span><span data-i18n="toc_reference">Contracts &amp; Reference</span></a>
+          <a href="#faq"><span class="docs-toc-num">14</span><span data-i18n="toc_faq">FAQ &amp; Troubleshooting</span></a>
+          <a href="#changelog"><span class="docs-toc-num">15</span><span data-i18n="toc_changelog">Changelog</span></a>
         </nav>
         <div class="docs-side-card">
           <strong data-i18n="docs_side_h">Open source &amp; verified</strong>
@@ -555,7 +558,54 @@ node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs</code></pre>
           </ul>
         </section>
 
-        <!-- 10 SECURITY -->
+        <!-- 10 BELL VAULT OS & PLUGINS -->
+        <section class="docs-sec" id="vault-os">
+          <div class="docs-sec-head"><span class="docs-sec-num">10</span><h2 data-i18n="vos_h2">Bell Vault OS &amp; Modular Plugins</h2></div>
+          <p class="docs-lead-p" data-i18n="vos_lead">Alongside the battle-tested v4.7.0 bell_wallet contract (63,999 B), Bell Vault OS introduces a lean 31,825 B smart-account micro-kernel and an on-chain BellModuleRegistry with 9 audited module entries covering Packages A, B &amp; C.</p>
+
+          <div class="docs-table-wrap">
+            <table>
+              <thead><tr><th data-i18n="vos_th_mod">Contract / Module</th><th data-i18n="vos_th_size">WASM</th><th data-i18n="vos_th_id">Live Testnet ID</th></tr></thead>
+              <tbody>
+                <tr><td><strong>BellVaultOs Kernel</strong></td><td class="mono">31,825 B</td><td><code class="rf-code">CBDWC5FDHXTFRCU2D2ZBT56KNWPUFYLJUFN2GOLY3B3MF6EGCCTYUU53</code></td></tr>
+                <tr><td><strong>BellModuleRegistry</strong></td><td class="mono">5,329 B</td><td><code class="rf-code">CA3QG4GWFWT4DNB3PMQDDKUHJ73OZWCQMZ4ALYTHEX4YIR5TF72RTZ4E</code></td></tr>
+                <tr><td><strong>adaptive</strong> (Policy)</td><td class="mono">6,130 B</td><td><code class="rf-code">CCH2USUZF2SCWZUNHNFXIDQUCHQKCMIHQN47SUOXWCRWPR2F7KP5PF5P</code></td></tr>
+                <tr><td><strong>canary</strong> (Guardian)</td><td class="mono">3,337 B</td><td><code class="rf-code">CACY4O23CNUWFA6JEEGT2QGXEMYZU7VDDHVZWB4NM2LIDQBBDLWZ3VTZ</code></td></tr>
+                <tr><td><strong>x402escrow v2</strong> (ATP)</td><td class="mono">17,588 B</td><td><code class="rf-code">CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC</code></td></tr>
+                <tr><td><strong>passkey</strong> (Validator)</td><td class="mono">7,921 B</td><td><code class="rf-code">CCZPCMHFYKE564OAYJPUOLZFXAEU3AJPEAF4KU22OQAP4U5F4EXLUPGY</code></td></tr>
+                <tr><td><strong>velocity</strong> (Policy)</td><td class="mono">6,660 B</td><td><code class="rf-code">CD7DPXXCLKVLZYFDZCCFCTYN7C7T2TMDSK7SRYK4YU67DUPZURBOEBP7</code></td></tr>
+                <tr><td><strong>gassponsor</strong> (Paymaster)</td><td class="mono">5,820 B</td><td><code class="rf-code">CANARXBY3RW6JJUQFWE2TEX5D26QKJDOI5K3B7CW66MDWCNKN7TN4OJ7</code></td></tr>
+                <tr><td><strong>moneypipes</strong> (Executor)</td><td class="mono">7,940 B</td><td><code class="rf-code">CBFJH2AUVAQHC4AKFWUUZ77ZHPVVR42FWUT56DRJRSCSDZX6UOX5VS5Z</code></td></tr>
+                <tr><td><strong>socialrec</strong> (Guardian/Val)</td><td class="mono">9,593 B</td><td><code class="rf-code">CAJW6QQ6IMIY263BQKMQ5X2XRQE7BSD2BNLPXULWPBZOFRORTUOAK3ZX</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="docs-grid three">
+            <article class="docs-card">
+              <span class="d-tag">PACKAGE A</span>
+              <h3 data-i18n="vos_c1_t">Agent Trust Protocol</h3>
+              <p data-i18n="vos_c1_p">x402escrow v2 adds Merchant Bond staking, 20% fraud slashing, Dual-Agent Consensus, Extension Escrow Console, and MCP ATP tools.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag">PACKAGE B</span>
+              <h3 data-i18n="vos_c2_t">Gasless &amp; Cold Signer</h3>
+              <p data-i18n="vos_c2_p">Gas Sponsor paymaster reimburses relayers in USDC/XLM; Cold Signer PWA enforces strict connect-src 'none' offline signing; Pre-Sign Risk Radar warns inside approve.html.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag">PACKAGE C</span>
+              <h3 data-i18n="vos_c3_t">Money-Pipes, Recovery &amp; Portals</h3>
+              <p data-i18n="vos_c3_p">Permissionless recurring transfers, M-of-N Social Recovery with instant freeze, live Plugin Store (/wallet/plugins/), and Quantum Health Scanner (/wallet/scanner.html).</p>
+            </article>
+          </div>
+          <p class="docs-card-actions">
+            <a class="btn primary sm" href="../plugins/" data-i18n="vos_btn_store">Open Plugin Store →</a>
+            <a class="btn secondary sm" href="../scanner.html" data-i18n="vos_btn_scan">Open Health Scanner →</a>
+            <a class="btn ghost sm" href="../cold-signer.html" data-i18n="vos_btn_cold">Open Cold Signer ↗</a>
+          </p>
+        </section>
+
+        <!-- 11 SECURITY -->
         <section class="docs-sec" id="security">
           <div class="docs-sec-head"><span class="docs-sec-num">10</span><h2 data-i18n="se_h2">Security Architecture</h2></div>
           <p class="docs-lead-p" data-i18n="se_lead">Protection is layered from the Soroban contract up to the browser UI. Every Quantum Vault action must clear five on-chain checks; if any fails, the transaction reverts and no funds move.</p>
@@ -805,6 +855,13 @@ npm run deploy:v4</code></pre>
 
           <div class="docs-timeline">
             <article class="cl-item">
+              <div class="cl-meta"><span class="cl-ver">v4.7.0 + Vault OS</span><span class="cl-date">2026-12-28</span></div>
+              <div class="cl-body">
+                <h3 data-i18n="cl_470_t">Bell Vault OS v1.0, Packages A/B/C &amp; Full Website Upgrade</h3>
+                <p data-i18n="cl_470_p">Shipped the 31.8 KB modular BellVaultOs micro-kernel, 9 audited plugins on BellModuleRegistry (including ATP Escrow v2 with 20% bond slashing, Gas Sponsor paymaster, Money-Pipes, and Social Recovery), Air-Gapped Cold Signer PWA, Pre-Sign Risk Radar, Plugin Store (/wallet/plugins/), and Quantum Health Scanner (/wallet/scanner.html). Upgraded bell_wallet Testnet WASM to v4.7.0 (63,999 B) and unified all web portals.</p>
+              </div>
+            </article>
+            <article class="cl-item">
               <div class="cl-meta"><span class="cl-ver">v4.5.1</span><span class="cl-date">2026-12-28</span></div>
               <div class="cl-body">
                 <h3 data-i18n="cl_451_t">Vault Swap Router Upgrade &amp; Live Activity Hotfix</h3>
@@ -851,10 +908,13 @@ npm run deploy:v4</code></pre>
       </div>
       <div class="foot-links">
         <a href="../" data-i18n="nav_home">Homepage</a>
-        <a href="../claim.html" data-i18n="ft_claim">Claim Portal</a>
+        <a href="../plugins/" data-i18n="nav_plugins">Plugins</a>
+        <a href="../scanner.html" data-i18n="nav_scanner">Scanner</a>
+        <a href="../x402.html" data-i18n="nav_x402">x402</a>
+        <a href="../claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="../cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
         <a href="./" data-i18n="ft_docs">Docs</a>
         <a href="../privacy.html" data-i18n="ft_priv">Privacy</a>
-        <a href="https://github.com/JustinX2016/bell-wallet/releases" target="_blank" rel="noreferrer" data-i18n="ft_releases">Releases</a>
         <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
       </div>
     </div>

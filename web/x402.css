@@ -121,6 +121,9 @@
 .x4-cfg-controls {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+.x4-atp-controls {
+  grid-template-columns: 1.5fr 0.6fr 1.2fr;
+}
 
 .x4-row {
   display: flex;

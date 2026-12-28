@@ -10,6 +10,7 @@
     "deploy:vault-os": "node scripts/deploy-vault-os.mjs",
     "deploy:vault-os-plugins": "node scripts/deploy-vault-os-plugins.mjs",
     "deploy:vault-os-ab": "node scripts/deploy-vault-os-ab.mjs",
+    "deploy:vault-os-c": "node scripts/deploy-vault-os-c.mjs",
     "deploy:yield": "node scripts/deploy-yield-pool.mjs",
     "demo:x402": "node scripts/x402-agent-demo.mjs",
     "icons": "python scripts/generate-icons.py",

@@ -13,6 +13,8 @@ members = [
     "contracts/bell_mod_passkey_validator",
     "contracts/bell_mod_velocity_guard",
     "contracts/bell_mod_gas_sponsor",
+    "contracts/bell_mod_money_pipes",
+    "contracts/bell_mod_social_recovery",
 ]
 
 [workspace.dependencies]

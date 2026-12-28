@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bell Vault OS — Plugin Store &amp; Registry</title>
+  <meta name="description" content="Explore audited modular plugins for Bell Vault OS on Stellar Soroban. Inspect live on-chain WASM hashes, capability risk masks, binary install configs, and developer ABI.">
+  <meta name="theme-color" content="#06090f">
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="../tokens.css?v=4.7.0">
+  <link rel="stylesheet" href="../landing.css?v=4.7.0">
+  <link rel="stylesheet" href="./plugins.css?v=4.7.0">
+</head>
+<body>
+  <header class="nav-wrap" id="site-nav">
+    <div class="nav-pill">
+      <a class="brand" href="../">
+        <img src="../assets/logo.svg" alt="Bell Wallet" width="28" height="28">
+        <span>Bell <b>Wallet</b></span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="./" class="active" aria-current="page" data-i18n="nav_plugins">Plugins</a>
+        <a href="../scanner.html" data-i18n="nav_scanner">Scanner</a>
+        <a href="../x402.html" data-i18n="nav_x402">x402</a>
+        <a href="../claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="../cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+        <a href="../docs/" data-i18n="nav_docs">Docs</a>
+      </nav>
+      <div class="nav-right">
+        <div class="lang-pill" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="vi">VI</button>
+        </div>
+        <a class="btn primary nav-cta" href="../downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="nav_cta">Add to Chrome</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="ps-main" id="top">
+    <section class="wrap ps-hero">
+      <div class="hero-kicker">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span data-i18n="ps_kicker">BELL VAULT OS · ON-CHAIN MODULE REGISTRY</span>
+      </div>
+      <h1 data-i18n="ps_h1">Plugin Store for Modular Stellar Accounts</h1>
+      <p class="ps-sub" data-i18n="ps_sub">Read-only view of BellModuleRegistry on Stellar Testnet. Every plugin is capability-scoped, audited, and hot-swappable without replacing your vault address.</p>
+
+      <div class="ps-kpis">
+        <div class="ps-kpi">
+          <span class="ps-kpi-l" data-i18n="ps_kpi_reg">Registry Contract</span>
+          <a id="ps-reg-link" class="ps-kpi-v mono" href="https://stellar.expert/explorer/testnet/contract/CA3QG4GWFWT4DNB3PMQDDKUHJ73OZWCQMZ4ALYTHEX4YIR5TF72RTZ4E" target="_blank" rel="noopener noreferrer">CA3QG4…TZ4E ↗</a>
+        </div>
+        <div class="ps-kpi">
+          <span class="ps-kpi-l" data-i18n="ps_kpi_count">Registered Modules</span>
+          <strong id="ps-kpi-count" class="ps-kpi-v tabular">9 Audited</strong>
+        </div>
+        <div class="ps-kpi">
+          <span class="ps-kpi-l" data-i18n="ps_kpi_abi">ABI / Network</span>
+          <strong class="ps-kpi-v" data-i18n="ps_kpi_abi_v">ABI v1 · Protocol 30</strong>
+        </div>
+        <div class="ps-kpi">
+          <span class="ps-kpi-l" data-i18n="ps_kpi_kernel">Micro-Kernel</span>
+          <strong class="ps-kpi-v tabular">31.8 KB</strong>
+        </div>
+      </div>
+
+      <div class="ps-status-row">
+        <span id="ps-live-status" class="ps-chip" data-i18n="ps_sync_init">Hydrated from verified snapshot · Syncing RPC…</span>
+        <div class="ps-status-actions">
+          <button type="button" id="btn-ps-refresh" class="btn ghost sm" data-i18n="ps_btn_refresh">Refresh Registry</button>
+          <button type="button" id="btn-ps-connect" class="btn secondary sm" data-i18n="ps_btn_connect">Connect Extension</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap ps-controls" aria-label="Filter plugins">
+      <div class="ps-filters" role="tablist">
+        <button type="button" class="ps-filter active" data-kind="all" data-i18n="ps_f_all">All</button>
+        <button type="button" class="ps-filter" data-kind="validator" data-i18n="ps_f_val">Validator</button>
+        <button type="button" class="ps-filter" data-kind="policy" data-i18n="ps_f_pol">Policy</button>
+        <button type="button" class="ps-filter" data-kind="executor" data-i18n="ps_f_exec">Executor</button>
+        <button type="button" class="ps-filter" data-kind="guardian" data-i18n="ps_f_guard">Guardian</button>
+      </div>
+      <div class="ps-search-wrap">
+        <input id="ps-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search plugins, capabilities, contract ID…" data-i18n-ph="ps_search_ph">
+      </div>
+    </section>
+
+    <section class="wrap">
+      <div id="ps-grid" class="ps-grid" aria-live="polite"></div>
+      <p id="ps-empty" class="ps-empty hidden" data-i18n="ps_empty">No plugin matches the selected filter.</p>
+    </section>
+
+    <!-- Inspect / Config Simulator Drawer -->
+    <section class="wrap ps-inspector-sec">
+      <article class="ps-card ps-inspector" id="ps-inspector">
+        <div class="ps-ins-head">
+          <div>
+            <span class="eyebrow" data-i18n="ps_ins_tag">CONFIG SIMULATOR &amp; CLI SNIPPET</span>
+            <h2 id="ps-ins-title" data-i18n="ps_ins_h">Select any plugin above to inspect</h2>
+          </div>
+          <span id="ps-ins-tier" class="ps-tier ps-tier-2">AUDITED</span>
+        </div>
+
+        <div class="ps-ins-grid">
+          <div class="ps-ins-col">
+            <p id="ps-ins-desc" class="ps-muted" data-i18n="ps_ins_p">Inspect binary on_install configuration payloads, requested capability masks, and copy a ready-to-run Soroban CLI invoke command.</p>
+            <div id="ps-ins-fields" class="ps-ins-fields"></div>
+            <div class="ps-ins-actions">
+              <button type="button" id="btn-ps-copy-hex" class="btn secondary sm" data-i18n="ps_btn_hex">Copy Config Hex</button>
+              <button type="button" id="btn-ps-copy-cli" class="btn primary sm" data-i18n="ps_btn_cli">Copy CLI Command</button>
+              <a id="ps-ins-explorer" class="btn ghost sm" href="#" target="_blank" rel="noopener noreferrer" data-i18n="ps_btn_exp">Explorer ↗</a>
+            </div>
+          </div>
+          <div class="ps-ins-col">
+            <label class="ps-lbl" data-i18n="ps_lbl_hex">Encoded on_install Config Bytes (hex)</label>
+            <pre id="ps-out-hex" class="ps-pre">—</pre>
+            <label class="ps-lbl" data-i18n="ps_lbl_cli">Soroban Install Command (Testnet)</label>
+            <pre id="ps-out-cli" class="ps-pre">—</pre>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Developer Quickstart -->
+    <section class="wrap ps-dev-sec">
+      <article class="ps-card ps-dev">
+        <div class="ps-dev-copy">
+          <span class="eyebrow" data-i18n="ps_dev_tag">OPEN MODULAR STANDARD</span>
+          <h2 data-i18n="ps_dev_h">Build a Vault OS Plugin in 3 Functions</h2>
+          <p class="ps-muted" data-i18n="ps_dev_p">Any Soroban contract exposing manifest, on_install, and on_uninstall can plug into Bell Vault OS with least-privilege capability bitmasks and zero kernel changes.</p>
+          <div class="ps-ins-actions">
+            <a class="btn primary sm" href="../docs/#vault-os" data-i18n="ps_dev_docs">Read Vault OS Spec →</a>
+            <a class="btn ghost sm" href="../scanner.html" data-i18n="ps_dev_scan">Scan a Vault →</a>
+          </div>
+        </div>
+        <pre class="ps-pre ps-code-sample">pub fn manifest(env: Env) -> ModuleManifest {
+    ModuleManifest {
+        abi_version: VAULT_OS_ABI_VERSION, // 1
+        id: Symbol::new(&amp;env, "myplugin"),
+        version: 1,
+        kind_mask: MODULE_KIND_POLICY_HOOK,
+        requested_caps: CAP_PRE_EXEC_HOOK,
+    }
+}
+pub fn on_install(env: Env, vault: Address, cfg: Bytes) {
+    vault.require_auth();
+}
+pub fn on_uninstall(env: Env, vault: Address) {
+    vault.require_auth();
+}</pre>
+      </article>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div class="foot-brand">
+        <img src="../assets/icon-32.png" alt="" width="20" height="20">
+        <span><strong>Bell Wallet v4.7.0</strong> · <span data-i18n="foot_tag">Modular Quantum Vault OS on Stellar</span></span>
+      </div>
+      <div class="foot-links">
+        <a href="../" data-i18n="nav_home">Homepage</a>
+        <a href="./" data-i18n="nav_plugins">Plugins</a>
+        <a href="../scanner.html" data-i18n="nav_scanner">Scanner</a>
+        <a href="../x402.html" data-i18n="nav_x402">x402</a>
+        <a href="../claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="../cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+        <a href="../docs/" data-i18n="nav_docs">Docs</a>
+        <a href="../privacy.html" data-i18n="ft_priv">Privacy</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../vendor/stellar-sdk.min.js"></script>
+  <script type="module" src="./plugins.js?v=4.7.0"></script>
+</body>
+</html>

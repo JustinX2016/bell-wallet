@@ -93,6 +93,8 @@ const htmlTargets = [
   path.join(webDir, "claim.html"),
   path.join(webDir, "x402.html"),
   path.join(webDir, "cold-signer.html"),
+  path.join(webDir, "plugins", "index.html"),
+  path.join(webDir, "scanner.html"),
 ];
 for (const f of htmlTargets) {
   const html = readFileSync(f, "utf8");
@@ -112,6 +114,8 @@ const jsTargets = [
   path.join(extDir, "modules", "vault-os.js"),
   path.join(extDir, "modules", "risk-radar.js"),
   path.join(webDir, "cold-signer.js"),
+  path.join(webDir, "plugins", "plugins.js"),
+  path.join(webDir, "scanner.js"),
   path.join(extDir, "onboarding.js"),
   path.join(extDir, "ext-i18n.js"),
   path.join(extDir, "approve.js"),
@@ -205,7 +209,7 @@ for (const f of jsTargets) {
   const x402Js = readFileSync(path.join(webDir, "x402.js"), "utf8");
   assert.ok(!/\.innerHTML\s*=/.test(x402Js), "web/x402.js must have zero .innerHTML assignments");
   assert.ok(existsSync(path.join(webDir, "tokens.css")), "missing shared web/tokens.css");
-  for (const cssFile of ["landing.css", "styles.css", "claim.css", "x402.css", "docs/docs.css"]) {
+  for (const cssFile of ["landing.css", "styles.css", "claim.css", "x402.css", "docs/docs.css", "plugins/plugins.css", "scanner.css"]) {
     assert.ok(!/:root\s*\{/.test(readFileSync(path.join(webDir, cssFile), "utf8")), `duplicate :root found in web/${cssFile}`);
   }
   for (const cssFile of ["popup.css", "onboarding.css"]) {
@@ -263,9 +267,14 @@ function assertI18nParity(htmlPath, jsPath, label) {
   console.log(`I18N_PARITY_OK ${label} keys=${keys.length}`);
 }
 assertI18nParity(path.join(webDir, "index.html"), path.join(webDir, "landing.js"), "HOMEPAGE");
+assertI18nParity(path.join(webDir, "plugins", "index.html"), path.join(webDir, "plugins", "plugins.js"), "PLUGINS");
+assertI18nParity(path.join(webDir, "scanner.html"), path.join(webDir, "scanner.js"), "SCANNER");
 assertI18nParity(path.join(webDir, "x402.html"), path.join(webDir, "x402.js"), "X402_SANDBOX");
 assertI18nParity(path.join(webDir, "claim.html"), path.join(webDir, "claim.js"), "CLAIM_PORTAL");
 assertI18nParity(path.join(webDir, "docs", "index.html"), path.join(webDir, "docs", "docs.js"), "DOCS");
+// Version drift guards
+assert.ok(readFileSync(path.join(webDir, "landing.js"), "utf8").includes('WALLET_VERSION = "4.7.0"'), "landing.js WALLET_VERSION must be 4.7.0");
+assert.ok(!readFileSync(path.join(webDir, "docs", "index.html"), "utf8").includes("DOCUMENTATION · v4.5.1"), "docs/index.html kicker must not stay at v4.5.1");
 // Extension i18n parity check (EN default -> VI)
 {
   const html = readFileSync(path.join(extDir, "popup.html"), "utf8") + "\n" + readFileSync(path.join(extDir, "onboarding.html"), "utf8");

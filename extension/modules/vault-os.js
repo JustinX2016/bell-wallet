@@ -162,6 +162,28 @@ export function encodeGasSponsorConfig(feeTokenAddr, maxFeeStroops) {
   return concatBytes(enc.encode(clean), i128be(max));
 }
 
+export function encodeMoneyPipesConfig({ minIntervalLedgers = 12 } = {}) {
+  const v = Number(minIntervalLedgers);
+  if (!Number.isInteger(v) || v <= 0) throw new Error("Min interval must be > 0");
+  return u32be(v);
+}
+
+export function encodeSocialRecoveryConfig({ guardians = [], threshold = 2, timelockLedgers = 20 } = {}) {
+  if (!Array.isArray(guardians) || guardians.length === 0) return new Uint8Array(0);
+  if (guardians.length > 7) throw new Error("Maximum 7 guardians");
+  const th = Number(threshold);
+  const tl = Number(timelockLedgers);
+  if (!Number.isInteger(th) || th <= 0 || th > guardians.length) throw new Error("Invalid threshold");
+  if (!Number.isInteger(tl) || tl <= 0) throw new Error("Invalid timelock");
+  const parts = [u32be(th), u32be(tl), new Uint8Array([guardians.length])];
+  for (const g of guardians) {
+    const clean = String(g || "").trim();
+    if (!/^[GC][A-Z2-7]{55}$/.test(clean)) throw new Error("Invalid guardian address");
+    parts.push(enc.encode(clean));
+  }
+  return concatBytes(...parts);
+}
+
 export async function readEscrowRecord(S, escrowContractId, escrowId, netId = "testnet") {
   return simRead(S, escrowContractId, "get_escrow", [scU64(S, escrowId)], getNet(netId));
 }

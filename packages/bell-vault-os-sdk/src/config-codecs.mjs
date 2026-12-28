@@ -181,3 +181,78 @@ export function decodeGasSponsorConfig(bytes) {
   if (!/^C[A-Z2-7]{55}$/.test(feeToken)) throw new RangeError("Invalid feeToken StrKey");
   return { feeToken, maxFeePerTx: beBytesToI128(u8, 56) };
 }
+
+/**
+ * Encodes `MoneyPipesModule` config (4 bytes BE):
+ *   min_interval_ledgers (u32)
+ */
+export function encodeMoneyPipesConfig({ minIntervalLedgers = 12 } = {}) {
+  const v = Number(minIntervalLedgers);
+  if (!Number.isInteger(v) || v <= 0 || v > 0xffffffff) {
+    throw new RangeError("minIntervalLedgers must be a positive u32");
+  }
+  const out = new Uint8Array(4);
+  new DataView(out.buffer).setUint32(0, v, false);
+  return out;
+}
+
+export function decodeMoneyPipesConfig(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (u8.length === 0) return { minIntervalLedgers: 1 };
+  if (u8.length !== 4) throw new RangeError(`Expected 0 or 4-byte money pipes config, got ${u8.length}`);
+  return { minIntervalLedgers: new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(0, false) };
+}
+
+/**
+ * Encodes `SocialRecoveryModule` config:
+ *   threshold (u32 BE 4B) || timelock_ledgers (u32 BE 4B) || count (u8 1B) || guardian_1..N (56B UTF-8 StrKey each)
+ */
+export function encodeSocialRecoveryConfig({ guardians = [], threshold = 2, timelockLedgers = 20 } = {}) {
+  if (!Array.isArray(guardians) || guardians.length === 0) return new Uint8Array(0);
+  if (guardians.length > 7) throw new RangeError("Maximum 7 guardians supported");
+  const th = Number(threshold);
+  const tl = Number(timelockLedgers);
+  if (!Number.isInteger(th) || th <= 0 || th > guardians.length) {
+    throw new RangeError("threshold must be between 1 and guardians.length");
+  }
+  if (!Number.isInteger(tl) || tl <= 0 || tl > 0xffffffff) {
+    throw new RangeError("timelockLedgers must be a positive u32");
+  }
+  const seen = new Set();
+  const clean = guardians.map((g) => {
+    const addr = String(g || "").trim();
+    if (!/^[GC][A-Z2-7]{55}$/.test(addr)) throw new TypeError(`Invalid guardian StrKey: ${addr}`);
+    if (seen.has(addr)) throw new RangeError(`Duplicate guardian: ${addr}`);
+    seen.add(addr);
+    return addr;
+  });
+  const te = new TextEncoder();
+  const out = new Uint8Array(9 + clean.length * 56);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, th, false);
+  dv.setUint32(4, tl, false);
+  out[8] = clean.length;
+  clean.forEach((addr, idx) => {
+    out.set(te.encode(addr), 9 + idx * 56);
+  });
+  return out;
+}
+
+export function decodeSocialRecoveryConfig(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (u8.length === 0) return { guardians: [], threshold: 0, timelockLedgers: 0 };
+  if (u8.length < 9) throw new RangeError(`Invalid social recovery config length: ${u8.length}`);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const threshold = dv.getUint32(0, false);
+  const timelockLedgers = dv.getUint32(4, false);
+  const count = u8[8];
+  if (u8.length !== 9 + count * 56) throw new RangeError(`Social recovery config size mismatch: ${u8.length}`);
+  const td = new TextDecoder();
+  const guardians = [];
+  for (let i = 0; i < count; i += 1) {
+    const addr = td.decode(u8.slice(9 + i * 56, 9 + (i + 1) * 56));
+    if (!/^[GC][A-Z2-7]{55}$/.test(addr)) throw new RangeError(`Invalid guardian StrKey at index ${i}`);
+    guardians.push(addr);
+  }
+  return { guardians, threshold, timelockLedgers };
+}

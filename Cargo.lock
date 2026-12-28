@@ -244,7 +244,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "bell_mod_money_pipes"
+version = "1.0.0"
+dependencies = [
+ "bell_vault_sdk",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "bell_mod_passkey_validator"
+version = "1.0.0"
+dependencies = [
+ "bell_vault_sdk",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "bell_mod_social_recovery"
 version = "1.0.0"
 dependencies = [
  "bell_vault_sdk",
@@ -282,7 +298,9 @@ dependencies = [
  "bell_mod_agent_escrow",
  "bell_mod_canary_guard",
  "bell_mod_gas_sponsor",
+ "bell_mod_money_pipes",
  "bell_mod_passkey_validator",
+ "bell_mod_social_recovery",
  "bell_mod_velocity_guard",
  "bell_module_registry",
  "bell_vault_sdk",

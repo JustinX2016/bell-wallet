@@ -1,13 +1,28 @@
-// Bell Wallet v4.7.0 — Public x402 & MCP Streamable HTTP (2025-03-26) Interactive Sandbox
+// Bell Wallet v4.7.0 — Public x402, ATP Escrow v2 & MCP Streamable HTTP (2025-03-26) Interactive Sandbox
 // Zero CDN, zero inline scripts, zero .innerHTML, 100% EN/VI parity.
+import { WALLET_CONFIG } from "./config.js?v=4.7.0";
+
+const DEFAULT_ESCROW_ID = WALLET_CONFIG?.vaultOs?.modules?.agentEscrowV2?.id
+  || WALLET_CONFIG?.vaultOs?.modules?.agentEscrow?.id
+  || "CAKZCBEW2ZBBIICU3RQU2ABNHNVBWMWQVOCS7ENVLFOGFRQRHURKD7ZC";
 
 const I18N = {
   vi: {
     nav_home: "Trang chủ",
-    nav_claim: "Cổng thừa kế",
-    nav_x402: "Sandbox x402",
+    nav_plugins: "Plugin Store",
+    nav_scanner: "Quét ví",
+    nav_x402: "x402",
+    nav_claim: "Thừa kế",
+    nav_cold: "Cold Signer",
     nav_docs: "Tài liệu",
     nav_cta: "Thêm vào Chrome",
+    x4_atp_h: "Kiểm Tra Live Escrow v2 & Merchant Bond",
+    x4_atp_p: "Truy vấn trực tiếp hợp đồng x402escrow v2 trên Testnet để xem trạng thái escrow, ký quỹ Merchant Bond, mức phạt slash 20% và kết quả khiếu nại.",
+    x4_atp_lbl_esc: "Hợp đồng Escrow (C…)",
+    x4_atp_lbl_id: "Escrow ID",
+    x4_atp_lbl_merch: "Địa chỉ Merchant (tuỳ chọn)",
+    x4_btn_atp: "Truy Vấn Escrow Live",
+    x4_atp_idle: "Hợp đồng Testnet sẵn sàng",
     x4_eyebrow: "BELL AGENT WALLET · v4.7.0",
     x4_title: "Sandbox Tương Tác x402 & MCP",
     x4_sub: "Kiểm tra hóa đơn HTTP 402, mô phỏng giới hạn Sub-Card trên Soroban và tạo cấu hình MCP không lộ khóa bí mật (Stdio hoặc Streamable HTTP 2025-03-26).",
@@ -42,10 +57,20 @@ const I18N = {
   },
   en: {
     nav_home: "Homepage",
-    nav_claim: "Claim Portal",
-    nav_x402: "x402 Sandbox",
+    nav_plugins: "Plugins",
+    nav_scanner: "Scanner",
+    nav_x402: "x402",
+    nav_claim: "Claim",
+    nav_cold: "Cold Signer",
     nav_docs: "Docs",
     nav_cta: "Add to Chrome",
+    x4_atp_h: "Live Escrow v2 & Merchant Bond Inspector",
+    x4_atp_p: "Query the live Testnet x402escrow v2 contract to inspect active escrows, Merchant Bond stakes, 20% fraud slashes, and dispute outcomes.",
+    x4_atp_lbl_esc: "Escrow Contract (C…)",
+    x4_atp_lbl_id: "Escrow ID",
+    x4_atp_lbl_merch: "Merchant Address (optional)",
+    x4_btn_atp: "Query Live Escrow",
+    x4_atp_idle: "Testnet live contract ready",
     x4_eyebrow: "BELL AGENT WALLET · v4.7.0",
     x4_title: "x402 & MCP Interactive Sandbox",
     x4_sub: "Probe HTTP 402 paywalls, simulate scoped Soroban Sub-Card preflight guards, and generate zero-secret MCP configs (Stdio or Streamable HTTP 2025-03-26).",
@@ -94,7 +119,7 @@ function applyLang(next) {
   document.querySelectorAll(".lang-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.lang === lang);
   });
-  try { localStorage.setItem("bell_lang", lang); } catch { /* ignore */ }
+  try { localStorage.setItem("bell_wallet_lang", lang); } catch { /* ignore */ }
 }
 
 function setStatus(id, msg, cls) {
@@ -247,6 +272,7 @@ function renderMcpConfig() {
             args: ["-y", "bell-agent-mcp"],
             env: {
               BELL_WALLET_ID: walletId,
+              BELL_ESCROW_ID: DEFAULT_ESCROW_ID,
               BELL_AGENT_SECRET: "<S..._SCOPED_SUBCARD_HOLDER_KEY_ONLY>",
               BELL_NETWORK: network,
               BELL_RPC_URL: rpcUrl,
@@ -287,6 +313,64 @@ el("btn-x4-copy").addEventListener("click", copyConfig);
   el(id).addEventListener("change", renderMcpConfig);
 });
 
-const savedLang = (() => { try { return localStorage.getItem("bell_lang"); } catch { return null; } })();
+async function queryLiveAtpEscrow() {
+  const chip = el("x4-atp-state");
+  const out = el("x4-atp-out");
+  const sdk = globalThis.StellarSdk;
+  if (!sdk?.rpc?.Server) {
+    chip.textContent = "Stellar SDK missing";
+    chip.className = "x4-chip is-err";
+    return;
+  }
+  const escrowContract = String(el("x4-atp-escrow-id")?.value || DEFAULT_ESCROW_ID).trim();
+  const escrowId = BigInt(Math.max(1, Number(el("x4-atp-id")?.value || 1)));
+  const merchantOverride = String(el("x4-atp-merchant")?.value || "").trim();
+  chip.textContent = lang === "vi" ? "Đang truy vấn Soroban Testnet…" : "Querying Soroban Testnet…";
+  chip.className = "x4-chip";
+  try {
+    const server = new sdk.rpc.Server(WALLET_CONFIG?.rpc || "https://soroban-testnet.stellar.org");
+    const dummy = new sdk.Account("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "0");
+    const callRead = async (method, args) => {
+      const tx = new sdk.TransactionBuilder(dummy, { fee: "100", networkPassphrase: WALLET_CONFIG?.networkPassphrase || "Test SDF Network ; September 2015" })
+        .addOperation(new sdk.Contract(escrowContract).call(method, ...args))
+        .setTimeout(30)
+        .build();
+      const sim = await server.simulateTransaction(tx);
+      if (sdk.rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
+      return sdk.scValToNative(sim.result.retval);
+    };
+    const escrow = await callRead("get_escrow", [sdk.xdr.ScVal.scvU64(sdk.xdr.Uint64.fromString(escrowId.toString()))]);
+    const merch = merchantOverride || (escrow?.merchant ? String(escrow.merchant) : "");
+    const tok = escrow?.token ? String(escrow.token) : (WALLET_CONFIG?.nativeSac || "");
+    let bond = null;
+    if (merch && tok) {
+      try {
+        bond = await callRead("get_merchant_bond", [sdk.Address.fromString(merch).toScVal(), sdk.Address.fromString(tok).toScVal()]);
+      } catch { /* optional */ }
+    }
+    const statusMap = { 0: "PENDING", 1: "SETTLED", 2: "DISPUTED", 3: "CANCELLED", 4: "PENDING_AUDITOR" };
+    const clean = (v) => (typeof v === "bigint" ? v.toString() : v);
+    out.textContent = JSON.stringify({
+      escrowContract,
+      escrowId: escrowId.toString(),
+      statusLabel: escrow ? (statusMap[Number(escrow.status)] || String(escrow.status)) : "NOT_FOUND",
+      escrow,
+      merchantBond: bond,
+    }, (_, v) => clean(v), 2);
+    chip.textContent = escrow ? `#${escrowId} · ${statusMap[Number(escrow.status)] || escrow.status}` : "Not found";
+    chip.className = `x4-chip ${escrow ? "is-ok" : "is-err"}`;
+  } catch (err) {
+    out.textContent = JSON.stringify({ error: err?.message || String(err) }, null, 2);
+    chip.textContent = "RPC Error";
+    chip.className = "x4-chip is-err";
+  }
+}
+
+el("btn-x4-atp-read")?.addEventListener("click", queryLiveAtpEscrow);
+if (el("x4-atp-escrow-id")) el("x4-atp-escrow-id").value = DEFAULT_ESCROW_ID;
+
+const savedLang = (() => {
+  try { return localStorage.getItem("bell_wallet_lang") || localStorage.getItem("bell_lang"); } catch { return null; }
+})();
 applyLang(savedLang === "vi" ? "vi" : "en");
 renderMcpConfig();

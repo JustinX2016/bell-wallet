@@ -6,7 +6,9 @@ use bell_mod_agent_escrow::{
 };
 use bell_mod_canary_guard::{CanaryGuardModule, CanaryGuardModuleClient};
 use bell_mod_gas_sponsor::{GasSponsorModule, GasSponsorModuleClient};
+use bell_mod_money_pipes::{MoneyPipesModule, MoneyPipesModuleClient};
 use bell_mod_passkey_validator::{PasskeyValidatorModule, DEFAULT_RP_ID, RAW_DOMAIN};
+use bell_mod_social_recovery::{SocialRecoveryModule, SocialRecoveryModuleClient, VALIDATOR_MARKER};
 use bell_mod_velocity_guard::{VelocityGuardModule, VelocityGuardModuleClient};
 use bell_module_registry::{BellModuleRegistry, BellModuleRegistryClient};
 use bell_vault_sdk::{
@@ -1047,4 +1049,140 @@ fn test_gas_sponsor_reimburses_relayer_in_usdc_within_cap() {
     gs.reimburse_relayer(&vault_id, &relayer, &200, &1);
     assert!(gs.try_reimburse_relayer(&vault_id, &relayer, &200, &2).is_err());
     assert_eq!(uc.balance(&relayer), 350);
+}
+
+#[test]
+fn test_money_pipes_permissionless_trigger_interval_and_keeper_tip() {
+    let env = Env::default();
+    env.mock_all_auths();
+    set_seq(&env, 500);
+
+    let owner = Address::generate(&env);
+    let recipient = Address::generate(&env);
+    let keeper = Address::generate(&env);
+    let tok = setup_token(&env, &owner);
+    let tc = token::TokenClient::new(&env, &tok);
+
+    let vault_id = env.register(BellVaultOs, ());
+    let vault = BellVaultOsClient::new(&env, &vault_id);
+    vault.init(&owner, &None, &None, &false);
+    mint(&env, &tok, &vault_id, 5_000);
+
+    let mp_id = env.register(MoneyPipesModule, ());
+    let mp = MoneyPipesModuleClient::new(&env, &mp_id);
+    let mut cfg = Bytes::new(&env);
+    cfg.extend_from_slice(&5u32.to_be_bytes()); // min_interval_ledgers = 5
+    vault.install_module(&mp_id, &CAP_EXEC_TRANSFER, &cfg, &None);
+    vault.set_module_spend_cap(&mp_id, &tok, &2_500, &200, &None);
+
+    // Tip > 5% rejected
+    let label = Symbol::new(&env, "allowance");
+    assert!(mp.try_create_pipe(&vault_id, &tok, &recipient, &100, &10, &10, &2, &label).is_err());
+    // Interval below min_interval rejected
+    assert!(mp.try_create_pipe(&vault_id, &tok, &recipient, &100, &5, &3, &2, &label).is_err());
+
+    // Valid pipe: 1,000 + 50 keeper tip (5%), interval=10, max_runs=2
+    let pid = mp.create_pipe(&vault_id, &tok, &recipient, &1_000, &50, &10, &2, &label);
+    assert_eq!(mp.get_pipe_count(&vault_id), 1);
+
+    // Run #1 by permissionless keeper
+    assert_eq!(mp.trigger_pipe(&vault_id, &pid, &keeper), 1);
+    assert_eq!(tc.balance(&recipient), 1_000);
+    assert_eq!(tc.balance(&keeper), 50);
+    assert_eq!(mp.get_pipe(&vault_id, &pid).unwrap().runs_completed, 1);
+
+    // Immediate re-trigger fails (too_soon)
+    assert!(mp.try_trigger_pipe(&vault_id, &pid, &keeper).is_err());
+
+    // Advance 10 ledgers -> Run #2 succeeds
+    set_seq(&env, 510);
+    assert_eq!(mp.trigger_pipe(&vault_id, &pid, &keeper), 2);
+    assert_eq!(tc.balance(&recipient), 2_000);
+    assert_eq!(tc.balance(&keeper), 100);
+    assert_eq!(mp.list_pipes(&vault_id, &0, &10).len(), 1);
+
+    // Advance another 10 ledgers -> Run #3 fails (max_runs)
+    set_seq(&env, 520);
+    assert!(mp.try_trigger_pipe(&vault_id, &pid, &keeper).is_err());
+}
+
+#[test]
+fn test_social_recovery_quorum_timelock_freeze_and_cancel() {
+    let env = Env::default();
+    env.mock_all_auths();
+    set_seq(&env, 1_000);
+
+    let owner = Address::generate(&env);
+    let g1 = Address::generate(&env);
+    let g2 = Address::generate(&env);
+    let g3 = Address::generate(&env);
+    let new_owner = Address::generate(&env);
+
+    let vault_id = env.register(BellVaultOs, ());
+    let vault = BellVaultOsClient::new(&env, &vault_id);
+    vault.init(&owner, &None, &None, &false);
+
+    let sr_id = env.register(SocialRecoveryModule, ());
+    let sr = SocialRecoveryModuleClient::new(&env, &sr_id);
+    let mut cfg = Bytes::new(&env);
+    cfg.extend_from_slice(&2u32.to_be_bytes()); // threshold = 2
+    cfg.extend_from_slice(&20u32.to_be_bytes()); // timelock = 20
+    cfg.extend_from_slice(&[3u8]); // 3 guardians
+    cfg.append(&strkey_bytes(&g1));
+    cfg.append(&strkey_bytes(&g2));
+    cfg.append(&strkey_bytes(&g3));
+    vault.install_module(&sr_id, &(CAP_EMERGENCY_FREEZE | CAP_VALIDATE_AUTH), &cfg, &None);
+
+    // Guardian emergency freeze works immediately
+    sr.guardian_freeze(&vault_id, &g1, &77);
+    assert!(vault.status().frozen);
+    vault.unfreeze(&None);
+    assert!(!vault.status().frozen);
+
+    // Proposal #1 with digest -> 2-of-3 quorum + timelock -> single-use validate_auth
+    let digest_arr = [0x55u8; 32];
+    let digest = BytesN::from_array(&env, &digest_arr);
+    let p1 = sr.propose_recovery(&vault_id, &g1, &new_owner, &Some(digest.clone()));
+    assert_eq!(p1, 1);
+    assert!(!sr.is_recovery_ready(&vault_id));
+
+    // Duplicate approval rejected
+    assert!(sr.try_approve_recovery(&vault_id, &g1).is_err());
+
+    // Second guardian reaches quorum 2/3, still blocked by timelock
+    assert_eq!(sr.approve_recovery(&vault_id, &g2), 2);
+    assert!(!sr.is_recovery_ready(&vault_id));
+
+    // Advance past timelock -> ready!
+    set_seq(&env, 1_020);
+    assert!(sr.is_recovery_ready(&vault_id));
+
+    let empty_ctx: Vec<Context> = vec![&env];
+    let marker = Bytes::from_slice(&env, VALIDATOR_MARKER);
+    env.try_invoke_contract_check_auth::<VaultAuthError>(
+        &vault_id,
+        &digest,
+        VaultAuthSig::Validator(sr_id.clone(), marker.clone()).into_val(&env),
+        &empty_ctx,
+    )
+    .unwrap();
+
+    // Replay of same executed proposal MUST fail
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultAuthError>(
+            &vault_id,
+            &digest,
+            VaultAuthSig::Validator(sr_id.clone(), marker).into_val(&env),
+            &empty_ctx,
+        ),
+        Err(Ok(VaultAuthError::ValidatorRejected))
+    );
+
+    // Proposal #2 cancelled by owner blocks finalize_recovery
+    sr.propose_recovery(&vault_id, &g2, &new_owner, &None);
+    sr.approve_recovery(&vault_id, &g3);
+    sr.cancel_recovery(&vault_id);
+    set_seq(&env, 1_045);
+    assert!(!sr.is_recovery_ready(&vault_id));
+    assert!(sr.try_finalize_recovery(&vault_id).is_err());
 }

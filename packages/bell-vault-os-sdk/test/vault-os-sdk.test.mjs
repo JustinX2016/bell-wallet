@@ -19,6 +19,10 @@ import {
   encodePasskeyConfig,
   encodeGasSponsorConfig,
   decodeGasSponsorConfig,
+  encodeMoneyPipesConfig,
+  decodeMoneyPipesConfig,
+  encodeSocialRecoveryConfig,
+  decodeSocialRecoveryConfig,
   createVaultOsWalletAdapter,
 } from "../src/index.mjs";
 
@@ -141,4 +145,17 @@ test("velocity, agent escrow, and passkey config codecs round-trip cleanly", () 
   const gs = encodeGasSponsorConfig({ feeToken: sac, maxFeePerTx: 10_000_000n });
   assert.equal(gs.length, 72);
   assert.deepEqual(decodeGasSponsorConfig(gs), { feeToken: sac, maxFeePerTx: 10_000_000n });
+
+  const mp = encodeMoneyPipesConfig({ minIntervalLedgers: 12 });
+  assert.equal(mp.length, 4);
+  assert.deepEqual(decodeMoneyPipesConfig(mp), { minIntervalLedgers: 12 });
+  assert.deepEqual(decodeMoneyPipesConfig(new Uint8Array(0)), { minIntervalLedgers: 1 });
+
+  const g1 = "G" + "A".repeat(55);
+  const g2 = "G" + "B".repeat(55);
+  const g3 = "G" + "C".repeat(55);
+  const sr = encodeSocialRecoveryConfig({ guardians: [g1, g2, g3], threshold: 2, timelockLedgers: 20 });
+  assert.equal(sr.length, 9 + 3 * 56);
+  assert.deepEqual(decodeSocialRecoveryConfig(sr), { guardians: [g1, g2, g3], threshold: 2, timelockLedgers: 20 });
+  assert.throws(() => encodeSocialRecoveryConfig({ guardians: [g1, g1], threshold: 2, timelockLedgers: 20 }));
 });

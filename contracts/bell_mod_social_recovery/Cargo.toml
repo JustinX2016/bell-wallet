@@ -1,0 +1,13 @@
+[package]
+name = "bell_mod_social_recovery"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Reference multi-tenant Social Recovery (2-of-N Guardian quorum + timelock + emergency freeze) plugin for Bell Vault OS"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+bell_vault_sdk = { path = "../bell_vault_sdk" }
