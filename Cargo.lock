@@ -212,6 +212,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
+name = "bell_swap_router"
+version = "4.5.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "bell_wallet"
 version = "2.0.0"
 dependencies = [

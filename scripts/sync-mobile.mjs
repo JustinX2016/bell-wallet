@@ -12,7 +12,7 @@ mkdirSync(path.join(wwwDir, "assets", "fonts"), { recursive: true });
 mkdirSync(path.join(wwwDir, "vendor"), { recursive: true });
 
 // 1. Copy shared JS/CSS/tokens/config/vendor/assets/fonts into mobile/www/
-for (const file of ["tokens.css", "styles.css", "wallet.js", "crypto-ux.js", "config.js"]) {
+for (const file of ["tokens.css", "styles.css", "wallet.js", "soroban-client.js", "crypto-ux.js", "config.js"]) {
   copyFileSync(path.join(webDir, file), path.join(wwwDir, file));
 }
 for (const file of ["native-bridge.js", "i18n.js"]) {

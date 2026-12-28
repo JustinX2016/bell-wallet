@@ -3,11 +3,13 @@ import { WALLET_CONFIG } from "./config.js";
 import {
   decryptPayload,
   decryptPqSecret,
+  encryptClaimKit,
   encryptPayload,
   estimatePasscodeStrength,
   fromHex,
   getAccountKey,
   hasPinVault,
+  hasSecondarySlot,
   hydrateAddressBook,
   loadAddressBook,
   mergeVaultAccounts,
@@ -23,27 +25,40 @@ import {
   verifyPinVaultPasscode,
 } from "./crypto-ux.js";
 import {
+  ACT_ABORT_INHERIT,
+  ACT_CANCEL_PENDING,
   ACT_DISABLE_SHIELD,
   ACT_INSTANT_EXIT,
   ACT_PASSKEY_CHECKIN,
   ACT_PASSKEY_SEND,
+  ACT_PASSKEY_SWAP,
   ACT_ROTATE_MLDSA,
   ACT_SEND_PQ,
   ACT_SET_ASSET_LIMIT,
+  ACT_SET_DURESS_KEY,
   ACT_SET_LIMIT,
   ACT_SET_PASSKEY,
   ACT_SET_PASSKEY_POLICY,
+  ACT_SET_ROOT,
+  ACT_SET_SCHEDULE,
+  ACT_SET_SUBCARD,
+  ACT_SET_SWAP_ROUTER,
   ACT_SET_TRUSTED,
+  ACT_SET_UNDO_DELAY,
   ACT_SET_UNTRUSTED_CAP,
   ACT_UNFREEZE,
   ASSET_PRIMARY,
   ASSET_XLM,
   CONTEXT_BYTES,
+  MAX_UNDO_DELAY,
   MIN_EXIT_COOLDOWN,
   NETWORKS,
   PASSKEY_POLICY_OPTIONAL,
   PASSKEY_POLICY_REQUIRED_2FA,
   base64UrlEncode,
+  buildCancelPendingPayload,
+  buildSwapPayload,
+  computeMerkleTree,
   concatBytes,
   deriveDeterministicVaultSalt,
   discoverVaultsForOwner,
@@ -53,6 +68,7 @@ import {
   getHorizonBalances,
   getHorizonDexQuote,
   getNet,
+  getVaultSwapQuote,
   i128be,
   predictContractId,
   scAddr,
@@ -173,6 +189,16 @@ const state = {
   lastQuote: null,
   sessionTxs: [],
   trustedCache: new Set(),
+  // v4.5.0 state
+  decoyMode: false,
+  decoyData: null,
+  pendingSend: null,
+  latestLedger: 0,
+  travelMode: null,
+  hasDuressSlot: false,
+  legacyDraft: [],
+  agentSubcards: [],
+  lastCreatedAgent: null,
 };
 
 // Short-lived in-memory unlock passcode (never written to storage; wiped on lock)
@@ -198,7 +224,11 @@ function renderSafeQr(container, text) {
 }
 
 function showView(name) {
+  if (state.decoyMode && ["set-recovery", "set-legacy", "set-agents", "set-shield", "set-safety", "set-accounts", "set-passkey", "set-passcode", "set-pin", "set-dapps", "send", "swap"].includes(name)) {
+    name = "home";
+  }
   if (name !== "set-recovery") hideRecoverySecrets();
+  if (name !== "set-agents") clearEphemeralAgentSecret();
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `v-${name}`));
   const vp = el("view-main");
   if (vp) vp.scrollTop = 0;
@@ -211,6 +241,9 @@ function showView(name) {
   if (name === "set-accounts") renderAccountsList();
   if (name === "set-shield") renderShieldSettings();
   if (name === "set-passkey") syncPasskeyBgBanner();
+  if (name === "set-legacy") renderLegacyView();
+  if (name === "set-safety") renderSafetyView();
+  if (name === "set-agents") renderAgentsView();
   if (name === "send") {
     renderSendContactChips();
     syncSendSelectorsUi();
@@ -579,6 +612,49 @@ function renderVaultDepositAvailability(online) {
 }
 
 function renderHomeBuckets() {
+  syncDecoyUiChrome();
+  if (state.decoyMode) {
+    const decoy = state.decoyData || {};
+    const dXlm = Number(decoy.decoyBalanceXlm ?? state.checking.xlm ?? 12.5);
+    const dUsd = dXlm * state.xlmUsd;
+    setSplitUsd(el("bal-total-usd"), dUsd);
+    el("bal-total-sub").textContent = `${dXlm.toFixed(2)} XLM · 0.00 USDC · 1 XLM ≈ $${state.xlmUsd.toFixed(3)}`;
+    if (el("hero-bal-lbl")) el("hero-bal-lbl").textContent = te("net_worth_lbl");
+    el("wallet-view-seg")?.classList.add("hidden");
+    el("bucket-checking")?.classList.remove("hidden");
+    el("bucket-vault")?.classList.add("hidden");
+    el("pending-send-banner")?.classList.add("hidden");
+    el("travel-pill")?.classList.add("hidden");
+    el("btn-pk-jump")?.classList.add("hidden");
+    el("phase-pill")?.classList.add("hidden");
+    el("mode-pill").textContent = "STANDARD ONLY";
+    el("mode-pill").className = "pill";
+    if (el("mode-dot")) el("mode-dot").className = "status-dot";
+    el("chk-addr-short").textContent = shortAddr(state.ownerPub);
+    el("chk-xlm").textContent = dXlm.toFixed(2);
+    el("chk-xlm-usd").textContent = `$${dUsd.toFixed(2)}`;
+    el("chk-usdc").textContent = "0.00";
+    el("chk-usdc-usd").textContent = "$0.00";
+    el("chk-faucet-wrap")?.classList.add("hidden");
+    el("btn-protect-vault")?.classList.add("hidden");
+    el("welcome-card")?.classList.add("hidden");
+    el("home-active")?.classList.remove("hidden");
+    el("acc-name-label").textContent = state.name || "Daily Wallet";
+    if (el("btn-copy-quick")) el("btn-copy-quick").disabled = !state.ownerPub;
+    if (el("btn-qr-quick")) el("btn-qr-quick").disabled = !state.ownerPub;
+    if (state.ownerPub) {
+      el("recv-pub").textContent = state.ownerPub;
+      renderSafeQr(el("qr-box"), `web+stellar:pay?destination=${state.ownerPub}`);
+      if (el("expert-link")) el("expert-link").href = `${activeNet().explorer}/account/${encodeURIComponent(state.ownerPub)}`;
+    }
+    if (el("recv-cid")) el("recv-cid").textContent = "";
+    if (el("btn-copy-cid")) el("btn-copy-cid").disabled = true;
+    el("qr-vault-box")?.replaceChildren();
+    el("expert-vault-link")?.classList.add("hidden");
+    el("recv-vault-details")?.classList.add("hidden");
+    return;
+  }
+  el("recv-vault-details")?.classList.remove("hidden");
   const net = activeNet();
   const st = state.status;
   const chkXlm = Number(state.checking.xlm || 0);
@@ -588,6 +664,10 @@ function renderHomeBuckets() {
   const vltUsdc = hasVault ? Number(st.balance_primary ?? 0) / 1e7 : 0;
   if (!hasVault && state.walletView === "vault") state.walletView = "standard";
   const viewVault = Boolean(state.walletView === "vault" && hasVault);
+  const travelActive = Boolean(state.travelMode?.active && (!state.travelMode.walletId || state.travelMode.walletId === state.walletId));
+  const hideVaultBal = Boolean(travelActive && state.travelMode?.hideVaultOnHome);
+  el("travel-pill")?.classList.toggle("hidden", !travelActive);
+  el("vault-travel-mask")?.classList.toggle("hidden", !(hasVault && hideVaultBal));
 
   // 1. Net Worth Hero — shows the selected wallet when a Vault exists, otherwise the total.
   const shownXlm = viewVault ? vltXlm : (hasVault ? chkXlm : chkXlm + vltXlm);
@@ -707,7 +787,7 @@ function renderHomeBuckets() {
     vltBadge.className = `bucket-badge ${frozen ? "is-frozen" : "is-pq"}`;
     el("vault-mainnet-note").classList.add("hidden");
     el("vault-inactive-cta").classList.add("hidden");
-    el("vault-active-body").classList.remove("hidden");
+    el("vault-active-body").classList.toggle("hidden", hideVaultBal);
     renderVaultDepositAvailability(true);
 
     el("vlt-xlm").textContent = vltXlm.toFixed(2);
@@ -747,6 +827,7 @@ function renderHomeBuckets() {
   }
 
   syncSendSelectorsUi();
+  renderPendingSendBanner();
   updateButtons();
   updatePreflight();
 }
@@ -793,6 +874,15 @@ function renderShieldSettings() {
   }
   const exitIn = el("exit-to");
   if (exitIn && !exitIn.value && state.ownerPub) exitIn.placeholder = `G… (default: ${shortAddr(state.ownerPub)})`;
+  const undoSel = el("cfg-undo-delay");
+  const undoBtn = el("btn-save-undo-delay");
+  if (undoSel && st && !undoSel.matches(":focus")) {
+    const d = Number(st.undo_delay || 0);
+    if (["0", "6", "12", "60"].includes(String(d))) undoSel.value = String(d);
+  }
+  if (undoBtn) {
+    undoBtn.disabled = !hasVault || Boolean(st?.frozen) || (shield && (state.coldPqMode || !(state.pqSkHex || state.hasPqKey || state.hasPinVault)));
+  }
 }
 
 async function refreshVaultAssetLimits() {
@@ -831,6 +921,10 @@ async function refreshVaultAssetLimits() {
 
 async function refreshAll() {
   renderNetworkPill();
+  if (state.decoyMode) {
+    renderHomeBuckets();
+    return;
+  }
   if (!state.ownerPub) {
     updateButtons();
     return;
@@ -853,14 +947,27 @@ async function refreshAll() {
   if (net.supportsQuantumVault && state.walletId) {
     try {
       state.status = await simRead(S, state.walletId, "status", [], net);
+      state.latestLedger = Number(state.status?.ledger || 0);
       await refreshVaultAssetLimits();
+      if (state.status?.pending_send) {
+        try {
+          state.pendingSend = await simRead(S, state.walletId, "pending_send", [], net);
+        } catch {
+          state.pendingSend = null;
+        }
+      } else {
+        state.pendingSend = null;
+      }
     } catch {
       state.status = null;
+      state.pendingSend = null;
     }
   } else {
     state.status = null;
+    state.pendingSend = null;
   }
 
+  state.hasDuressSlot = await hasSecondarySlot();
   renderHomeBuckets();
   await syncBackgroundSession();
 }
@@ -885,6 +992,13 @@ function syncSendSelectorsUi() {
 
   const avail = getSendAvailableBalance();
   if (el("send-avail")) el("send-avail").textContent = `${avail.toFixed(2)} ${state.sendAsset}`;
+  const undoHint = el("send-undo-hint");
+  if (undoHint) {
+    const delay = Number(state.status?.undo_delay || 0);
+    const showUndo = Boolean(state.sendFrom === "vault" && delay > 0);
+    undoHint.classList.toggle("hidden", !showUndo);
+    if (showUndo) undoHint.textContent = `Undo Send active: Vault sends wait ${delay} ledgers (~${delay * 5}s) before settlement.`;
+  }
 }
 
 function getSendAvailableBalance() {
@@ -2131,6 +2245,13 @@ async function activitySourcesUnreachable(net) {
 async function refreshActivity() {
   const ul = el("activity-list");
   if (!ul) return;
+  if (state.decoyMode) {
+    state.activityEvents = [];
+    state.activityState = "empty";
+    el("activity-scope")?.classList.add("hidden");
+    renderActivityFeed();
+    return;
+  }
   state.activityState = "loading";
   ul.replaceChildren();
   for (let i = 0; i < 2; i += 1) {
@@ -2210,19 +2331,9 @@ function applyActivityScope(scope) {
   renderActivityFeed();
 }
 
-// ---------- Swap source: Standard (G… owner key) vs Quantum Vault (C… contract) ----------
-// Evidence (read, not assumed): contracts/bell_wallet/src/lib.rs has 53 `pub fn` and ZERO
-// swap / path-payment / DEX / router entry point. The only outbound calls are send, send_passkey_raw,
-// send_passkey_webauthn, send_pq, deposit, instant_exit_all(_webauthn), fast_exit, subcard_pay,
-// yield_deposit/yield_recall and withdraw_drip — none can exchange one asset for another. The only
-// pricing helper in extension/soroban-client.js is getHorizonDexQuote (Horizon classic
-// path-payment, signed by the G… key). So a vault-side swap cannot be executed without a contract
-// change, and the Vault segment stays visible but blocked with a specific reason — never a silent
-// fallback to Standard, never a fake fill.
 const SWAP_VAULT_ID = "Quantum Vault";
 const SWAP_STANDARD_ID = "Standard";
-// Flip this to true only together with a contract-side swap entry point (and client args for it).
-const SWAP_VAULT_USABLE = false;
+const SWAP_VAULT_USABLE = true;
 
 function swapCopy(en, vi) {
   return activityIsVi() ? vi : en;
@@ -2271,6 +2382,7 @@ function swapVaultState() {
   if (state.status.frozen) {
     return {
       usable: false,
+      routerSet: false,
       kind: "frozen",
       reason: swapCopy(
         "Vault is frozen (panic freeze) — unfreeze in Settings → Quantum Shield. Swaps run from Standard.",
@@ -2278,17 +2390,27 @@ function swapVaultState() {
       ),
     };
   }
-  if (!SWAP_VAULT_USABLE) {
+  if (Number(state.status.phase || 0) !== 0) {
     return {
       usable: false,
+      routerSet: false,
       kind: "unavailable",
       reason: swapCopy(
-        "The Quantum Vault contract has no swap/DEX entry point yet — it can only move a single asset on-chain (send / send_pq / instant exit). Swap from Standard, then deposit back into the vault.",
-        "Hợp đồng Quantum Vault chưa có entry point swap/DEX — chỉ chuyển được một loại tài sản on-chain (send / send_pq / instant exit). Hãy swap từ Standard, rồi deposit lại vào vault.",
+        "Vault is not in Active phase — swaps are paused during inheritance phases.",
+        "Vault không ở trạng thái Active — tạm ngưng swap trong tiến trình kế thừa.",
       ),
     };
   }
-  return { usable: true, reason: "" };
+  if (!SWAP_VAULT_USABLE) {
+    return { usable: false, routerSet: false, kind: "unavailable", reason: te("swap_vault_off_p") };
+  }
+  const routerSet = Boolean(state.status.swap_router_set);
+  return {
+    usable: true,
+    routerSet,
+    kind: routerSet ? "ready" : "no-router",
+    reason: routerSet ? te("swap_vault_ready") : te("swap_vault_no_router"),
+  };
 }
 
 // ext-shell owns #swap-account-seg / #swap-acct-standard / #swap-acct-vault; the note line is
@@ -2343,10 +2465,17 @@ function renderSwapSourceUi() {
     }
   }
 
+  const routerBox = el("swap-router-setup");
+  if (routerBox) routerBox.classList.toggle("hidden", !(state.swapFrom === "vault" && vault.usable && !vault.routerSet));
+  const twoFaHint = el("swap-vault-2fa-hint");
+  if (twoFaHint) {
+    const need2fa = Boolean(state.swapFrom === "vault" && vault.usable && state.status?.passkey_enabled && Number(state.status?.passkey_policy || 0) === PASSKEY_POLICY_REQUIRED_2FA);
+    twoFaHint.classList.toggle("hidden", !need2fa);
+  }
   const exec = el("btn-swap-exec");
   if (exec) {
     const poolOk = !state.lastQuote || Boolean(state.lastQuote.poolAvailable);
-    const sourceOk = state.swapFrom !== "vault" || vault.usable;
+    const sourceOk = state.swapFrom !== "vault" || (vault.usable && vault.routerSet);
     exec.disabled = !state.ownerPub || !poolOk || !sourceOk;
     if (sourceOk) exec.removeAttribute("title");
     else exec.title = vault.reason;
@@ -2449,6 +2578,79 @@ async function refreshSwapQuote() {
 
   const amt = Math.max(0.1, Number(el("swap-amt")?.value || 10));
   const net = activeNet();
+  if (state.swapFrom === "vault" && vault.usable) {
+    if (!vault.routerSet) {
+      state.lastQuote = null;
+      if (el("swap-out-num")) el("swap-out-num").textContent = "—";
+      if (el("swap-recv-usd")) el("swap-recv-usd").textContent = "—";
+      if (el("swap-min-out")) el("swap-min-out").textContent = te("swap_vault_no_router");
+      if (el("swap-quote-title")) el("swap-quote-title").textContent = te("btn_swap_connect_router");
+      if (el("swap-quote-detail")) {
+        el("swap-quote-detail").textContent = te("swap_vault_no_router");
+        el("swap-quote-detail").className = "is-warn";
+      }
+      if (el("swap-dex-pill")) {
+        el("swap-dex-pill").textContent = "Vault · Connect Router";
+        el("swap-dex-pill").className = "dex-pill is-warn";
+      }
+      if (el("swap-route-tag")) el("swap-route-tag").textContent = "BellSwapRouter";
+      updateButtons();
+      return;
+    }
+    try {
+      const S = sdk();
+      const routerId = String(WALLET_CONFIG.swapRouterId || "").trim()
+        || await simRead(S, state.walletId, "get_swap_router", [], net);
+      const tokenIn = from === "USDC" ? net.usdcSac : net.nativeSac;
+      const tokenOut = to === "USDC" ? net.usdcSac : net.nativeSac;
+      const amtStroops = BigInt(Math.round(amt * 1e7));
+      const q = await getVaultSwapQuote(S, routerId, tokenIn, tokenOut, amtStroops, net);
+      if (q.ok && q.estimatedOut > 0n) {
+        const estOut = Number(q.estimatedOut) / 1e7;
+        const minOutStroops = q.estimatedOut > 1n
+          ? (q.estimatedOut * BigInt(10_000 - state.swapSlippageBps)) / 10_000n
+          : 1n;
+        const safeMinStroops = minOutStroops > 0n ? minOutStroops : 1n;
+        const minOut = Number(safeMinStroops) / 1e7;
+        state.lastQuote = {
+          ok: true,
+          isVault: true,
+          routerId,
+          assetIn: from === "USDC" ? ASSET_PRIMARY : ASSET_XLM,
+          assetOut: to === "USDC" ? ASSET_PRIMARY : ASSET_XLM,
+          amountInStroops: amtStroops,
+          estimatedOutStroops: q.estimatedOut,
+          minOutStroops: safeMinStroops,
+          estimatedOut: estOut,
+          minOut,
+          rate: estOut / amt,
+          poolAvailable: true,
+          from,
+          to,
+        };
+        el("swap-out-num").textContent = estOut.toFixed(4);
+        const toPx = to === "USDC" ? state.usdcUsd : state.xlmUsd;
+        el("swap-recv-usd").textContent = `≈ $${(estOut * toPx).toFixed(2)}`;
+        el("swap-min-out").textContent = `Min: ${minOut.toFixed(4)} ${to}`;
+        el("swap-quote-title").textContent = `1 ${from} ≈ ${(estOut / amt).toFixed(4)} ${to}`;
+        el("swap-quote-detail").textContent = "Vault Atomic Swap · 0-Allowance";
+        el("swap-quote-detail").className = "is-ok";
+        el("swap-dex-pill").textContent = "Vault AMM · 0-Allow";
+        el("swap-dex-pill").className = "dex-pill";
+        el("swap-route-tag").textContent = "BellSwapRouter";
+      } else {
+        state.lastQuote = { ok: false, isVault: true, poolAvailable: false, from, to };
+        el("swap-out-num").textContent = "—";
+        el("swap-recv-usd").textContent = "—";
+        el("swap-min-out").textContent = q.error || "No router liquidity";
+        el("swap-quote-title").textContent = "Vault quote unavailable";
+        el("swap-quote-detail").textContent = q.error || "No pool reserves";
+        el("swap-quote-detail").className = "is-warn";
+      }
+      updateButtons();
+    } catch {}
+    return;
+  }
   try {
     const q = await getHorizonDexQuote(from, to, amt, state.swapSlippageBps, net);
     if (q.ok) {
@@ -2477,6 +2679,15 @@ async function refreshSwapQuote() {
 function renderContacts() {
   const ul = el("contact-list");
   ul.replaceChildren();
+  if (state.decoyMode) {
+    const li = document.createElement("li");
+    const sp = document.createElement("span");
+    sp.className = "muted";
+    sp.textContent = "No named contacts saved yet.";
+    li.appendChild(sp);
+    ul.appendChild(li);
+    return;
+  }
   const list = loadAddressBook();
   if (!list.length) {
     const li = document.createElement("li");
@@ -3156,12 +3367,6 @@ el("btn-swap-move-from-vault").addEventListener("click", () => {
 });
 
 el("btn-swap-exec").addEventListener("click", () => guard(async () => {
-  // v4.2: the source is never guessed. A blocked vault source stops here with its own reason
-  // instead of quietly executing the Standard route.
-  if (state.swapFrom === "vault") {
-    const vault = swapVaultState();
-    throw new Error(vault.usable ? "Vault-side swap is not available in this build." : vault.reason);
-  }
   const from = el("swap-from").value;
   const to = el("swap-to").value;
   const amt = Number(el("swap-amt").value || 0);
@@ -3171,6 +3376,97 @@ el("btn-swap-exec").addEventListener("click", () => guard(async () => {
   }
 
   const net = activeNet();
+  if (state.swapFrom === "vault") {
+    const vault = swapVaultState();
+    if (!vault.usable) throw new Error(vault.reason);
+    if (!vault.routerSet) throw new Error(te("swap_vault_no_router"));
+    const S = sdk();
+    const st = await simRead(S, state.walletId, "status", [], net);
+    state.status = st;
+    const assetIn = from === "USDC" ? ASSET_PRIMARY : ASSET_XLM;
+    const assetOut = to === "USDC" ? ASSET_PRIMARY : ASSET_XLM;
+    const amtStroops = BigInt(Math.round(amt * 1e7));
+    const vltBal = from === "USDC" ? BigInt(st.balance_primary ?? 0) : BigInt(st.balance_xlm ?? 0);
+    if (amtStroops > vltBal) throw new Error(`Insufficient Vault ${from}`);
+    const routerId = String(WALLET_CONFIG.swapRouterId || "").trim()
+      || await simRead(S, state.walletId, "get_swap_router", [], net);
+    const tokenIn = from === "USDC" ? net.usdcSac : net.nativeSac;
+    const tokenOut = to === "USDC" ? net.usdcSac : net.nativeSac;
+    const q = await getVaultSwapQuote(S, routerId, tokenIn, tokenOut, amtStroops, net);
+    if (!q.ok || q.estimatedOut <= 0n) throw new Error(q.error || "No BellSwapRouter liquidity");
+    const minOutStroops = q.estimatedOut > 1n
+      ? (q.estimatedOut * BigInt(10_000 - state.swapSlippageBps)) / 10_000n
+      : 1n;
+    const safeMinOut = minOutStroops > 0n ? minOutStroops : 1n;
+    const deadlineLedger = Number(st.ledger || 0) + 60;
+    const need2fa = Boolean(st.passkey_enabled && Number(st.passkey_policy || 0) === PASSKEY_POLICY_REQUIRED_2FA);
+
+    await hydrateOwnerSecretSilently();
+    const { passcode } = await authorizeTx({
+      badge: need2fa ? "VAULT SWAP · 2FA" : "VAULT SWAP · 0-ALLOWANCE",
+      title: `Vault Swap ${amt} ${from} → ${to}`,
+      rows: [
+        ["Vault", shortAddr(state.walletId)],
+        ["Router", shortAddr(routerId)],
+        ["You Pay", `-${amt.toFixed(2)} ${from}`],
+        ["Est. Receive", `~${(Number(q.estimatedOut) / 1e7).toFixed(4)} ${to}`],
+        ["Min Receive", `${(Number(safeMinOut) / 1e7).toFixed(4)} ${to}`],
+        ["Deadline", `Ledger #${deadlineLedger}`],
+      ],
+      requirePasscode: !state.ownerSecret,
+      skipLocalPasskey: true,
+      okLabel: need2fa ? "Approve 2FA & Swap" : "Execute Vault Swap",
+    });
+
+    let proofScVal = S.xdr.ScVal.scvVoid();
+    if (need2fa) {
+      const swapPayload = buildSwapPayload(assetIn, assetOut, amtStroops, safeMinOut, deadlineLedger);
+      const msg = await walletMsg(state.walletId, ACT_PASSKEY_SWAP, BigInt(st.passkey_nonce || 0), swapPayload, net.passphrase);
+      const chHex = toHex(await sha256(msg));
+      const { result: proof } = await requestMobilePasskey({
+        action: "send",
+        challengeHex: chHex,
+        summary: `2FA Vault Swap ${amt} ${from} → ${to}`,
+      });
+      proofScVal = S.xdr.ScVal.scvMap([
+        new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("auth_data"), val: scBytes(fromHex(proof.authDataHex)) }),
+        new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("client_data_json"), val: scBytes(fromHex(proof.clientDataJsonHex)) }),
+        new S.xdr.ScMapEntry({ key: S.xdr.ScVal.scvSymbol("sig"), val: scBytes(fromHex(proof.sigHex)) }),
+      ]);
+    }
+
+    const kp = await ownerKeypair(passcode);
+    const prog = el("swap-progress");
+    const progTxt = el("swap-progress-txt");
+    prog.classList.remove("hidden");
+    progTxt.textContent = `Submitting atomic Vault Swap ${from} → ${to}…`;
+    try {
+      const { hash } = await submitSorobanTx(
+        S,
+        kp,
+        [new S.Contract(state.walletId).call(
+          "swap_vault",
+          scU32(assetIn),
+          scU32(assetOut),
+          scI128(amtStroops),
+          scI128(safeMinOut),
+          scU32(deadlineLedger),
+          proofScVal,
+        )],
+        `Vault Swap ${amt} ${from} → ${to}`,
+        net,
+      );
+      recordSessionTx(`Vault Swap ${amt} ${from} → ${to}`, hash);
+      toast(`✓ Vault Swap ${amt} ${from} → ${to} complete!`);
+      await refreshAll();
+      await refreshSwapQuote();
+    } finally {
+      prog.classList.add("hidden");
+      updateButtons();
+    }
+    return;
+  }
+
   const chk = await getHorizonBalances(state.ownerPub, net);
   state.checking = chk;
   const avail = from === "USDC" ? chk.usdc : Math.max(0, chk.xlm - 1.5);
@@ -3927,6 +4223,12 @@ el("btn-unlock-go").addEventListener("click", () => guard(async () => {
     el("view-lock").classList.add("hidden");
     el("view-main").classList.remove("hidden");
     el("bottom-dock").classList.remove("hidden");
+    if (res.mode === "duress") {
+      await applyDecoySession(res.decoy || {});
+      return;
+    }
+    state.decoyMode = false;
+    state.decoyData = null;
     sessionPasscode = pin;
     state.hasPinVault = true;
     const snap = normalizeVaultSnapshot(res.snapshot || res.payload);
@@ -3947,7 +4249,14 @@ el("unlock-pin").addEventListener("keydown", (ev) => {
 
 async function lockWallet() {
   hideRecoverySecrets();
+  clearEphemeralAgentSecret();
   sessionPasscode = "";
+  state.decoyMode = false;
+  state.decoyData = null;
+  state.pendingSend = null;
+  state.travelMode = null;
+  state.legacyDraft = [];
+  state.agentSubcards = [];
   state.accounts = [];
   state.activeAccountKey = "";
   state.walletId = "";
@@ -3966,6 +4275,7 @@ async function lockWallet() {
   state.status = null;
   state.checking = { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, assets: [] };
   state.sessionTxs = [];
+  syncDecoyUiChrome();
   await chrome.runtime.sendMessage({ type: "EXT_LOCK_SESSION" });
   if (await hasPinVault()) {
     el("view-main").classList.add("hidden");
@@ -3981,8 +4291,19 @@ el("btn-lock").addEventListener("click", lockWallet);
 
 // Connected Websites & Preferences
 async function renderDapps() {
-  const map = (await chrome.storage.local.get(["approvedOrigins"])).approvedOrigins || {};
   const ul = el("dapp-list");
+  if (!ul) return;
+  if (state.decoyMode) {
+    ul.replaceChildren();
+    const li = document.createElement("li");
+    const sp = document.createElement("span");
+    sp.className = "muted";
+    sp.textContent = te("dp_none");
+    li.appendChild(sp);
+    ul.appendChild(li);
+    return;
+  }
+  const map = (await chrome.storage.local.get(["approvedOrigins"])).approvedOrigins || {};
   ul.replaceChildren();
   const entries = Object.values(map);
   if (!entries.length) {
@@ -4031,9 +4352,13 @@ async function boot() {
   document.querySelectorAll(".lang-opt").forEach((x) => x.classList.toggle("primary", x.dataset.lang === code));
   await hydrateAddressBook();
 
-  const loc = await chrome.storage.local.get(["autoLockMinutes", "bellNetwork", "bellSwapFrom", "bellActivityFilter", "bellTxAuthPolicy", "bellWalletView", "bellActivityScope"]);
+  const loc = await chrome.storage.local.get(["autoLockMinutes", "bellNetwork", "bellSwapFrom", "bellActivityFilter", "bellTxAuthPolicy", "bellWalletView", "bellActivityScope", "bellTravelMode", "bellLegacyDraft", "bellAgentSubcards"]);
   if (loc.autoLockMinutes) el("pref-autolock").value = String(loc.autoLockMinutes);
   state.hasPinVault = await hasPinVault();
+  state.hasDuressSlot = await hasSecondarySlot();
+  state.travelMode = loc.bellTravelMode && typeof loc.bellTravelMode === "object" ? loc.bellTravelMode : null;
+  state.legacyDraft = Array.isArray(loc.bellLegacyDraft) ? loc.bellLegacyDraft : [];
+  state.agentSubcards = Array.isArray(loc.bellAgentSubcards) ? loc.bellAgentSubcards : [];
   state.networkId = loc.bellNetwork === "mainnet" ? "mainnet" : "testnet";
   state.walletView = loc.bellWalletView === "vault" ? "vault" : "standard";
   state.activityScope = ["all", "standard", "vault"].includes(loc.bellActivityScope) ? loc.bellActivityScope : "all";
@@ -4081,5 +4406,964 @@ async function boot() {
     updateButtons();
   }
 }
+
+// ---------- v4.5.0: Helpers, Decoy Isolation, Undo Send, Swap Router, Legacy, Safety & Agents ----------
+
+function u16be(v) {
+  const b = new Uint8Array(2);
+  new DataView(b.buffer).setUint16(0, Number(v) & 0xffff, false);
+  return b;
+}
+
+function clearEphemeralAgentSecret() {
+  state.lastCreatedAgent = null;
+  if (el("ag-secret-out")) el("ag-secret-out").textContent = "—";
+  if (el("ag-pub-out")) el("ag-pub-out").textContent = "—";
+  if (el("ag-mcp-include-sec")) el("ag-mcp-include-sec").checked = false;
+  el("ag-created-card")?.classList.add("hidden");
+}
+
+function syncDecoyUiChrome() {
+  const hide = Boolean(state.decoyMode);
+  for (const nav of ["set-recovery", "set-legacy", "set-agents", "set-shield", "set-safety", "set-accounts", "set-passkey", "set-passcode", "set-pin", "set-dapps"]) {
+    document.querySelectorAll(`[data-nav="${nav}"]`).forEach((n) => n.classList.toggle("hidden", hide));
+  }
+  el("menu-export")?.classList.toggle("hidden", hide);
+  el("btn-acc-pill")?.toggleAttribute("disabled", hide);
+}
+
+async function triggerSilentDuressLock(decoy) {
+  try {
+    const vaultId = String(decoy?.vaultId || "").trim();
+    const duressSecret = String(decoy?.duressSecret || "").trim();
+    if (vaultId && isStellarSecret(duressSecret)) {
+      const S = sdk();
+      const dNet = getNet(decoy.network || "testnet");
+      const dKp = S.Keypair.fromSecret(duressSecret);
+      await submitSorobanTx(
+        S,
+        dKp,
+        [new S.Contract(vaultId).call("duress_lock_by_key")],
+        "duress_lock_by_key",
+        dNet,
+      );
+    }
+  } catch { /* silent background duress lock — never reveal to coercing viewer */ }
+  try {
+    if (decoy?.vaultId && decoy.watchdogAlert !== false) {
+      await fetch(`${API_BASE}/api/watchdog/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ vaultId: decoy.vaultId, autoExtend: true }),
+      });
+    }
+  } catch { /* silent */ }
+}
+
+async function applyDecoySession(decoy) {
+  await chrome.runtime.sendMessage({ type: "EXT_LOCK_SESSION" }).catch(() => {});
+  sessionPasscode = "";
+  state.decoyMode = true;
+  state.decoyData = decoy;
+  state.accounts = [];
+  state.activeAccountKey = "";
+  state.walletId = "";
+  state.ownerSecret = "";
+  state.ownerPub = String(decoy?.decoyPub || "");
+  state.name = String(decoy?.decoyName || "Daily Wallet");
+  state.pqPkHex = "";
+  state.pqSkHex = "";
+  state.pqSeedHex = "";
+  state.mnemonic = "";
+  state.passkeyCredId = "";
+  state.passkeyPkHex = "";
+  state.passkeyLabel = "";
+  state.status = null;
+  state.pendingSend = null;
+  state.travelMode = null;
+  state.legacyDraft = [];
+  state.agentSubcards = [];
+  state.sessionTxs = [];
+  state.activityEvents = [];
+  state.trustedCache.clear();
+  state.checking = { exists: true, xlm: Number(decoy?.decoyBalanceXlm ?? 12.5), usdc: 0, hasUsdcTrust: false, assets: [] };
+  renderHomeBuckets();
+  showView("home");
+  // Fire silently in background without blocking or alarming UI
+  triggerSilentDuressLock(decoy);
+}
+
+// 1. Vault Swap Router Connection
+el("btn-swap-connect-router")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  if (!state.walletId || !net.supportsQuantumVault) throw new Error("Activate a Quantum Vault on Testnet first.");
+  let routerId = String(WALLET_CONFIG.swapRouterId || "").trim();
+  if (!/^C[A-Z2-7]{55}$/.test(routerId)) {
+    const entered = await openModal({
+      title: "Connect Swap Router",
+      desc: "Enter the deployed BellSwapRouter contract ID (C…).",
+      label1: "Swap Router Contract ID (C…)",
+      type1: "text",
+      ph1: "C…",
+      okLabel: "Connect Router",
+    });
+    if (!entered) return;
+    routerId = entered.trim();
+  }
+  if (!/^C[A-Z2-7]{55}$/.test(routerId)) throw new Error("Invalid C… swap router contract ID.");
+  const st = await simRead(S, state.walletId, "status", [], net);
+  const shield = Number(st.mode) === 1;
+  const { passcode } = await authorizeTx({
+    badge: "CONNECT SWAP ROUTER",
+    title: "Allowlist Swap Router",
+    rows: [
+      ["Vault", shortAddr(state.walletId)],
+      ["Router", shortAddr(routerId)],
+      ["Auth", shield ? "Owner + ML-DSA-44" : "Owner Ed25519"],
+    ],
+    requirePasscode: shield || !state.ownerSecret,
+    okLabel: "Allowlist Router",
+  });
+  let sigVal = S.xdr.ScVal.scvVoid();
+  if (shield) {
+    const pqSkHex = await resolvePqSecretKey(passcode);
+    const msg = await walletMsg(state.walletId, ACT_SET_SWAP_ROUTER, BigInt(st.nonce), enc.encode(routerId), net.passphrase);
+    sigVal = scBytes(ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES }));
+  }
+  const kp = await ownerKeypair(passcode);
+  const { hash } = await submitSorobanTx(
+    S,
+    kp,
+    [new S.Contract(state.walletId).call("set_swap_router", scAddr(routerId), sigVal)],
+    "Connect Swap Router",
+    net,
+  );
+  recordSessionTx("Connect Swap Router", hash);
+  toast("✓ Swap router connected to Vault!");
+  await refreshAll();
+  await refreshSwapQuote();
+}));
+
+// 2. Undo Send Banner & Delay Config
+function renderPendingSendBanner() {
+  const banner = el("pending-send-banner");
+  if (!banner) return;
+  const p = !state.decoyMode && state.status?.pending_send ? state.pendingSend : null;
+  banner.classList.toggle("hidden", !p);
+  if (!p) return;
+  const sym = Number(p.asset) === ASSET_PRIMARY ? "USDC" : "XLM";
+  const amt = (Number(p.amount || 0) / 1e7).toFixed(2);
+  const execAfter = Number(p.execute_after || state.status?.pending_send_after || 0);
+  const left = Math.max(0, execAfter - Number(state.latestLedger || state.status?.ledger || 0));
+  if (el("ps-summary")) el("ps-summary").textContent = `${amt} ${sym} → ${shortAddr(p.to)}`;
+  if (el("ps-countdown")) el("ps-countdown").textContent = left > 0 ? `${left} ledgers (~${left * 5}s)` : "Ready";
+  if (el("btn-ps-exec")) el("btn-ps-exec").disabled = left > 0;
+}
+
+el("btn-ps-undo")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const p = state.pendingSend;
+  if (!state.walletId || !p) throw new Error("No pending send to cancel.");
+  await hydrateOwnerSecretSilently();
+  const { passcode } = await authorizeTx({
+    badge: "UNDO SEND",
+    title: "Cancel Pending Send?",
+    danger: true,
+    rows: [
+      ["Recipient", shortAddr(p.to)],
+      ["Amount", `${(Number(p.amount || 0) / 1e7).toFixed(2)} ${Number(p.asset) === ASSET_PRIMARY ? "USDC" : "XLM"}`],
+    ],
+    requirePasscode: !state.ownerSecret,
+    okLabel: "Cancel Pending Send",
+  });
+  const kp = await ownerKeypair(passcode);
+  const cancelAuthOwner = S.xdr.ScVal.scvVec([S.xdr.ScVal.scvSymbol("Owner")]);
+  const { hash } = await submitSorobanTx(
+    S,
+    kp,
+    [new S.Contract(state.walletId).call("cancel_pending_send", cancelAuthOwner)],
+    "Undo Pending Send",
+    net,
+  );
+  recordSessionTx("Undo Pending Send", hash);
+  toast("✓ Pending send cancelled!");
+  await refreshAll();
+}));
+
+el("btn-ps-exec")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  if (!state.walletId) throw new Error("No active Vault.");
+  await hydrateOwnerSecretSilently();
+  const kp = await ownerKeypair();
+  const { hash } = await submitSorobanTx(
+    S,
+    kp,
+    [new S.Contract(state.walletId).call("execute_pending_send")],
+    "Execute Pending Send",
+    net,
+  );
+  recordSessionTx("Execute Pending Send", hash);
+  toast("✓ Pending send executed!");
+  await refreshAll();
+}));
+
+el("btn-save-undo-delay")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  if (!state.walletId || !net.supportsQuantumVault) throw new Error("Activate a Quantum Vault first.");
+  const delay = Number(el("cfg-undo-delay")?.value || 0);
+  if (!Number.isInteger(delay) || delay < 0 || delay > MAX_UNDO_DELAY) {
+    throw new Error(`Undo delay must be 0–${MAX_UNDO_DELAY} ledgers`);
+  }
+  const st = await simRead(S, state.walletId, "status", [], net);
+  const shield = Number(st.mode) === 1;
+  const { passcode } = await authorizeTx({
+    badge: "UNDO SEND DELAY",
+    title: `Set Undo Delay: ${delay} Ledgers`,
+    rows: [
+      ["Delay", delay === 0 ? "Off (Instant)" : `${delay} ledgers (~${delay * 5}s)`],
+      ["Auth", shield ? "Owner + ML-DSA-44" : "Owner Ed25519"],
+    ],
+    requirePasscode: shield || !state.ownerSecret,
+    okLabel: "Save Undo Delay",
+  });
+  let sigVal = S.xdr.ScVal.scvVoid();
+  if (shield) {
+    const pqSkHex = await resolvePqSecretKey(passcode);
+    const msg = await walletMsg(state.walletId, ACT_SET_UNDO_DELAY, BigInt(st.nonce), u32be(delay), net.passphrase);
+    sigVal = scBytes(ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES }));
+  }
+  const kp = await ownerKeypair(passcode);
+  const { hash } = await submitSorobanTx(
+    S,
+    kp,
+    [new S.Contract(state.walletId).call("set_undo_delay", scU32(delay), sigVal)],
+    "Set Undo Delay",
+    net,
+  );
+  recordSessionTx(`Undo Delay ${delay}`, hash);
+  toast(`✓ Undo delay saved (${delay} ledgers)`);
+  await refreshAll();
+}));
+
+// 3. Bell Legacy (Heirs & Encrypted ClaimKits)
+async function renderLegacyView() {
+  if (state.decoyMode) return;
+  const net = activeNet();
+  const st = state.status;
+  const hasVault = Boolean(net.supportsQuantumVault && state.walletId && st);
+  const shield = Boolean(hasVault && Number(st.mode) === 1);
+  const canPq = Boolean(shield && !state.coldPqMode);
+  const phaseNames = ["Active", "Veto", "Claimable", "Streaming"];
+  const phaseIdx = hasVault ? Number(st.phase || 0) : 0;
+  if (el("leg-phase-pill")) {
+    el("leg-phase-pill").textContent = hasVault ? (phaseNames[phaseIdx] || "Active") : "OFF";
+    el("leg-phase-pill").className = `row-badge ${phaseIdx > 0 ? "warn" : hasVault ? "on" : ""}`.trim();
+  }
+  const rootHex = hasVault ? statusBytesToHex(st.heir_root) : "";
+  if (el("leg-root-short")) {
+    el("leg-root-short").textContent = rootHex && !/^0+$/.test(rootHex) ? `${rootHex.slice(0, 8)}…${rootHex.slice(-6)}` : "No root";
+  }
+  if (el("leg-countdown")) {
+    if (!hasVault) el("leg-countdown").textContent = "Activate a Quantum Vault on Testnet to configure Bell Legacy.";
+    else {
+      const due = Number(st.last_checkin || 0) + Number(st.period || 0);
+      const left = Math.max(0, due - Number(st.ledger || 0));
+      el("leg-countdown").textContent = `Check-in window: ${left.toLocaleString()} ledgers remaining · Gen #${Number(st.generation || 0)}`;
+    }
+  }
+  if (el("btn-leg-checkin")) el("btn-leg-checkin").disabled = !hasVault || Boolean(st?.frozen);
+  if (el("btn-leg-save-schedule")) el("btn-leg-save-schedule").disabled = !canPq || Boolean(st?.frozen);
+  if (el("btn-leg-commit-root")) el("btn-leg-commit-root").disabled = !canPq || Boolean(st?.frozen) || !state.legacyDraft.length;
+  if (el("btn-leg-export-kits")) el("btn-leg-export-kits").disabled = !hasVault || !state.legacyDraft.length;
+  if (el("btn-leg-abort")) el("btn-leg-abort").disabled = !canPq || Boolean(st?.frozen) || phaseIdx === 0;
+
+  const ul = el("leg-heir-list");
+  if (!ul) return;
+  ul.replaceChildren();
+  if (!state.legacyDraft.length) {
+    const li = document.createElement("li");
+    const sp = document.createElement("span");
+    sp.className = "muted";
+    sp.textContent = "No heirs in draft yet.";
+    li.appendChild(sp);
+    ul.appendChild(li);
+  } else {
+    state.legacyDraft.forEach((h, idx) => {
+      const li = document.createElement("li");
+      const wrap = document.createElement("div");
+      wrap.className = "v45-item-row full";
+      const copy = document.createElement("div");
+      copy.className = "v45-item-copy";
+      const title = document.createElement("strong");
+      title.textContent = `${h.label || "Heir"} · ${(h.share_bps / 100).toFixed(2)}%`;
+      const sub = document.createElement("small");
+      sub.className = "mono";
+      sub.textContent = shortAddr(h.heir);
+      copy.append(title, sub);
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "btn danger xs v45-btn-sm-pad";
+      rm.textContent = "×";
+      rm.addEventListener("click", async () => {
+        state.legacyDraft.splice(idx, 1);
+        await chrome.storage.local.set({ bellLegacyDraft: state.legacyDraft }).catch(() => {});
+        renderLegacyView();
+      });
+      wrap.append(copy, rm);
+      li.appendChild(wrap);
+      ul.appendChild(li);
+    });
+  }
+  const bpsEl = el("leg-bps-total");
+  if (bpsEl) {
+    const total = state.legacyDraft.reduce((s, h) => s + Number(h.share_bps || 0), 0);
+    if (!state.legacyDraft.length) {
+      bpsEl.textContent = "Total: 0 / 10,000 bps";
+    } else {
+      try {
+        const tree = await computeMerkleTree(state.legacyDraft);
+        bpsEl.textContent = `Total: ${total} / 10,000 bps · Root: ${tree.root.slice(0, 12)}…`;
+      } catch (e) {
+        bpsEl.textContent = `Total: ${total} / 10,000 bps (${e.message})`;
+      }
+    }
+  }
+}
+
+el("btn-leg-add-heir")?.addEventListener("click", () => guard(async () => {
+  const label = String(el("leg-heir-label")?.value || "").trim().slice(0, 40) || "Heir";
+  const heir = String(el("leg-heir-addr")?.value || "").trim();
+  const share_bps = Number(el("leg-heir-bps")?.value || 0);
+  if (!/^G[A-Z2-7]{55}$/.test(heir)) throw new Error("Enter a valid heir G… address.");
+  if (!Number.isInteger(share_bps) || share_bps < 1 || share_bps > 10_000) throw new Error("Share BPS must be 1–10000.");
+  if (state.legacyDraft.some((h) => h.heir === heir)) throw new Error("Heir address already in draft.");
+  const nextTotal = state.legacyDraft.reduce((s, h) => s + Number(h.share_bps || 0), 0) + share_bps;
+  if (nextTotal > 10_000) throw new Error(`Total BPS would exceed 10,000 (${nextTotal}).`);
+  state.legacyDraft.push({ label, heir, share_bps });
+  await chrome.storage.local.set({ bellLegacyDraft: state.legacyDraft }).catch(() => {});
+  if (el("leg-heir-label")) el("leg-heir-label").value = "";
+  if (el("leg-heir-addr")) el("leg-heir-addr").value = "";
+  renderLegacyView();
+}));
+
+el("btn-leg-checkin")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  await hydrateOwnerSecretSilently();
+  const kp = await ownerKeypair();
+  const { hash } = await submitSorobanTx(S, kp, [new S.Contract(state.walletId).call("check_in")], "Legacy Check-In", net);
+  recordSessionTx("Legacy Check-In", hash);
+  toast("✓ Inheritance check-in refreshed!");
+  await refreshAll();
+  renderLegacyView();
+}));
+
+el("btn-leg-save-schedule")?.addEventListener("click", () => guard(async () => {
+  const preset = el("leg-preset")?.value || "standard";
+  const map = {
+    demo: [12, 12, 24],
+    standard: [90 * 17280, 14 * 17280, 90 * 17280],
+    long: [365 * 17280, 30 * 17280, 180 * 17280],
+  };
+  const [period, veto, drip] = map[preset] || map.standard;
+  const net = activeNet();
+  const S = sdk();
+  const { passcode } = await authorizeTx({
+    badge: "LEGACY SCHEDULE",
+    title: `Set Schedule: ${preset}`,
+    rows: [
+      ["Period", `${period} ledgers`],
+      ["Veto", `${veto} ledgers`],
+      ["Drip", `${drip} ledgers`],
+      ["Exit Cooldown", `${MIN_EXIT_COOLDOWN} ledgers`],
+    ],
+    requirePasscode: true,
+    okLabel: "Sign & Save",
+  });
+  const st = await simRead(S, state.walletId, "status", [], net);
+  const pqSkHex = await resolvePqSecretKey(passcode);
+  const payload = concatBytes(u32be(period), u32be(veto), u32be(drip), u32be(MIN_EXIT_COOLDOWN));
+  const msg = await walletMsg(state.walletId, ACT_SET_SCHEDULE, BigInt(st.nonce), payload, net.passphrase);
+  const sig = ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES });
+  const kp = await ownerKeypair(passcode);
+  const { hash } = await submitSorobanTx(
+    S,
+    kp,
+    [new S.Contract(state.walletId).call("set_schedule", scU32(period), scU32(veto), scU32(drip), scU32(MIN_EXIT_COOLDOWN), scBytes(sig))],
+    "Set Legacy Schedule",
+    net,
+  );
+  recordSessionTx(`Set Legacy Schedule (${preset})`, hash);
+  toast("✓ Legacy schedule updated!");
+  await refreshAll();
+  renderLegacyView();
+}));
+
+el("btn-leg-commit-root")?.addEventListener("click", () => guard(async () => {
+  const tree = await computeMerkleTree(state.legacyDraft);
+  const net = activeNet();
+  const S = sdk();
+  const { passcode } = await authorizeTx({
+    badge: "COMMIT HEIR ROOT",
+    title: "Commit Merkle Root On-Chain",
+    rows: [
+      ["Heirs", String(tree.heirs.length)],
+      ["Total BPS", `${tree.totalBps} / 10,000`],
+      ["Merkle Root", `${tree.root.slice(0, 14)}…`],
+    ],
+    requirePasscode: true,
+    okLabel: "Sign ML-DSA-44",
+  });
+  const st = await simRead(S, state.walletId, "status", [], net);
+  const pqSkHex = await resolvePqSecretKey(passcode);
+  const msg = await walletMsg(state.walletId, ACT_SET_ROOT, BigInt(st.nonce), tree.rootBytes, net.passphrase);
+  const sig = ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES });
+  const kp = await ownerKeypair(passcode);
+  const { hash } = await submitSorobanTx(
+    S,
+    kp,
+    [new S.Contract(state.walletId).call("set_heir_root", scBytes(tree.rootBytes), scBytes(sig))],
+    "Commit Heir Root",
+    net,
+  );
+  recordSessionTx("Commit Heir Root", hash);
+  toast("✓ Merkle heir root committed on-chain!");
+  await refreshAll();
+  renderLegacyView();
+}));
+
+el("btn-leg-export-kits")?.addEventListener("click", () => guard(async () => {
+  const pass = String(el("leg-kit-pass")?.value || "").trim();
+  if (pass.length < 6) throw new Error("ClaimKit passphrase must be at least 6 characters.");
+  if (!state.walletId) throw new Error("Activate a Quantum Vault first.");
+  const tree = await computeMerkleTree(state.legacyDraft);
+  const net = activeNet();
+  const st = state.status || {};
+  for (const h of tree.heirs) {
+    const kit = {
+      format: "bell-wallet-claimkit-v2",
+      network: net.id,
+      networkPassphrase: net.passphrase,
+      rpc: net.rpc,
+      walletId: state.walletId,
+      root: tree.root,
+      createdAt: new Date().toISOString(),
+      schedule: {
+        periodLedgers: Number(st.period || 90 * 17280),
+        vetoLedgers: Number(st.veto_ledgers || 14 * 17280),
+        dripLedgers: Number(st.drip_ledgers || 90 * 17280),
+      },
+      scope: "single-heir",
+      heirs: [h],
+    };
+    const encBundle = await encryptClaimKit(kit, pass);
+    const slug = (h.label || h.heir.slice(0, 6)).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 20) || "heir";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(encBundle, null, 2)], { type: "application/json" }));
+    a.download = `bell-legacy-${slug}-${tree.root.slice(0, 8)}.claimkit.json`;
+    a.click();
+  }
+  if (el("leg-kit-pass")) el("leg-kit-pass").value = "";
+  toast(`✓ Exported ${tree.heirs.length} encrypted ClaimKit file(s)!`);
+}));
+
+el("btn-leg-open-portal")?.addEventListener("click", () => {
+  const base = `${API_BASE}/wallet/claim.html`;
+  const url = state.walletId ? `${base}?vault=${encodeURIComponent(state.walletId)}` : base;
+  chrome.tabs.create({ url });
+});
+
+el("btn-leg-abort")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  const { passcode } = await authorizeTx({
+    badge: "ABORT INHERITANCE",
+    title: "Abort Active Inheritance?",
+    danger: true,
+    rows: [["Vault", shortAddr(state.walletId)], ["Auth", "ML-DSA-44"]],
+    requirePasscode: true,
+    okLabel: "Abort Now",
+  });
+  const st = await simRead(S, state.walletId, "status", [], net);
+  const pqSkHex = await resolvePqSecretKey(passcode);
+  const msg = await walletMsg(state.walletId, ACT_ABORT_INHERIT, BigInt(st.nonce), new Uint8Array(0), net.passphrase);
+  const sig = ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES });
+  const kp = await ownerKeypair(passcode);
+  const { hash } = await submitSorobanTx(
+    S,
+    kp,
+    [new S.Contract(state.walletId).call("abort_inheritance", scBytes(sig))],
+    "Abort Inheritance",
+    net,
+  );
+  recordSessionTx("Abort Inheritance", hash);
+  toast("✓ Inheritance aborted!");
+  await refreshAll();
+  renderLegacyView();
+}));
+
+// 4. Safety: Duress PIN, Panic Freeze & Travel Mode
+function renderSafetyView() {
+  if (state.decoyMode) return;
+  const net = activeNet();
+  const st = state.status;
+  const hasVault = Boolean(net.supportsQuantumVault && state.walletId && st);
+  const shield = Boolean(hasVault && Number(st.mode) === 1);
+  const frozen = Boolean(hasVault && st.frozen);
+  const armed = Boolean(state.hasDuressSlot && (!hasVault || st.duress_key_set));
+  if (el("stealth-state-pill")) {
+    el("stealth-state-pill").textContent = armed ? "ARMED" : "OFF";
+    el("stealth-state-pill").className = `row-badge ${armed ? "on" : ""}`.trim();
+  }
+  if (el("btn-save-stealth-pin")) el("btn-save-stealth-pin").disabled = !hasVault || frozen;
+  if (el("btn-clear-stealth-pin")) el("btn-clear-stealth-pin").disabled = !state.hasDuressSlot || frozen;
+  if (el("btn-trigger-duress-lock")) el("btn-trigger-duress-lock").disabled = !hasVault || frozen;
+  if (el("btn-safety-panic")) el("btn-safety-panic").disabled = !hasVault || !shield || frozen;
+  if (el("btn-safety-unfreeze")) el("btn-safety-unfreeze").disabled = !hasVault || !frozen || state.coldPqMode;
+
+  const travelOn = Boolean(state.travelMode?.active);
+  if (el("travel-state-pill")) {
+    el("travel-state-pill").textContent = travelOn ? "ACTIVE" : "OFF";
+    el("travel-state-pill").className = `row-badge ${travelOn ? "warn" : ""}`.trim();
+  }
+  if (el("btn-travel-toggle")) {
+    el("btn-travel-toggle").textContent = te(travelOn ? "btn_travel_off" : "btn_travel_on");
+    el("btn-travel-toggle").disabled = !hasVault || !shield || frozen || state.coldPqMode;
+  }
+}
+
+el("btn-save-stealth-pin")?.addEventListener("click", () => guard(async () => {
+  const duressPin = String(el("stealth-pin-in")?.value || "").trim();
+  const duressConf = String(el("stealth-pin-confirm")?.value || "").trim();
+  const decoyBalanceXlm = Number(el("stealth-decoy-bal")?.value ?? 12.5);
+  if (duressPin.length < 6) throw new Error("Duress PIN must be at least 6 characters.");
+  if (duressPin !== duressConf) throw new Error("Duress PINs do not match.");
+  if (!state.walletId || !activeNet().supportsQuantumVault) throw new Error("Activate a Quantum Vault on Testnet first.");
+
+  const net = activeNet();
+  const S = sdk();
+  const st = await simRead(S, state.walletId, "status", [], net);
+  const shield = Number(st.mode) === 1;
+  const { passcode } = await authorizeTx({
+    badge: "ARM DURESS PIN",
+    title: "Set Up Duress Key & Decoy Slot",
+    rows: [
+      ["Vault", shortAddr(state.walletId)],
+      ["Decoy Display", `${decoyBalanceXlm.toFixed(2)} XLM`],
+      ["Key Funding", ">= 2 XLM to dedicated zero-privilege G_DURESS"],
+    ],
+    requirePasscode: true,
+    okLabel: "Fund & Arm Duress PIN",
+  });
+  if (duressPin === passcode) throw new Error("Duress PIN must differ from your primary passcode.");
+
+  const decoyKp = S.Keypair.random();
+  const duressKp = S.Keypair.random();
+  const decoyPub = decoyKp.publicKey();
+  const duressPub = duressKp.publicKey();
+  if (decoyPub === duressPub || decoyPub === state.ownerPub || duressPub === state.ownerPub) {
+    throw new Error("Key separation check failed — please retry.");
+  }
+
+  toast("Funding zero-privilege DuressKey on-chain…");
+  const ownerKp = await ownerKeypair(passcode);
+  if (net.id === "testnet") {
+    await fundTestnetAccount(duressPub, net);
+  } else {
+    await submitClassicHorizonTx(
+      S,
+      ownerKp,
+      [S.Operation.createAccount({ destination: duressPub, startingBalance: "2.0000000" })],
+      "Fund DuressKey",
+      net,
+    );
+  }
+  const dBal = await getHorizonBalances(duressPub, net);
+  if (!dBal.exists || dBal.xlm < 1.5) {
+    throw new Error("DuressKey funding could not be verified on-chain (>= 1.5 XLM required).");
+  }
+
+  let sigVal = S.xdr.ScVal.scvVoid();
+  if (shield) {
+    const pqSkHex = await resolvePqSecretKey(passcode);
+    const msg = await walletMsg(state.walletId, ACT_SET_DURESS_KEY, BigInt(st.nonce), enc.encode(duressPub), net.passphrase);
+    sigVal = scBytes(ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES }));
+  }
+  await submitSorobanTx(
+    S,
+    ownerKp,
+    [new S.Contract(state.walletId).call("set_duress_key", scAddr(duressPub), sigVal)],
+    "Register Duress Key",
+    net,
+  );
+  const stAfter = await simRead(S, state.walletId, "status", [], net);
+  if (!stAfter?.duress_key_set) throw new Error("On-chain duress_key_set verification failed.");
+
+  const { unlocked } = await unlockAccountSecretFromVault(passcode);
+  const merged = mergeVaultAccounts(unlocked.snapshot.accounts, [activeAccountObj()]);
+  const active = merged.find((a) => getAccountKey(a) === state.activeAccountKey) || activeAccountObj();
+  await savePinVault(
+    { accounts: merged, activeWalletId: active.walletId || "", activeAccountKey: getAccountKey(active), ...active },
+    passcode,
+    {
+      duressPin,
+      decoy: {
+        kind: "bell-decoy-v1",
+        decoyName: "Daily Wallet",
+        decoyPub,
+        decoyBalanceXlm,
+        vaultId: state.walletId,
+        duressPub,
+        duressSecret: duressKp.secret(),
+        network: net.id,
+        watchdogAlert: true,
+      },
+    },
+  );
+  state.hasDuressSlot = true;
+  if (el("stealth-pin-in")) el("stealth-pin-in").value = "";
+  if (el("stealth-pin-confirm")) el("stealth-pin-confirm").value = "";
+  toast("✓ Duress PIN armed & verified on-chain!");
+  await refreshAll();
+  renderSafetyView();
+}));
+
+el("btn-clear-stealth-pin")?.addEventListener("click", () => guard(async () => {
+  const { passcode } = await authorizeTx({
+    badge: "REMOVE DURESS PIN",
+    title: "Disarm Duress PIN?",
+    danger: true,
+    rows: [["Vault", shortAddr(state.walletId)]],
+    requirePasscode: true,
+    okLabel: "Disarm & Remove",
+  });
+  const net = activeNet();
+  const S = sdk();
+  if (state.walletId && net.supportsQuantumVault && state.status?.duress_key_set && !state.status?.frozen) {
+    const st = await simRead(S, state.walletId, "status", [], net);
+    const shield = Number(st.mode) === 1;
+    let sigVal = S.xdr.ScVal.scvVoid();
+    if (shield) {
+      const pqSkHex = await resolvePqSecretKey(passcode);
+      const msg = await walletMsg(state.walletId, ACT_SET_DURESS_KEY, BigInt(st.nonce), new Uint8Array(0), net.passphrase);
+      sigVal = scBytes(ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES }));
+    }
+    const kp = await ownerKeypair(passcode);
+    await submitSorobanTx(
+      S,
+      kp,
+      [new S.Contract(state.walletId).call("set_duress_key", S.xdr.ScVal.scvVoid(), sigVal)],
+      "Clear Duress Key",
+      net,
+    );
+  }
+  const { unlocked } = await unlockAccountSecretFromVault(passcode);
+  const merged = mergeVaultAccounts(unlocked.snapshot.accounts, [activeAccountObj()]);
+  const active = merged.find((a) => getAccountKey(a) === state.activeAccountKey) || activeAccountObj();
+  await savePinVault(
+    { accounts: merged, activeWalletId: active.walletId || "", activeAccountKey: getAccountKey(active), ...active },
+    passcode,
+    null,
+    { clearDuress: true },
+  );
+  state.hasDuressSlot = false;
+  toast("✓ Duress PIN removed");
+  await refreshAll();
+  renderSafetyView();
+}));
+
+el("btn-trigger-duress-lock")?.addEventListener("click", () => guard(async () => {
+  const { passcode } = await authorizeTx({
+    badge: "DURESS LOCK",
+    title: "Trigger Duress Lock Now?",
+    danger: true,
+    rows: [["Effect", "Freezes Vault, clears pending sends & emits DuressAlert"]],
+    requirePasscode: false,
+    okLabel: "Lock Now",
+  });
+  const net = activeNet();
+  const S = sdk();
+  const kp = await ownerKeypair(passcode);
+  const { hash } = await submitSorobanTx(S, kp, [new S.Contract(state.walletId).call("duress_lock")], "Duress Lock", net);
+  recordSessionTx("Duress Lock", hash);
+  toast("✓ Duress lock triggered!");
+  await refreshAll();
+  renderSafetyView();
+}));
+
+el("btn-safety-panic")?.addEventListener("click", () => el("btn-panic")?.click());
+el("btn-safety-unfreeze")?.addEventListener("click", () => el("btn-unfreeze")?.click());
+
+el("btn-travel-toggle")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  if (!state.walletId || !state.status || Number(state.status.mode) !== 1) {
+    throw new Error("Travel Mode requires an active Shielded Vault.");
+  }
+  const active = Boolean(state.travelMode?.active);
+  const { passcode } = await authorizeTx({
+    badge: active ? "EXIT TRAVEL MODE" : "TRAVEL MODE",
+    title: active ? "Restore Normal Vault Caps" : "Activate Travel Mode",
+    rows: [
+      ["Vault", shortAddr(state.walletId)],
+      ["Action", active ? "Restore pre-travel caps & undo delay" : "Lower daily caps & set undo delay (12 ledgers)"],
+    ],
+    requirePasscode: true,
+    okLabel: active ? "Restore Caps" : "Activate Travel Mode",
+  });
+  const kp = await ownerKeypair(passcode);
+  const pqSkHex = await resolvePqSecretKey(passcode);
+  const c = new S.Contract(state.walletId);
+
+  const setCap = async (assetId, dailyStroops, untrustedStroops) => {
+    const st = await simRead(S, state.walletId, "status", [], net);
+    const payload = concatBytes(u32be(assetId), i128be(dailyStroops), i128be(untrustedStroops));
+    const msg = await walletMsg(state.walletId, ACT_SET_ASSET_LIMIT, BigInt(st.nonce), payload, net.passphrase);
+    const sig = ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES });
+    await submitSorobanTx(S, kp, [c.call("set_asset_limit", scU32(assetId), scI128(dailyStroops), scI128(untrustedStroops), scBytes(sig))], "Travel Cap", net);
+  };
+  const setDelay = async (delay) => {
+    const st = await simRead(S, state.walletId, "status", [], net);
+    const msg = await walletMsg(state.walletId, ACT_SET_UNDO_DELAY, BigInt(st.nonce), u32be(delay), net.passphrase);
+    const sig = ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES });
+    await submitSorobanTx(S, kp, [c.call("set_undo_delay", scU32(delay), scBytes(sig))], "Travel Undo Delay", net);
+  };
+
+  if (!active) {
+    const xlmLimit = state.assetLimits[ASSET_XLM] || { daily: 25, untrusted: 5 };
+    const usdcLimit = state.assetLimits[ASSET_PRIMARY] || { daily: 10, untrusted: 2 };
+    const preTravelCaps = {
+      xlmDaily: String(Math.round(xlmLimit.daily * 1e7)),
+      xlmUntrusted: String(Math.round(xlmLimit.untrusted * 1e7)),
+      usdcDaily: String(Math.round(usdcLimit.daily * 1e7)),
+      usdcUntrusted: String(Math.round(usdcLimit.untrusted * 1e7)),
+      undoDelay: Number(state.status.undo_delay || 0),
+    };
+    const tXlm = BigInt(Math.max(0, Math.round(Number(el("travel-xlm-cap")?.value || 5) * 1e7)));
+    const tUsdc = BigInt(Math.max(0, Math.round(Number(el("travel-usdc-cap")?.value || 2) * 1e7)));
+    const tXlmUnt = tXlm / 5n;
+    const preUsdc = BigInt(preTravelCaps.usdcDaily || "0");
+    const appliedUsdc = preUsdc > 0n ? (tUsdc < preUsdc ? tUsdc : preUsdc) : 0n;
+    const appliedUsdcUnt = appliedUsdc / 5n;
+    await setCap(ASSET_XLM, tXlm, tXlmUnt);
+    if (preUsdc > 0n) await setCap(ASSET_PRIMARY, appliedUsdc, appliedUsdcUnt);
+    await setDelay(12);
+    state.travelMode = {
+      active: true,
+      walletId: state.walletId,
+      activatedAt: new Date().toISOString(),
+      preset: "strict",
+      hideVaultOnHome: Boolean(el("travel-hide-vault")?.checked),
+      preTravelCaps,
+      travelCaps: { xlmDaily: tXlm.toString(), xlmUntrusted: tXlmUnt.toString(), usdcDaily: appliedUsdc.toString(), usdcUntrusted: appliedUsdcUnt.toString(), undoDelay: 12 },
+    };
+    await chrome.storage.local.set({ bellTravelMode: state.travelMode });
+    toast("✓ Travel Mode activated!");
+  } else {
+    const prev = state.travelMode.preTravelCaps || {};
+    await setCap(ASSET_XLM, BigInt(prev.xlmDaily || "250000000"), BigInt(prev.xlmUntrusted || "50000000"));
+    if (BigInt(prev.usdcDaily || "0") > 0n || BigInt(state.travelMode?.travelCaps?.usdcDaily || "0") > 0n) {
+      await setCap(ASSET_PRIMARY, BigInt(prev.usdcDaily || "0"), BigInt(prev.usdcUntrusted || "0"));
+    }
+    await setDelay(Number(prev.undoDelay || 0));
+    state.travelMode = { ...state.travelMode, active: false };
+    await chrome.storage.local.set({ bellTravelMode: state.travelMode });
+    toast("✓ Normal Vault caps restored!");
+  }
+  await refreshAll();
+  renderSafetyView();
+}));
+
+// 5. Agent Sub-Cards (x402 + MCP)
+function buildAgentMcpJson(includeSecret = false) {
+  const created = state.lastCreatedAgent || {};
+  const net = activeNet();
+  const envObj = {
+    BELL_WALLET_ID: created.walletId || state.walletId || "",
+    BELL_AGENT_SECRET: includeSecret && created.secret ? created.secret : "<PASTE_AGENT_SECRET_HERE>",
+    BELL_NETWORK: net.id,
+    BELL_RPC_URL: net.rpc,
+    BELL_AGENT_MAX_PAY_XLM: String(created.limitXlm ?? el("ag-limit")?.value ?? "2.0"),
+  };
+  if (Array.isArray(created.merchants) && created.merchants.length) {
+    envObj.BELL_AGENT_ALLOWED_MERCHANTS = created.merchants.join(",");
+  }
+  return JSON.stringify({
+    mcpServers: {
+      "bell-agent-wallet": {
+        command: "node",
+        args: ["packages/bell-agent-mcp/src/mcp-server.mjs"],
+        env: envObj,
+      },
+    },
+  }, null, 2);
+}
+
+function renderAgentsView() {
+  if (state.decoyMode) return;
+  const net = activeNet();
+  const st = state.status;
+  const hasVault = Boolean(net.supportsQuantumVault && state.walletId && st);
+  const shield = Boolean(hasVault && Number(st.mode) === 1);
+  if (el("btn-ag-create")) el("btn-ag-create").disabled = !hasVault || Boolean(st?.frozen) || (shield && state.coldPqMode);
+
+  const ul = el("ag-list");
+  if (!ul) return;
+  ul.replaceChildren();
+  const list = state.agentSubcards.filter((a) => !state.walletId || !a.walletId || a.walletId === state.walletId);
+  if (!list.length) {
+    const li = document.createElement("li");
+    const sp = document.createElement("span");
+    sp.className = "muted";
+    sp.textContent = "No agent sub-cards issued yet.";
+    li.appendChild(sp);
+    ul.appendChild(li);
+    return;
+  }
+  for (const ag of list) {
+    const li = document.createElement("li");
+    const row = document.createElement("div");
+    row.className = "v45-item-row full";
+    const copy = document.createElement("div");
+    copy.className = "v45-item-copy";
+    const title = document.createElement("strong");
+    title.textContent = `${ag.label || "Agent"} · ${ag.limitXlm} XLM`;
+    const sub = document.createElement("small");
+    sub.className = "mono";
+    sub.textContent = `${shortAddr(ag.agentPub)} · ${ag.windowLedgers} ledgers`;
+    copy.append(title, sub);
+    const rev = document.createElement("button");
+    rev.type = "button";
+    rev.className = "btn danger xs v45-btn-sm-pad";
+    rev.textContent = te("ag_revoke_btn");
+    rev.addEventListener("click", () => guard(async () => {
+      const { passcode } = await authorizeTx({
+        badge: "REVOKE SUB-CARD",
+        title: `Revoke ${ag.label || "Agent"}?`,
+        danger: true,
+        rows: [["Agent", shortAddr(ag.agentPub)]],
+        requirePasscode: false,
+        okLabel: "Revoke On-Chain",
+      });
+      const S = sdk();
+      const kp = await ownerKeypair(passcode);
+      const { hash } = await submitSorobanTx(
+        S,
+        kp,
+        [new S.Contract(state.walletId).call("revoke_subcard", scAddr(ag.agentPub))],
+        "Revoke Sub-Card",
+        net,
+      );
+      recordSessionTx(`Revoke Sub-Card (${ag.label})`, hash);
+      state.agentSubcards = state.agentSubcards.filter((x) => x.agentPub !== ag.agentPub);
+      await chrome.storage.local.set({ bellAgentSubcards: state.agentSubcards }).catch(() => {});
+      toast("✓ Agent Sub-Card revoked on-chain!");
+      renderAgentsView();
+    }));
+    row.append(copy, rev);
+    li.appendChild(row);
+    ul.appendChild(li);
+  }
+}
+
+el("btn-ag-create")?.addEventListener("click", () => guard(async () => {
+  const net = activeNet();
+  const S = sdk();
+  if (!state.walletId || !net.supportsQuantumVault) throw new Error("Activate a Quantum Vault on Testnet first.");
+  const label = String(el("ag-label")?.value || "").trim().slice(0, 32) || "AI Agent";
+  const limitXlm = Number(el("ag-limit")?.value || 2);
+  const windowLedgers = Number(el("ag-window")?.value || 17280);
+  if (!Number.isFinite(limitXlm) || limitXlm <= 0) throw new Error("Sub-card limit must be > 0.");
+  const merchantsRaw = String(el("ag-merchants")?.value || "").trim();
+  const merchants = merchantsRaw
+    ? merchantsRaw.split(",").map((s) => s.trim()).filter((s) => /^[GC][A-Z2-7]{55}$/.test(s))
+    : [];
+  const limitStroops = BigInt(Math.round(limitXlm * 1e7));
+  const st = await simRead(S, state.walletId, "status", [], net);
+  const shield = Number(st.mode) === 1;
+  const untrustedXlm = Number(state.assetLimits[ASSET_XLM]?.untrusted || 0);
+  const overUntrusted = shield && untrustedXlm > 0 && limitXlm > untrustedXlm;
+
+  const { passcode } = await authorizeTx({
+    badge: "CREATE AGENT SUB-CARD",
+    title: `Issue Sub-Card: ${label}`,
+    rows: [
+      ["Limit", `${limitXlm} XLM / ${windowLedgers} ledgers`],
+      ["Merchants", merchants.length ? `${merchants.length} allowlisted` : "Any (within caps)"],
+      ...(overUntrusted ? [["WARNING", `Limit > untrusted cap (${untrustedXlm} XLM)`]] : []),
+    ],
+    requirePasscode: shield || !state.ownerSecret,
+    policyTitle: overUntrusted ? "Exceeds Unknown-Recipient Cap" : "Scoped Agent Key",
+    policyDesc: overUntrusted
+      ? "subcard_pay enforces untrusted_limit in Shield mode. Keep per-call spends <= untrusted_limit or trust merchants."
+      : "Generates a fresh random Ed25519 key strictly scoped to this Sub-Card.",
+    okLabel: "Issue Sub-Card",
+  });
+
+  const agentKp = S.Keypair.random();
+  const agentPub = agentKp.publicKey();
+  const recBytes = merchants.map((m) => concatBytes(u16be(m.length), enc.encode(m)));
+  const payload = concatBytes(
+    u16be(agentPub.length),
+    enc.encode(agentPub),
+    i128be(limitStroops),
+    u32be(windowLedgers),
+    new Uint8Array([1]),
+    u16be(merchants.length),
+    ...recBytes,
+  );
+  let sigVal = S.xdr.ScVal.scvVoid();
+  if (shield) {
+    const pqSkHex = await resolvePqSecretKey(passcode);
+    const msg = await walletMsg(state.walletId, ACT_SET_SUBCARD, BigInt(st.nonce), payload, net.passphrase);
+    sigVal = scBytes(ml_dsa44.sign(msg, fromHex(pqSkHex), { context: CONTEXT_BYTES }));
+  }
+  const recipientsVal = S.xdr.ScVal.scvVec(merchants.map((m) => scAddr(m)));
+  const kp = await ownerKeypair(passcode);
+  const { hash } = await submitSorobanTx(
+    S,
+    kp,
+    [new S.Contract(state.walletId).call("set_subcard", scAddr(agentPub), scI128(limitStroops), scU32(windowLedgers), recipientsVal, scBool(true), sigVal)],
+    `Create Sub-Card ${label}`,
+    net,
+  );
+  recordSessionTx(`Create Sub-Card (${label})`, hash);
+
+  // Persist ONLY public metadata — NEVER agentSecret!
+  state.agentSubcards.unshift({
+    label,
+    agentPub,
+    limitXlm,
+    windowLedgers,
+    merchants,
+    createdAt: new Date().toISOString(),
+    walletId: state.walletId,
+  });
+  await chrome.storage.local.set({ bellAgentSubcards: state.agentSubcards }).catch(() => {});
+
+  state.lastCreatedAgent = { pub: agentPub, secret: agentKp.secret(), limitXlm, merchants, walletId: state.walletId };
+  if (el("ag-pub-out")) el("ag-pub-out").textContent = agentPub;
+  if (el("ag-secret-out")) el("ag-secret-out").textContent = agentKp.secret();
+  if (el("ag-mcp-include-sec")) el("ag-mcp-include-sec").checked = false;
+  el("ag-created-card")?.classList.remove("hidden");
+  toast("✓ Agent Sub-Card created on-chain!");
+  renderAgentsView();
+}));
+
+el("btn-ag-copy-sec")?.addEventListener("click", async () => {
+  if (!state.lastCreatedAgent?.secret) return;
+  await navigator.clipboard.writeText(state.lastCreatedAgent.secret);
+  toast("Copied agent secret (store securely!)");
+});
+
+el("btn-ag-copy-mcp")?.addEventListener("click", async () => {
+  const include = Boolean(el("ag-mcp-include-sec")?.checked);
+  await navigator.clipboard.writeText(buildAgentMcpJson(include));
+  toast(include ? "Copied MCP JSON with agent secret!" : "Copied MCP JSON (secret placeholder)");
+});
 
 boot();

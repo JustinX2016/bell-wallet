@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "contracts/bell_wallet",
     "contracts/bell_yield_pool",
+    "contracts/bell_swap_router",
 ]
 
 [workspace.dependencies]

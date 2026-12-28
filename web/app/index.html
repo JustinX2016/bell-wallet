@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bell Wallet App — Smart Wallet on Stellar Protocol 30</title>
-  <meta name="description" content="Bell Wallet v4.4.0 — Non-custodial smart wallet on Stellar Protocol 30 with Passkey spending, post-quantum ML-DSA-44 Shield, live Yield Pool, DEX Swap, x402 AI Agents & NFC Shamir.">
+  <meta name="description" content="Bell Wallet v4.5.0 — Non-custodial smart wallet on Stellar Protocol 30 with Vault Swap, Bell Legacy Claim Portal, Undo Send, Duress/Travel Mode, and x402/MCP Agent Sub-Cards.">
   <meta name="theme-color" content="#06090f">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
-  <link rel="stylesheet" href="../tokens.css?v=4.4.0">
-  <link rel="stylesheet" href="../styles.css?v=4.4.0">
+  <link rel="stylesheet" href="../tokens.css?v=4.5.0">
+  <link rel="stylesheet" href="../styles.css?v=4.5.0">
 </head>
 <body>
   <header class="topbar">
@@ -21,15 +21,17 @@
       <a class="brand" href="../">
         <img src="../assets/logo.svg" alt="Bell Wallet" width="28" height="28">
         <span>Bell <b>Wallet</b></span>
-        <span class="ver-tag">v4.4.0</span>
+        <span class="ver-tag">v4.5.0</span>
       </a>
 
       <div class="top-links">
         <a class="nav-link" href="../" data-i18n="back_home">Homepage</a>
+        <a class="nav-link" href="../claim.html" data-i18n="nav_claim">Claim Portal</a>
         <a class="nav-link" href="/">Bell Vault Pro ↗</a>
       </div>
 
       <div class="top-right">
+        <span id="travel-pill" class="badge travel hidden" data-i18n="travel_pill">TRAVEL</span>
         <span id="mode-pill" class="badge hide-sm">STANDARD</span>
         <span id="native-pill" class="badge" style="display:none;">NATIVE</span>
         <div class="seg-group" role="group" aria-label="Interface Mode">
@@ -100,6 +102,20 @@
 
       <!-- TAB: OVERVIEW -->
       <section id="pane-home" class="pane active">
+        <!-- Pending / Undo Send Bar (v4.5.0) -->
+        <section id="web-pending-send-bar" class="card pending-send-bar hidden" aria-live="polite">
+          <div class="row-between">
+            <div>
+              <strong data-i18n="ps_h">Pending Send (Undo Window Active)</strong>
+              <p class="muted" id="web-ps-text">—</p>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn danger sm" id="btn-web-ps-undo" data-i18n="btn_ps_undo">Undo Send</button>
+              <button type="button" class="btn ok sm" id="btn-web-ps-exec" data-i18n="btn_ps_exec">Execute Now</button>
+            </div>
+          </div>
+        </section>
+
         <!-- Net worth hero -->
         <section class="card net-card" aria-label="Net worth">
           <div class="net-head">
@@ -267,9 +283,15 @@
           </div>
 
           <div class="swap-note" id="swap-account-note">
-            <span data-i18n="swap_vault_note">Vault swaps need a contract swap entry point — this contract only moves single assets on-chain. Withdraw to Standard, swap there, then deposit back.</span>
-            <div style="margin-top:8px;">
-              <button type="button" class="btn ghost xs" id="btn-swap-to-send">Move Vault → Standard (Send)</button>
+            <span id="swap-note-txt" data-i18n="swap_vault_note">Swap from Standard (G…) via Horizon DEX, or switch to Quantum Vault (C…) for atomic on-chain swaps via BellSwapRouter.</span>
+            <div id="swap-router-setup" class="swap-router-setup hidden">
+              <p class="muted sub-note" data-i18n="swap_router_missing">No swap router connected to this Quantum Vault yet.</p>
+              <div class="action-row">
+                <button type="button" class="btn primary xs" id="btn-web-connect-router" data-i18n="btn_connect_router">Connect Swap Router</button>
+              </div>
+            </div>
+            <div class="action-row section-gap-xs">
+              <button type="button" class="btn ghost xs" id="btn-swap-to-send" data-i18n="btn_swap_to_send">Move Vault → Standard (Send)</button>
             </div>
           </div>
 
@@ -323,11 +345,25 @@
             <div class="field">
               <label for="cfg-cooldown" data-i18n="lbl_cfg_cd">Fast-Exit Cooldown (without cold key)</label>
               <select id="cfg-cooldown">
-                <option value="4" selected data-i18n="opt_cd_4">Quick Demo: 4 ledgers (~20 sec)</option>
-                <option value="720" data-i18n="opt_cd_720">Fast Production: 1 hour (720 ledgers)</option>
-                <option value="4320" data-i18n="opt_cd_4320">High Safety: 6 hours (4,320 ledgers)</option>
-                <option value="17280" data-i18n="opt_cd_17280">Maximum: 24 hours (17,280 ledgers)</option>
+                <option value="17280" selected data-i18n="opt_cd_17280">24 hours minimum (17,280 ledgers)</option>
+                <option value="34560" data-i18n="opt_cd_34560">48 hours (34,560 ledgers)</option>
+                <option value="51840" data-i18n="opt_cd_51840">72 hours (51,840 ledgers)</option>
+                <option value="120960" data-i18n="opt_cd_120960">7 days (120,960 ledgers)</option>
               </select>
+            </div>
+            <div class="field">
+              <label for="cfg-undo-delay" data-i18n="lbl_undo_delay">On-Chain Undo Send Delay</label>
+              <div class="grid-2 compact-gap">
+                <select id="cfg-undo-delay">
+                  <option value="0" selected data-i18n="opt_undo_0">Off (Instant)</option>
+                  <option value="6" data-i18n="opt_undo_6">30 sec (6 ledgers)</option>
+                  <option value="12" data-i18n="opt_undo_12">1 min (12 ledgers)</option>
+                  <option value="60" data-i18n="opt_undo_60">5 min (60 ledgers)</option>
+                  <option value="120" data-i18n="opt_undo_120">10 min (120 ledgers)</option>
+                  <option value="720" data-i18n="opt_undo_720">1 hour max (720 ledgers)</option>
+                </select>
+                <button type="button" class="btn secondary sm" id="btn-save-undo-delay" disabled data-i18n="btn_save_undo">Save Undo Delay</button>
+              </div>
             </div>
             <div class="action-row section-gap-sm">
               <button type="button" class="btn primary sm" id="btn-enable-shield" disabled data-i18n="btn_enable_shield">Enable Quantum Shield</button>
@@ -377,6 +413,30 @@
             </div>
           </div>
         </div>
+
+        <!-- Travel Mode Card (v4.5.0) -->
+        <section id="travel-card" class="card travel-card section-gap" aria-label="Travel Mode">
+          <div class="row-between section-gap-xs">
+            <div>
+              <h3 data-i18n="travel_h">Travel Mode (Temporary Low Caps)</h3>
+              <p class="muted" data-i18n="travel_desc">Snapshot current daily caps, tighten XLM/USDC limits and enable a 1-minute undo delay while traveling. Restore exact pre-travel caps anytime.</p>
+            </div>
+            <span id="travel-state-badge" class="badge" data-i18n="travel_off_badge">OFF</span>
+          </div>
+          <div class="grid-2 compact-gap section-gap-xs">
+            <div class="field">
+              <label for="travel-xlm-cap" data-i18n="lbl_travel_xlm">Travel XLM daily cap</label>
+              <input id="travel-xlm-cap" type="number" min="0.5" step="0.5" value="5">
+            </div>
+            <div class="field">
+              <label for="travel-usdc-cap" data-i18n="lbl_travel_usdc">Travel USDC daily cap</label>
+              <input id="travel-usdc-cap" type="number" min="0" step="1" value="20">
+            </div>
+          </div>
+          <div class="action-row">
+            <button type="button" class="btn secondary sm" id="btn-travel-toggle" disabled data-i18n="btn_travel_on">Activate Travel Mode</button>
+          </div>
+        </section>
       </section>
 
       <!-- TAB: RECOVERY & NFC (PRO) -->
@@ -422,6 +482,46 @@
               <button type="button" class="btn danger sm" id="btn-sc-revoke" disabled data-i18n="btn_sc_4">4. Kill-Switch</button>
             </div>
             <pre id="sc-out" class="out-box">x402 AI Agent Sub-Card · Ready.</pre>
+
+            <!-- Custom Agent Sub-Card Provisioning & MCP Config (v4.5.0) -->
+            <div class="divider-block">
+              <strong class="sub-heading" data-i18n="sc_prov_h">Provision Custom Agent Sub-Card (MCP / x402)</strong>
+              <p class="muted sub-note" data-i18n="sc_prov_desc">Generates a fresh scoped Ed25519 agent keypair. Owner/ML-DSA keys are never exported to MCP configs.</p>
+              <div class="grid-2 compact-gap">
+                <div class="field">
+                  <label for="sc-label" data-i18n="lbl_sc_label">Agent Label</label>
+                  <input id="sc-label" type="text" placeholder="Claude Research Bot" maxlength="40">
+                </div>
+                <div class="field">
+                  <label for="sc-limit" data-i18n="lbl_sc_limit">Limit per Window (XLM)</label>
+                  <input id="sc-limit" type="number" min="0.1" step="0.1" value="2">
+                </div>
+              </div>
+              <div class="grid-2 compact-gap">
+                <div class="field">
+                  <label for="sc-window" data-i18n="lbl_sc_window">Window (ledgers)</label>
+                  <select id="sc-window">
+                    <option value="720" data-i18n="opt_sc_720">1 hour (720)</option>
+                    <option value="17280" selected data-i18n="opt_sc_17280">24 hours (17,280)</option>
+                    <option value="120960" data-i18n="opt_sc_120960">7 days (120,960)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="sc-merchant" data-i18n="lbl_sc_merchant">Allowed Merchant (G… or C…)</label>
+                  <input id="sc-merchant" type="text" placeholder="G… (comma-separated)" spellcheck="false">
+                </div>
+              </div>
+              <div id="sc-limit-warn" class="sc-warn hidden"></div>
+              <div class="action-row section-gap-xs">
+                <button type="button" class="btn primary sm" id="btn-sc-provision" disabled data-i18n="btn_sc_provision">Issue Agent Sub-Card</button>
+                <button type="button" class="btn secondary sm" id="btn-sc-copy-mcp" data-i18n="btn_sc_copy_mcp">Copy MCP Config JSON</button>
+              </div>
+              <label class="check-inline">
+                <input id="sc-mcp-include-sec" type="checkbox">
+                <span data-i18n="sc_mcp_inc_sec">Include just-created agent secret in copied MCP JSON (off by default for safety)</span>
+              </label>
+              <div id="sc-cards-list" class="sc-list"></div>
+            </div>
           </div>
 
           <div class="card">
@@ -487,6 +587,16 @@
                 <button type="button" class="btn primary sm" id="btn-commit-root" disabled data-i18n="btn_commit_root">Commit Root</button>
                 <button type="button" class="btn ok sm" id="btn-dl-kit" data-i18n="btn_dl_kit">Download .claimkit.json</button>
               </div>
+              <div class="field section-gap-xs">
+                <label for="kit-enc-pass" data-i18n="lbl_kit_pass">Encrypt per-heir ClaimKit (min 6 chars)</label>
+                <div class="grid-2 compact-gap">
+                  <input id="kit-enc-pass" type="password" placeholder="Passphrase (min 6 chars)" autocomplete="off">
+                  <button type="button" class="btn secondary sm" id="btn-dl-kit-enc" data-i18n="btn_dl_kit_enc">Download Encrypted Kit</button>
+                </div>
+              </div>
+              <div class="action-row section-gap-xs">
+                <a id="btn-open-claim-portal" class="btn ghost sm" href="../claim.html" data-i18n="btn_open_claim_portal">Open Heir Claim Portal ↗</a>
+              </div>
               <pre id="heir-out" class="out-box">Merkle SHA-256 Root</pre>
             </div>
           </div>
@@ -547,7 +657,7 @@
                 <span class="set-lbl" data-i18n="set_net_lbl">Network</span>
                 <span class="set-help" data-i18n="set_net_val">Stellar Testnet · Protocol 30</span>
               </div>
-              <span class="set-val mono">v4.4.0</span>
+              <span class="set-val mono">v4.5.0</span>
             </div>
           </div>
         </div>
@@ -558,15 +668,16 @@
             <div class="set-row-block">
               <div class="set-row-main">
                 <span class="set-lbl" data-i18n="pin_title">Local Passcode / PIN &amp; Duress Vault</span>
-                <span class="set-help" data-i18n="pin_desc">Encrypted locally with Memory-Hard 4MB + 600k PBKDF2-SHA256 &amp; AES-256-GCM. Optional Duress PIN opens a 12.5 XLM decoy.</span>
+                <span class="set-help" data-i18n="pin_desc">Encrypted locally with Memory-Hard 4MB + 600k PBKDF2-SHA256 &amp; AES-256-GCM. Optional Duress PIN opens an isolated decoy and arms a zero-privilege on-chain DuressKey (requires &gt;= 2 XLM).</span>
               </div>
               <div class="grid-2 compact-gap set-fields">
-                <input id="pin-main" type="text" inputmode="numeric" maxlength="6" placeholder="Main PIN (6 digits)" data-i18n-ph="ph_pin_main">
-                <input id="pin-duress" type="text" inputmode="numeric" maxlength="6" placeholder="Duress PIN (optional)" data-i18n-ph="ph_pin_duress">
+                <input id="pin-main" type="password" inputmode="numeric" maxlength="16" placeholder="Main PIN (6+ chars)" data-i18n-ph="ph_pin_main" autocomplete="off">
+                <input id="pin-duress" type="password" inputmode="numeric" maxlength="16" placeholder="Duress PIN (optional)" data-i18n-ph="ph_pin_duress" autocomplete="off">
               </div>
               <div class="action-row">
                 <button type="button" class="btn secondary sm" id="btn-save-pin" disabled data-i18n="btn_save_pin">Save Local PIN</button>
                 <button type="button" class="btn ghost sm" id="btn-test-pin" data-i18n="btn_test_pin">Test Unlock</button>
+                <span id="pin-duress-status" class="badge" data-i18n="duress_unset">Duress: OFF</span>
               </div>
             </div>
 
@@ -627,14 +738,53 @@
     </div>
 
     <footer class="app-foot">
-      <span>Bell Wallet v4.4.0 · Stellar Protocol 30</span>
+      <span>Bell Wallet v4.5.0 · Stellar Protocol 30</span>
       <div class="app-foot-links">
         <a href="../" data-i18n="back_home">Homepage</a>
+        <a href="../claim.html" data-i18n="nav_claim">Claim Portal</a>
         <a href="/">Bell Vault Pro</a>
         <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
       </div>
     </footer>
   </main>
+
+  <!-- Inline PIN Unlock Modal (replaces window.prompt) -->
+  <div id="modal-pin" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-pin-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-pin-title" data-i18n="pin_modal_t">Unlock Local Vault</h3>
+        <button type="button" class="btn ghost xs" id="btn-pin-close" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" id="modal-pin-desc" data-i18n="pin_modal_d">Enter your local passcode / PIN. Entering your Duress PIN opens the isolated decoy wallet and silently locks the vault on-chain.</p>
+        <input id="modal-pin-input" type="password" autocomplete="off" placeholder="Passcode / PIN">
+        <p class="modal-err" id="modal-pin-err"></p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost sm" id="btn-pin-cancel" data-i18n="btn_cancel">Cancel</button>
+        <button type="button" class="btn primary sm" id="btn-pin-confirm" data-i18n="btn_unlock">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Inline Passphrase Modal for Backup Export / Import (replaces window.prompt) -->
+  <div id="modal-passphrase" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-pass-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-pass-title">Passphrase</h3>
+        <button type="button" class="btn ghost xs" id="btn-pass-close" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" id="modal-pass-desc">Enter passphrase</p>
+        <input id="modal-pass-input" type="password" autocomplete="off" placeholder="Passphrase">
+        <p class="modal-err" id="modal-pass-err"></p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost sm" id="btn-pass-cancel" data-i18n="btn_cancel">Cancel</button>
+        <button type="button" class="btn primary sm" id="btn-pass-confirm" data-i18n="btn_continue">Continue</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Deposit Modal (v4.4.0) -->
   <div id="modal-deposit" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-deposit-title">
@@ -668,8 +818,8 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite">OK</div>
   <script src="../vendor/stellar-sdk.min.js"></script>
-  <script type="module" src="./i18n.js?v=4.4.0"></script>
-  <script type="module" src="./native-bridge.js?v=4.4.0"></script>
-  <script type="module" src="../wallet.js?v=4.4.0"></script>
+  <script type="module" src="./i18n.js?v=4.5.0"></script>
+  <script type="module" src="./native-bridge.js?v=4.5.0"></script>
+  <script type="module" src="../wallet.js?v=4.5.0"></script>
 </body>
 </html>

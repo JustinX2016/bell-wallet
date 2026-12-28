@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bell Legacy — Heir Claim Portal</title>
+  <meta name="description" content="Bell Legacy standalone heir claim portal for Bell Wallet and Bell Vault on Stellar Protocol 30. Verify Merkle proofs offline and claim inheritance or vested drips.">
+  <meta name="theme-color" content="#06090f">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="./tokens.css?v=4.5.0">
+  <link rel="stylesheet" href="./styles.css?v=4.5.0">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-in">
+      <a class="brand" href="./">
+        <img src="./assets/logo.svg" alt="Bell Wallet" width="28" height="28">
+        <span>Bell <b>Legacy</b></span>
+        <span class="ver-tag">v4.5.0</span>
+      </a>
+
+      <div class="top-links">
+        <a class="nav-link" href="./" data-i18n="ck_nav_home">Homepage</a>
+        <a class="nav-link" href="./app/" data-i18n="ck_nav_app">Web App</a>
+      </div>
+
+      <div class="top-right">
+        <span class="badge shield hide-sm" data-i18n="ck_badge">HEIR CLAIM PORTAL</span>
+        <div class="seg-group" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="vi">VI</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="wrap app-main claim-wrap">
+    <section class="hero-strip claim-hero">
+      <div class="hero-copy">
+        <span class="hero-eyebrow" data-i18n="ck_eyebrow">BELL LEGACY · ZERO-TRUST MERKLE RECOVERY</span>
+        <h1 data-i18n="ck_h1">Heir Claim Portal</h1>
+        <p data-i18n="ck_sub">Load a plaintext or passphrase-encrypted .claimkit.json to verify your Merkle proof against the live Stellar contract, unwind deployed yield if needed, and claim your inheritance.</p>
+      </div>
+      <div class="action-row hero-actions">
+        <a class="btn ghost sm" href="./app/" data-i18n="ck_back_app">Open Wallet App</a>
+      </div>
+    </section>
+
+    <div class="grid-2 section-gap">
+      <!-- Step 1: Load & Decrypt ClaimKit -->
+      <section class="card claim-step" aria-labelledby="ck-step1-h">
+        <div class="row-between section-gap-xs">
+          <h3 id="ck-step1-h" data-i18n="ck_s1_h">1 · Load ClaimKit (.claimkit.json)</h3>
+          <span class="chip" data-i18n="ck_s1_chip">OFFLINE</span>
+        </div>
+        <p class="muted sub-note" data-i18n="ck_s1_p">Supports Bell Wallet v2, Bell Vault v1, and passphrase-encrypted bell-claimkit-enc-v1 bundles. Files never leave your browser.</p>
+
+        <div id="ck-dropzone" class="claim-dropzone" role="button" tabindex="0" aria-label="Drop or select a .claimkit.json file">
+          <strong data-i18n="ck_drop_t">Drop .claimkit.json here</strong>
+          <span class="muted" data-i18n="ck_drop_s">or click to choose a file from your device</span>
+          <input id="ck-file-in" type="file" accept=".json,.claimkit.json,application/json" hidden>
+        </div>
+
+        <div id="ck-pass-wrap" class="claim-pass-wrap hidden">
+          <div class="field">
+            <label for="ck-pass-in" data-i18n="ck_pass_lbl">ClaimKit Passphrase (AES-256-GCM · KDF v2)</label>
+            <input id="ck-pass-in" type="password" placeholder="Enter passphrase (min 6 chars)" autocomplete="off">
+          </div>
+          <div class="action-row">
+            <button type="button" class="btn primary sm" id="btn-ck-decrypt" data-i18n="ck_btn_decrypt">Decrypt ClaimKit</button>
+          </div>
+        </div>
+
+        <div class="field divider-block" id="ck-heir-select-wrap" hidden>
+          <label for="ck-heir-select" data-i18n="ck_heir_sel_lbl">Select Heir Entry</label>
+          <select id="ck-heir-select"></select>
+        </div>
+      </section>
+
+      <!-- Step 2: Live On-Chain Verification -->
+      <section class="card claim-step" aria-labelledby="ck-step2-h">
+        <div class="row-between section-gap-xs">
+          <h3 id="ck-step2-h" data-i18n="ck_s2_h">2 · Live Proof &amp; Contract Status</h3>
+          <span id="ck-phase-badge" class="badge">—</span>
+        </div>
+
+        <div class="claim-kv">
+          <div class="claim-kv-row">
+            <span class="muted" data-i18n="ck_lbl_vault">Vault / Wallet Contract</span>
+            <strong id="ck-vault-id" class="mono">—</strong>
+          </div>
+          <div class="claim-kv-row">
+            <span class="muted" data-i18n="ck_lbl_proof">Merkle Proof Status</span>
+            <strong id="ck-proof-status" class="mono">—</strong>
+          </div>
+          <div class="claim-kv-row">
+            <span class="muted" data-i18n="ck_lbl_balances">Vault Balances</span>
+            <strong id="ck-balances" class="mono">—</strong>
+          </div>
+          <div class="claim-kv-row">
+            <span class="muted" data-i18n="ck_lbl_share">Your Heir Share</span>
+            <strong id="ck-heir-share" class="mono">—</strong>
+          </div>
+        </div>
+
+        <div class="limit-block divider-block">
+          <div class="row-between limit-meta">
+            <span class="muted" data-i18n="ck_vest_lbl">Vesting / Drip Progress</span>
+            <strong id="ck-vested-txt" class="mono">—</strong>
+          </div>
+          <div class="meter ok"><span id="ck-vested-bar"></span></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="grid-2 section-gap">
+      <!-- Step 3: Connect Heir Signer -->
+      <section class="card claim-step" aria-labelledby="ck-step3-h">
+        <h3 id="ck-step3-h" data-i18n="ck_s3_h">3 · Connect Heir Signer</h3>
+        <p class="muted sub-note" data-i18n="ck_s3_p">Connect via Bell Wallet Extension, or enter the heir's Stellar secret key (S…) directly in transient browser memory. Keys are never stored or transmitted.</p>
+
+        <div class="action-row section-gap-xs">
+          <button type="button" class="btn secondary sm" id="btn-ck-connect-ext" data-i18n="ck_btn_ext">Connect Bell Wallet Extension</button>
+        </div>
+
+        <div class="field divider-block">
+          <label for="ck-heir-sk" data-i18n="ck_sk_lbl">Emergency Direct Heir Secret (S… — memory only)</label>
+          <input id="ck-heir-sk" type="password" placeholder="S…" spellcheck="false" autocomplete="off">
+        </div>
+        <p class="muted sub-note" id="ck-signer-note" data-i18n="ck_sk_warn">Cleared automatically when you close or reload this page.</p>
+      </section>
+
+      <!-- Step 4: Execute Recovery Actions -->
+      <section class="card claim-step" aria-labelledby="ck-step4-h">
+        <h3 id="ck-step4-h" data-i18n="ck_s4_h">4 · Execute Recovery Actions</h3>
+        <p class="muted sub-note" data-i18n="ck_s4_p">If deployed yield is still active when the contract enters Claimable phase, unwind it first before claiming.</p>
+
+        <div id="ck-yield-warn" class="callout claim-warning hidden">
+          <strong class="is-warn" data-i18n="ck_yield_warn_t">Yield Pool Funds Deployed</strong>
+          <p class="muted sub-note" data-i18n="ck_yield_warn_p">Unwind deployed yield back into the vault first (permissionless recall).</p>
+        </div>
+
+        <div class="action-row section-gap-sm">
+          <button type="button" class="btn secondary sm" id="btn-ck-unwind-yield" disabled data-i18n="ck_btn_unwind">1. Unwind Yield Pool</button>
+          <button type="button" class="btn primary sm" id="btn-ck-claim" disabled data-i18n="ck_btn_claim">Claim Inheritance</button>
+          <button type="button" class="btn ok sm" id="btn-ck-withdraw-drip" disabled data-i18n="ck_btn_drip">Withdraw Vested Drip</button>
+          <button type="button" class="btn ghost sm" id="btn-ck-extend-ttl" disabled data-i18n="ck_btn_ttl">Extend Heir TTL (0 Gas)</button>
+        </div>
+
+        <pre id="ck-log" class="out-box claim-log">Ready. Load a .claimkit.json file to begin.</pre>
+      </section>
+    </div>
+
+    <footer class="app-foot">
+      <span>Bell Legacy v4.5.0 · Stellar Protocol 30</span>
+      <div class="app-foot-links">
+        <a href="./" data-i18n="ck_nav_home">Homepage</a>
+        <a href="./app/" data-i18n="ck_nav_app">Web App</a>
+        <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">OK</div>
+  <script src="./vendor/stellar-sdk.min.js"></script>
+  <script type="module" src="./claim.js?v=4.5.0"></script>
+</body>
+</html>

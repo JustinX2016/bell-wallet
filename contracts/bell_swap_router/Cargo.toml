@@ -1,0 +1,15 @@
+[package]
+name = "bell_swap_router"
+version = "4.5.0"
+edition = "2021"
+publish = false
+description = "Bell Testnet Constant-Product AMM Swap Router for Bell Wallet v4.5.0 Vault Swap"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

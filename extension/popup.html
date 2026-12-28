@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Bell Wallet v4.4.0</title>
+  <title>Bell Wallet v4.5.0</title>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="popup.css">
 </head>
@@ -76,6 +76,7 @@
               <span class="pill ok-pill">0-GAS PASSKEY</span>
             </button>
             <span id="phase-pill" class="phase-tag hidden">Active</span>
+            <span id="travel-pill" class="phase-tag travel-tag hidden" data-i18n="travel_badge">TRAVEL MODE</span>
           </div>
 
           <span class="hero-lbl" id="hero-bal-lbl" data-i18n="net_worth_lbl">Total Balance</span>
@@ -120,6 +121,18 @@
         </div>
 
         <!-- Dual-Bucket Cards: Checking (G…) + Quantum Vault (C…) -->
+        <div id="pending-send-banner" class="ps-banner hidden stagger-2" role="status">
+          <div class="row-between ps-banner-head">
+            <strong data-i18n="ps_banner_h">Pending Send (Undo Window)</strong>
+            <span id="ps-countdown" class="route-badge is-warn tabular">—</span>
+          </div>
+          <p id="ps-summary" class="muted mb-xs">—</p>
+          <div class="grid2">
+            <button type="button" id="btn-ps-undo" class="btn danger pill-btn sm" data-i18n="ps_undo_btn">Undo Send</button>
+            <button type="button" id="btn-ps-exec" class="btn secondary pill-btn sm" data-i18n="ps_exec_btn">Execute Now</button>
+          </div>
+        </div>
+
         <div class="bucket-stack stagger-3">
           <!-- BUCKET 1: CHECKING (G…) -->
           <div id="bucket-checking" class="bucket-card">
@@ -200,6 +213,7 @@
             </div>
 
             <!-- Testnet Active Vault Balances + Cap Meter -->
+            <div id="vault-travel-mask" class="v45-vault-masked hidden" data-i18n="travel_badge">TRAVEL MODE</div>
             <div id="vault-active-body" class="hidden">
               <div class="bucket-assets">
                 <div class="bucket-asset-row">
@@ -308,6 +322,7 @@
         </div>
 
         <button type="button" id="btn-send-smart" class="btn primary pill-btn full" disabled data-i18n="btn_send_smart">Send</button>
+        <p id="send-undo-hint" class="muted v45-hint hidden"></p>
       </div>
     </section>
 
@@ -376,6 +391,11 @@
         <p class="muted swap-note-p hidden" data-swap-note="no-vault" data-i18n="swap_vault_none_p">No Quantum Vault in this wallet, so swaps always run from Standard (G…).</p>
         <p class="muted swap-note-p hidden" data-swap-note="frozen" data-i18n="swap_vault_frozen_p">Your Quantum Vault is frozen (Panic Freeze), so swaps always run from Standard (G…).</p>
       </div>
+      <div id="swap-router-setup" class="v45-router-box hidden" role="status">
+        <p class="muted mb-xs" data-i18n="swap_vault_no_router">No swap router connected to this Quantum Vault yet.</p>
+        <button type="button" id="btn-swap-connect-router" class="btn primary pill-btn sm full" data-i18n="btn_swap_connect_router">Connect Swap Router</button>
+      </div>
+      <p id="swap-vault-2fa-hint" class="muted v45-hint hidden" data-i18n="swap_vault_2fa_hint">2FA Required: approving this Vault Swap will prompt your linked Passkey.</p>
 
       <!-- Helpful banner when funds sit in Vault instead of Standard -->
       <div id="swap-vault-banner" class="rec-warn swap-vault-banner hidden stagger-1">
@@ -521,6 +541,11 @@
           <span id="set-pk-badge" class="row-badge">Optional</span>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
+        <button type="button" class="menu-row" data-nav="set-safety">
+          <span class="menu-ico is-warn-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4m0 4h.01"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_safety">Safety &amp; Travel Mode</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
       </div>
 
       <span class="menu-group-lbl" data-i18n="sec_vault">Vault</span>
@@ -528,6 +553,16 @@
         <button type="button" class="menu-row" data-nav="set-shield">
           <span class="menu-ico is-accent"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg></span>
           <div class="menu-copy"><strong data-i18n="menu_shield">Quantum Shield &amp; Limits</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <button type="button" class="menu-row" data-nav="set-legacy">
+          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_legacy">Bell Legacy (Heirs)</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <button type="button" class="menu-row" data-nav="set-agents">
+          <span class="menu-ico is-ok-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 12h4m4 0h2"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_agents">Agent Sub-Cards (x402)</strong></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
       </div>
@@ -718,6 +753,21 @@
         </div>
       </div>
 
+      <!-- Undo Send Delay -->
+      <div id="sh-undo-card" class="card stagger-2">
+        <h3 data-i18n="sh_undo_h">Undo Send Grace Delay</h3>
+        <p class="muted card-desc" data-i18n="sh_undo_desc">Hold Vault sends in a cancelable on-chain window before settlement. Set 0 for instant sends.</p>
+        <div class="field">
+          <select id="cfg-undo-delay">
+            <option value="0">0 ledgers (Off / Instant)</option>
+            <option value="6">6 ledgers (~30s)</option>
+            <option value="12">12 ledgers (~1m)</option>
+            <option value="60">60 ledgers (~5m)</option>
+          </select>
+        </div>
+        <button type="button" id="btn-save-undo-delay" class="btn secondary pill-btn sm full" disabled data-i18n="btn_save_undo">Save Undo Delay</button>
+      </div>
+
       <!-- Cold-PQ Mode, Key Rotation & Disable Shield -->
       <div id="sh-key-card" class="card stagger-2">
         <div class="row-between mb-xs">
@@ -866,6 +916,139 @@
           <a id="expert-link" class="btn secondary pill-btn sm full" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer" data-i18n="dp_exp_chk">Open Standard on Explorer ↗</a>
           <a id="expert-vault-link" class="btn ghost pill-btn sm full hidden" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer" data-i18n="dp_exp_vlt">Open Quantum Vault on Explorer ↗</a>
         </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS SUB-VIEW: BELL LEGACY (HEIRS & ENCRYPTED CLAIMKITS) -->
+    <section id="v-set-legacy" class="view">
+      <div class="sub-head">
+        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <h2 data-i18n="leg_h">Bell Legacy</h2>
+        <span class="sub-spacer"></span>
+      </div>
+      <div class="card stagger-1">
+        <div class="row-between mb-xs">
+          <span id="leg-phase-pill" class="row-badge">Active</span>
+          <span id="leg-root-short" class="mono list-sub">No root</span>
+        </div>
+        <p id="leg-countdown" class="muted card-desc">—</p>
+        <button type="button" id="btn-leg-checkin" class="btn ok pill-btn sm full" disabled>Check In (Owner)</button>
+      </div>
+      <div class="card stagger-1">
+        <h3 data-i18n="leg_schedule_h">Inactivity Schedule</h3>
+        <div class="field">
+          <select id="leg-preset">
+            <option value="demo">Demo (12 / 12 / 24 ledgers)</option>
+            <option value="standard" selected>Standard (90d / 14d / 90d)</option>
+            <option value="long">Long-term (365d / 30d / 180d)</option>
+          </select>
+        </div>
+        <button type="button" id="btn-leg-save-schedule" class="btn secondary pill-btn sm full" disabled>Save Schedule (ML-DSA-44)</button>
+      </div>
+      <div class="card stagger-2">
+        <h3 data-i18n="leg_heirs_h">Heirs &amp; Merkle Root</h3>
+        <ul id="leg-heir-list" class="list list-mb"></ul>
+        <div class="field"><input id="leg-heir-label" type="text" placeholder="Label (e.g. Spouse)" autocomplete="off"></div>
+        <div class="field"><input id="leg-heir-addr" type="text" placeholder="Heir address (G…)" spellcheck="false" autocomplete="off"></div>
+        <div class="field"><input id="leg-heir-bps" type="number" min="1" max="10000" step="100" value="5000" placeholder="Share BPS (10000 = 100%)"></div>
+        <button type="button" id="btn-leg-add-heir" class="btn secondary pill-btn sm full">Add Heir to Draft</button>
+        <p id="leg-bps-total" class="mono v45-bps-line">Total: 0 / 10,000 bps</p>
+        <button type="button" id="btn-leg-commit-root" class="btn primary pill-btn sm full" disabled data-i18n="leg_commit_btn">Commit Merkle Root (ML-DSA-44)</button>
+      </div>
+      <div class="card stagger-3">
+        <div class="field"><input id="leg-kit-pass" type="password" placeholder="ClaimKit passphrase (min 6 chars)" autocomplete="new-password"></div>
+        <div class="stack-sm">
+          <button type="button" id="btn-leg-export-kits" class="btn primary pill-btn sm full" disabled data-i18n="leg_export_btn">Export Encrypted ClaimKits</button>
+          <button type="button" id="btn-leg-open-portal" class="btn secondary pill-btn sm full" data-i18n="leg_portal_btn">Open Heir Claim Portal ↗</button>
+          <button type="button" id="btn-leg-abort" class="btn danger pill-btn sm full" disabled data-i18n="leg_abort_btn">Abort Active Inheritance</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS SUB-VIEW: SAFETY, DURESS PIN & TRAVEL MODE -->
+    <section id="v-set-safety" class="view">
+      <div class="sub-head">
+        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <h2 data-i18n="safe_h">Safety &amp; Travel Mode</h2>
+        <span class="sub-spacer"></span>
+      </div>
+      <div class="card stagger-1">
+        <div class="row-between mb-xs">
+          <h3 class="no-mb" data-i18n="safe_duress_h">Duress PIN (Plausible Deniability)</h3>
+          <span id="stealth-state-pill" class="row-badge">OFF</span>
+        </div>
+        <p class="muted card-desc" data-i18n="safe_duress_p">Unlocks a calm decoy Standard wallet with zero real secrets while silently locking your Vault via a dedicated zero-privilege key.</p>
+        <div class="field"><input id="stealth-pin-in" type="password" placeholder="Duress PIN (min 6 chars)" autocomplete="new-password"></div>
+        <div class="field"><input id="stealth-pin-confirm" type="password" placeholder="Confirm Duress PIN" autocomplete="new-password"></div>
+        <div class="field"><input id="stealth-decoy-bal" type="number" min="0" step="0.5" value="12.5" placeholder="Decoy XLM balance (display)"></div>
+        <div class="stack-sm">
+          <button type="button" id="btn-save-stealth-pin" class="btn primary pill-btn sm full" disabled data-i18n="btn_save_stealth">Arm Duress PIN</button>
+          <button type="button" id="btn-clear-stealth-pin" class="btn secondary pill-btn sm full" disabled data-i18n="btn_clear_stealth">Remove Duress PIN</button>
+          <button type="button" id="btn-trigger-duress-lock" class="btn danger pill-btn sm full" disabled data-i18n="btn_trigger_duress">Trigger Duress Lock Now</button>
+        </div>
+      </div>
+      <div class="card is-emergency stagger-2">
+        <h3 data-i18n="emg_h">Emergency &amp; Fast Exit (100%)</h3>
+        <div class="grid2">
+          <button type="button" id="btn-safety-panic" class="btn danger pill-btn sm" disabled data-i18n="btn_panic">Panic Freeze</button>
+          <button type="button" id="btn-safety-unfreeze" class="btn ok pill-btn sm" disabled data-i18n="btn_unfreeze">Unfreeze (PQ)</button>
+        </div>
+      </div>
+      <div class="card stagger-3">
+        <div class="row-between mb-xs">
+          <h3 class="no-mb" data-i18n="safe_travel_h">Travel Mode</h3>
+          <span id="travel-state-pill" class="row-badge">OFF</span>
+        </div>
+        <p class="muted card-desc" data-i18n="safe_travel_p">Temporarily lower daily Vault caps and enable an Undo delay while traveling. Restores your exact previous caps anytime.</p>
+        <div class="grid2">
+          <div class="field"><label for="travel-xlm-cap">XLM Cap</label><input id="travel-xlm-cap" type="number" min="0" step="0.5" value="5"></div>
+          <div class="field"><label for="travel-usdc-cap">USDC Cap</label><input id="travel-usdc-cap" type="number" min="0" step="0.5" value="2"></div>
+        </div>
+        <label class="v45-check-row"><input id="travel-hide-vault" type="checkbox" checked><span>Hide Vault balance on Home</span></label>
+        <button type="button" id="btn-travel-toggle" class="btn secondary pill-btn sm full" disabled data-i18n="btn_travel_on">Activate Travel Mode</button>
+      </div>
+    </section>
+
+    <!-- SETTINGS SUB-VIEW: AGENT SUB-CARDS (x402 + MCP) -->
+    <section id="v-set-agents" class="view">
+      <div class="sub-head">
+        <button type="button" class="back-btn" data-nav="settings" aria-label="Back"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <h2 data-i18n="ag_h">Agent Sub-Cards</h2>
+        <span class="sub-spacer"></span>
+      </div>
+      <div class="card stagger-1">
+        <p class="muted card-desc" data-i18n="ag_desc">Issue scoped x402 / MCP agent spending keys bounded strictly by on-chain window limits and optional merchant allowlists.</p>
+        <div class="field"><input id="ag-label" type="text" placeholder="Agent label (e.g. Research Bot)" autocomplete="off"></div>
+        <div class="grid2">
+          <div class="field"><label for="ag-limit">Limit (XLM)</label><input id="ag-limit" type="number" min="0.1" step="0.5" value="2"></div>
+          <div class="field">
+            <label for="ag-window">Window</label>
+            <select id="ag-window">
+              <option value="17280" selected>24h (17,280)</option>
+              <option value="120960">7d (120,960)</option>
+              <option value="720">1h (720)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field"><input id="ag-merchants" type="text" placeholder="Allowed merchants (optional, comma-separated G…/C…)" spellcheck="false" autocomplete="off"></div>
+        <button type="button" id="btn-ag-create" class="btn primary pill-btn sm full" disabled data-i18n="ag_create_btn">Create Agent Sub-Card</button>
+      </div>
+      <div id="ag-created-card" class="card hidden stagger-2">
+        <div class="rec-warn mb-sm"><p class="muted" data-i18n="ag_sec_warn">Agent secret is shown once in memory and never persisted in extension storage. Never share owner or ML-DSA keys with agents.</p></div>
+        <div class="secret-kv">
+          <span class="muted">Agent Public Key (G…)</span>
+          <code id="ag-pub-out" class="secret-code">—</code>
+        </div>
+        <div class="secret-kv">
+          <div class="row-between"><span class="muted">Agent Secret Key (S…)</span><button type="button" id="btn-ag-copy-sec" class="mini-pill" data-i18n="copy">Copy</button></div>
+          <code id="ag-secret-out" class="secret-code">—</code>
+        </div>
+        <label class="v45-check-row"><input id="ag-mcp-include-sec" type="checkbox"><span>Include secret in copied MCP JSON</span></label>
+        <button type="button" id="btn-ag-copy-mcp" class="btn secondary pill-btn sm full" data-i18n="ag_copy_mcp">Copy MCP Config JSON</button>
+      </div>
+      <div class="card stagger-3">
+        <h3>Active Sub-Cards</h3>
+        <ul id="ag-list" class="list"></ul>
       </div>
     </section>
   </main>

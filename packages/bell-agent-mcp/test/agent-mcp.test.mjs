@@ -1,0 +1,746 @@
+// Bell Agent Wallet — Automated Test Suite (node:test)
+// Covers: MCP stdio JSON-RPC 2.0, safety ceiling, merchant whitelist, owner-key collision block,
+// dry-run, secret redaction, end-to-end HTTP 402 -> middleware -> 200 -> 409 anti-replay,
+// concurrent TOCTOU anti-replay, persisted anti-replay, and real XDR payment verification.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  Address,
+  Account,
+  Asset,
+  Keypair,
+  Networks,
+  Operation,
+  StrKey,
+  TransactionBuilder,
+  xdr,
+} from "@stellar/stellar-sdk";
+import {
+  buildX402PaymentHeaders,
+  budgetEpoch,
+  createBellAgentClient,
+  evaluatePreflightChecks,
+  extractPaidStroopsFromTx,
+  loadAgentConfig,
+  normalizeX402Network,
+  parsePositiveStroops,
+  parseX402Challenge,
+  redactSecrets,
+} from "../src/soroban-subcard.mjs";
+import { createBellX402Middleware } from "../src/x402-middleware.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const MCP_SERVER_PATH = path.resolve(__dirname, "../src/mcp-server.mjs");
+
+function makeFakeTxHash(seedChar = "a") {
+  return seedChar.repeat(64);
+}
+
+function makeMockServerClient({
+  agentKp,
+  ownerPub,
+  merchantPub,
+  limitStroops = 50_000_000n,
+  spentStroops = 0n,
+  allowedMerchants = [merchantPub],
+  enabled = true,
+  frozen = false,
+  duress = false,
+  maxPayXlm = "2.0",
+  localAllowedMerchants = [],
+  onSubmit,
+  fetchImpl,
+}) {
+  const config = loadAgentConfig({
+    BELL_WALLET_ID: "CDKJLBESP3BZFXWAP4TWW3UBFX2VOWE7GSM6BM2N2F2Y44ZXGOJAQB7K",
+    BELL_AGENT_SECRET: agentKp.secret(),
+    BELL_NETWORK: "testnet",
+    BELL_AGENT_MAX_PAY_XLM: maxPayXlm,
+    ...(localAllowedMerchants.length ? { BELL_AGENT_ALLOWED_MERCHANTS: localAllowedMerchants.join(",") } : {}),
+  });
+
+  const mockRpcServer = {
+    async getLatestLedger() {
+      return { sequence: 1000 };
+    },
+    async simulateTransaction(tx) {
+      // Inspect which contract method was called in Stellar SDK 17.5.0 Operation shape
+      const op = tx.operations[0];
+      const fnName = String(op.func.invokeContract.functionName);
+      const { xdr, Address } = await import("@stellar/stellar-sdk");
+      if (fnName === "status") {
+        const scMap = xdr.ScVal.scvMap([
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("mode"), val: xdr.ScVal.scvU32(1) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("phase"), val: xdr.ScVal.scvU32(0) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("frozen"), val: xdr.ScVal.scvBool(frozen) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("duress"), val: xdr.ScVal.scvBool(duress) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("ledger"), val: xdr.ScVal.scvU32(1000) }),
+          new xdr.ScMapEntry({
+            key: xdr.ScVal.scvSymbol("owner"),
+            val: Address.fromString(ownerPub).toScVal(),
+          }),
+        ]);
+        return { result: { retval: scMap } };
+      }
+      if (fnName === "get_subcard") {
+        const toI128 = (v) =>
+          xdr.ScVal.scvI128(
+            new xdr.Int128Parts({
+              hi: xdr.Int64.fromString((v >> 64n).toString()),
+              lo: xdr.Uint64.fromString((v & ((1n << 64n) - 1n)).toString()),
+            }),
+          );
+        const scMap = xdr.ScVal.scvMap([
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("limit"), val: toI128(limitStroops) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("window_ledgers"), val: xdr.ScVal.scvU32(17280) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("start_ledger"), val: xdr.ScVal.scvU32(900) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("spent"), val: toI128(spentStroops) }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("spent_epoch"), val: xdr.ScVal.scvU32(0) }),
+          new xdr.ScMapEntry({
+            key: xdr.ScVal.scvSymbol("allowed_recipients"),
+            val: xdr.ScVal.scvVec(allowedMerchants.map((m) => Address.fromString(m).toScVal())),
+          }),
+          new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("enabled"), val: xdr.ScVal.scvBool(enabled) }),
+        ]);
+        return { result: { retval: scMap } };
+      }
+      throw new Error(`Unexpected mock method: ${fnName}`);
+    },
+  };
+
+  return createBellAgentClient(config, {
+    rpcServer: mockRpcServer,
+    fetch: fetchImpl || globalThis.fetch,
+    submitSubcardPay: onSubmit,
+  });
+}
+
+test("MCP stdio server: initialize, ping, tools/list, and secret-free mcp_config", async () => {
+  const testAgent = Keypair.random();
+  const child = spawn(process.execPath, [MCP_SERVER_PATH], {
+    stdio: ["pipe", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      BELL_WALLET_ID: "CDKJLBESP3BZFXWAP4TWW3UBFX2VOWE7GSM6BM2N2F2Y44ZXGOJAQB7K",
+      BELL_AGENT_SECRET: testAgent.secret(),
+      BELL_NETWORK: "testnet",
+      BELL_AGENT_MAX_PAY_XLM: "1.5",
+    },
+  });
+
+  const responses = [];
+  let buf = "";
+  const waiters = new Map();
+
+  child.stdout.on("data", (chunk) => {
+    buf += chunk.toString("utf8");
+    let nl;
+    while ((nl = buf.indexOf("\n")) !== -1) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      const msg = JSON.parse(line);
+      responses.push(msg);
+      if (msg.id !== undefined && waiters.has(msg.id)) {
+        waiters.get(msg.id)(msg);
+        waiters.delete(msg.id);
+      }
+    }
+  });
+
+  const sendRpc = (obj) => {
+    const p =
+      obj.id !== undefined
+        ? new Promise((resolve, reject) => {
+            const t = setTimeout(() => reject(new Error(`RPC timeout for id=${obj.id}`)), 5000);
+            waiters.set(obj.id, (res) => {
+              clearTimeout(t);
+              resolve(res);
+            });
+          })
+        : Promise.resolve(null);
+    child.stdin.write(`${JSON.stringify(obj)}\n`);
+    return p;
+  };
+
+  try {
+    const initRes = await sendRpc({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test", version: "1.0" } },
+    });
+    assert.equal(initRes.result.protocolVersion, "2025-03-26");
+    assert.equal(initRes.result.serverInfo.name, "bell-agent-wallet");
+
+    await sendRpc({ jsonrpc: "2.0", method: "notifications/initialized" });
+
+    const pingRes = await sendRpc({ jsonrpc: "2.0", id: 2, method: "ping" });
+    assert.deepEqual(pingRes.result, {});
+
+    const listRes = await sendRpc({ jsonrpc: "2.0", id: 3, method: "tools/list" });
+    const names = listRes.result.tools.map((t) => t.name).sort();
+    assert.deepEqual(names, [
+      "bell_agent_fetch_x402",
+      "bell_agent_mcp_config",
+      "bell_agent_pay_subcard",
+      "bell_agent_status",
+    ]);
+
+    const cfgRes = await sendRpc({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "tools/call",
+      params: { name: "bell_agent_mcp_config", arguments: { client: "cursor" } },
+    });
+    const text = cfgRes.result.content[0].text;
+    assert.equal(text.includes(testAgent.secret()), false, "MCP config must NEVER leak BELL_AGENT_SECRET");
+    assert.equal(/S[A-Z2-7]{55}/.test(text), false, "MCP config must NEVER contain any raw Stellar secret");
+    const parsedCfg = JSON.parse(text);
+    assert.equal(parsedCfg.client, "cursor");
+    assert.equal(parsedCfg.mcpServers["bell-agent-wallet"].env.BELL_AGENT_MAX_PAY_XLM, "1.5");
+    assert.equal(
+      parsedCfg.mcpServers["bell-agent-wallet"].env.BELL_AGENT_SECRET,
+      "<S..._SCOPED_SUBCARD_HOLDER_KEY_ONLY>",
+    );
+
+    const unknownRes = await sendRpc({ jsonrpc: "2.0", id: 5, method: "nonexistent/method" });
+    assert.equal(unknownRes.error.code, -32601);
+
+    const nullIdRes = await sendRpc({ jsonrpc: "2.0", id: null, method: "ping" });
+    assert.equal(nullIdRes.error.code, -32600);
+  } finally {
+    child.kill();
+  }
+});
+
+test("Pre-flight guards: ceiling, whitelist (on-chain + local), owner collision, duress, and dry-run", async () => {
+  const owner = Keypair.random();
+  const agent = Keypair.random();
+  const goodMerchant = Keypair.random().publicKey();
+  const badMerchant = Keypair.random().publicKey();
+
+  // 1) Safety ceiling rejection
+  let submitCalled = false;
+  const clientCeiling = makeMockServerClient({
+    agentKp: agent,
+    ownerPub: owner.publicKey(),
+    merchantPub: goodMerchant,
+    maxPayXlm: "1.0",
+    onSubmit: async () => {
+      submitCalled = true;
+      return { txHash: makeFakeTxHash("1"), ledger: 1001 };
+    },
+  });
+  await assert.rejects(
+    () => clientCeiling.paySubCard({ merchant: goodMerchant, amountDisplay: "1.5" }),
+    /SAFETY_CEILING_EXCEEDED/,
+  );
+  assert.equal(submitCalled, false);
+
+  // 2) On-chain merchant whitelist rejection
+  await assert.rejects(
+    () => clientCeiling.paySubCard({ merchant: badMerchant, amountDisplay: "0.5" }),
+    /MERCHANT_NOT_WHITELISTED/,
+  );
+
+  // 3) Local allowlist narrowing rejection
+  const otherAllowed = Keypair.random().publicKey();
+  const clientLocal = makeMockServerClient({
+    agentKp: agent,
+    ownerPub: owner.publicKey(),
+    merchantPub: goodMerchant,
+    allowedMerchants: [goodMerchant, otherAllowed],
+    localAllowedMerchants: [goodMerchant],
+  });
+  await assert.rejects(
+    () => clientLocal.paySubCard({ merchant: otherAllowed, amountDisplay: "0.5" }),
+    /MERCHANT_NOT_ALLOWED_LOCAL/,
+  );
+
+  // 4) Owner key collision block (agent key MUST NOT equal vault owner key)
+  const ownerCollisionClient = makeMockServerClient({
+    agentKp: owner,
+    ownerPub: owner.publicKey(),
+    merchantPub: goodMerchant,
+  });
+  await assert.rejects(
+    () => ownerCollisionClient.paySubCard({ merchant: goodMerchant, amountDisplay: "0.1" }),
+    /SECURITY_BLOCK/,
+  );
+
+  // 5) Duress-locked vault blocks payment
+  const duressClient = makeMockServerClient({
+    agentKp: agent,
+    ownerPub: owner.publicKey(),
+    merchantPub: goodMerchant,
+    duress: true,
+  });
+  await assert.rejects(
+    () => duressClient.paySubCard({ merchant: goodMerchant, amountDisplay: "0.1" }),
+    /VAULT_DURESS_LOCKED/,
+  );
+
+  // 6) Dry-run succeeds without submitting
+  const dryRes = await clientCeiling.paySubCard({
+    merchant: goodMerchant,
+    amountDisplay: "0.5",
+    dryRun: true,
+  });
+  assert.equal(dryRes.ok, true);
+  assert.equal(dryRes.dryRun, true);
+  assert.equal(submitCalled, false);
+});
+
+test("Secret redaction scrubs explicit and pattern-matched Stellar S... keys", () => {
+  const kp = Keypair.random();
+  const leaked = `RPC failed using key_${kp.secret()} and also SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`;
+  const clean = redactSecrets(leaked, kp.secret());
+  assert.equal(clean.includes(kp.secret()), false);
+  assert.equal(clean.includes("key_[REDACTED_SECRET]"), true);
+});
+
+test("Budget epoch rollover resets remaining Sub-Card budget accurately", () => {
+  assert.equal(budgetEpoch(900, 900, 100), 0);
+  assert.equal(budgetEpoch(999, 900, 100), 0);
+  assert.equal(budgetEpoch(1000, 900, 100), 1);
+
+  const agent = Keypair.random();
+  const merchant = Keypair.random().publicKey();
+  const config = loadAgentConfig({
+    BELL_AGENT_SECRET: agent.secret(),
+    BELL_AGENT_MAX_PAY_XLM: "5.0",
+  });
+  const res = evaluatePreflightChecks({
+    config,
+    merchant,
+    assetIndex: 2,
+    amountStroops: 10_000_000n,
+    currentLedger: 1000,
+    agentPublicKey: agent.publicKey(),
+    vaultStatus: { owner: Keypair.random().publicKey(), mode: 1, phase: 0, frozen: false, duress: false },
+    subcard: {
+      enabled: true,
+      allowedRecipients: [merchant],
+      remainingStroops: "50000000",
+    },
+  });
+  assert.equal(res.ok, true);
+});
+
+test("End-to-end HTTP 402 -> middleware -> 200 -> 409 anti-replay (plus TOCTOU & persistence)", async () => {
+  const owner = Keypair.random();
+  const agent = Keypair.random();
+  const merchant = Keypair.random().publicKey();
+  const goodTx = makeFakeTxHash("c");
+  const lowTx = makeFakeTxHash("d");
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), "bell-x402-test-"));
+  const persistFile = path.join(tmpDir, "used-txs.json");
+
+  const mockVerify = async (txHash) => {
+    await new Promise((r) => setTimeout(r, 25)); // widen async window to prove TOCTOU lock
+    if (txHash === goodTx) {
+      return {
+        ok: true,
+        status: "SUCCESS",
+        ledger: 123456,
+        paidStroops: 10_000_000n,
+        hasSubcardEvent: true,
+        subcardMeta: { holder: agent.publicKey(), to: merchant, assetIndex: 2, amountStroops: "10000000" },
+      };
+    }
+    if (txHash === lowTx) {
+      return { ok: true, status: "SUCCESS", ledger: 123457, paidStroops: 5_000_000n, hasSubcardEvent: true };
+    }
+    return { ok: false, status: "NOT_FOUND", paidStroops: 0n };
+  };
+
+  const guard = createBellX402Middleware({
+    payTo: merchant,
+    amountStroops: 10_000_000n,
+    asset: "XLM",
+    requireSubcard: true,
+    persistFile,
+    verifyPayment: mockVerify,
+  });
+
+  const server = http.createServer(async (req, res) => {
+    await guard(req, res, () => {
+      res.statusCode = 200;
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ ok: true, paid: true, intel: "quantum-safe", receipt: req.x402Receipt }));
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}/api/x402/intel`;
+
+  try {
+    const client = makeMockServerClient({
+      agentKp: agent,
+      ownerPub: owner.publicKey(),
+      merchantPub: merchant,
+      maxPayXlm: "2.0",
+      onSubmit: async () => ({ txHash: goodTx, ledger: 123456 }),
+    });
+
+    // 1) autoPay=false stops at 402 and returns parsed invoice
+    const probe = await client.fetchX402({ url: baseUrl, autoPay: false });
+    assert.equal(probe.status, 402);
+    assert.equal(probe.paymentRequired, true);
+    assert.equal(probe.invoice.payTo, merchant);
+    assert.equal(probe.invoice.amountStroops, "10000000");
+
+    // 2) autoPay=true pays via subcard_pay, retries with X-Payment-Tx + X-PAYMENT, gets HTTP 200
+    const paid = await client.fetchX402({ url: baseUrl, autoPay: true });
+    assert.equal(paid.status, 200);
+    assert.equal(paid.paid, true);
+    assert.equal(paid.data.intel, "quantum-safe");
+    assert.equal(paid.paymentReceiptHeader, `${goodTx}:123456`);
+
+    // 3) Replay same txHash -> HTTP 409
+    const replayHeaders = buildX402PaymentHeaders({
+      txHash: goodTx,
+      payTo: merchant,
+      amountStroops: "10000000",
+    });
+    const rReplay = await fetch(baseUrl, { headers: replayHeaders });
+    assert.equal(rReplay.status, 409);
+
+    // 4) Insufficient payment -> HTTP 402
+    const rLow = await fetch(baseUrl, { headers: { "X-Payment-Tx": lowTx } });
+    assert.equal(rLow.status, 402);
+
+    // 5) Malformed hash -> HTTP 400
+    const rBad = await fetch(baseUrl, { headers: { "X-Payment-Tx": "not-a-hash" } });
+    assert.equal(rBad.status, 400);
+
+    // 6) Concurrent TOCTOU anti-replay race: fresh tx submitted twice simultaneously -> one 200, one 409
+    const raceTx = makeFakeTxHash("e");
+    const raceGuard = createBellX402Middleware({
+      payTo: merchant,
+      amountStroops: 10_000_000n,
+      verifyPayment: async (h) => {
+        await new Promise((r) => setTimeout(r, 40));
+        return h === raceTx
+          ? { ok: true, status: "SUCCESS", ledger: 99, paidStroops: 10_000_000n, hasSubcardEvent: true }
+          : { ok: false, status: "NOT_FOUND" };
+      },
+    });
+    const raceServer = http.createServer(async (req, res) => {
+      await raceGuard(req, res, () => {
+        res.statusCode = 200;
+        res.end(JSON.stringify({ ok: true }));
+      });
+    });
+    await new Promise((resolve) => raceServer.listen(0, "127.0.0.1", resolve));
+    const raceUrl = `http://127.0.0.1:${raceServer.address().port}/race`;
+    try {
+      const [a, b] = await Promise.all([
+        fetch(raceUrl, { headers: { "X-Payment-Tx": raceTx } }),
+        fetch(raceUrl, { headers: { "X-Payment-Tx": raceTx } }),
+      ]);
+      const statuses = [a.status, b.status].sort();
+      assert.deepEqual(statuses, [200, 409]);
+    } finally {
+      raceServer.close();
+    }
+
+    // 7) Persisted anti-replay survives fresh middleware instance reload
+    const reloadedGuard = createBellX402Middleware({
+      payTo: merchant,
+      amountStroops: 10_000_000n,
+      persistFile,
+      verifyPayment: mockVerify,
+    });
+    assert.equal(reloadedGuard.usedTxs.has(goodTx), true);
+  } finally {
+    server.close();
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Real XDR payment verification & WWW-Authenticate header parsing", () => {
+  const buyer = Keypair.random();
+  const merchant = Keypair.random();
+  const stranger = Keypair.random();
+
+  const tx = new TransactionBuilder(new Account(buyer.publicKey(), "1"), {
+    fee: "100",
+    networkPassphrase: Networks.TESTNET,
+  })
+    .addOperation(
+      Operation.payment({
+        destination: merchant.publicKey(),
+        asset: Asset.native(),
+        amount: "1.2500000",
+      }),
+    )
+    .setTimeout(30)
+    .build();
+  const envelopeXdr = tx.toXDR();
+
+  const okRes = extractPaidStroopsFromTx({ envelopeXdr }, merchant.publicKey(), {
+    asset: "XLM",
+    networkPassphrase: Networks.TESTNET,
+  });
+  assert.equal(okRes.totalPaid, 12_500_000n);
+
+  const wrongDest = extractPaidStroopsFromTx({ envelopeXdr }, stranger.publicKey(), {
+    asset: "XLM",
+    networkPassphrase: Networks.TESTNET,
+  });
+  assert.equal(wrongDest.totalPaid, 0n);
+
+  const parsedHeader = parseX402Challenge(
+    402,
+    new Headers({
+      "www-authenticate": `x402 realm="intel", network="stellar-testnet", payTo="${merchant.publicKey()}", amount="10000000"`,
+    }),
+    null,
+  );
+  assert.equal(parsedHeader.payTo, merchant.publicKey());
+  assert.equal(parsedHeader.amountStroops, "10000000");
+  assert.equal(parsedHeader.asset, "XLM");
+});
+
+test("Audit regressions: CAP-67 no double-count, subcard binding, cross-network, timeout/redirect, threshold, strict ints, USDC cap", async () => {
+  const buyer = Keypair.random();
+  const merchant = Keypair.random();
+  const owner = Keypair.random();
+  const agent = Keypair.random();
+  const walletId = "CDKJLBESP3BZFXWAP4TWW3UBFX2VOWE7GSM6BM2N2F2Y44ZXGOJAQB7K";
+  const fakeWalletId = "CCFLU4YXKQ3C7ZPKJOAFTMRD4P7BQCIKOCOIJ73KI6OXTRTDEKDMXZYE";
+  const nativeSacId = Asset.native().contractId(Networks.TESTNET);
+
+  const mkI128 = (v) =>
+    xdr.ScVal.scvI128(
+      new xdr.Int128Parts({
+        hi: xdr.Int64.fromString((v >> 64n).toString()),
+        lo: xdr.Uint64.fromString((v & ((1n << 64n) - 1n)).toString()),
+      }),
+    );
+
+  const mkContractEvent = (contractId, topics, data) => ({
+    type: { name: "contract" },
+    contractId: { value: StrKey.decodeContract(contractId) },
+    body: { v0: { topics, data } },
+  });
+
+  // 1) CAP-67: classic 0.50 XLM payment + emitted 0.50 XLM SAC transfer event MUST NOT sum to 1.00 XLM
+  const classicTx = new TransactionBuilder(new Account(buyer.publicKey(), "1"), {
+    fee: "100",
+    networkPassphrase: Networks.TESTNET,
+  })
+    .addOperation(
+      Operation.payment({
+        destination: merchant.publicKey(),
+        asset: Asset.native(),
+        amount: "0.5000000",
+      }),
+    )
+    .setTimeout(30)
+    .build();
+  const cap67Events = [
+    mkContractEvent(
+      nativeSacId,
+      [
+        xdr.ScVal.scvSymbol("transfer"),
+        Address.fromString(buyer.publicKey()).toScVal(),
+        Address.fromString(merchant.publicKey()).toScVal(),
+        xdr.ScVal.scvString("native"),
+      ],
+      mkI128(5_000_000n),
+    ),
+  ];
+  const cap67Res = extractPaidStroopsFromTx(
+    { envelopeXdr: classicTx.toXDR(), events: { contractEventsXdr: [cap67Events] } },
+    merchant.publicKey(),
+    { asset: "XLM", networkPassphrase: Networks.TESTNET },
+  );
+  assert.equal(cap67Res.classicPaid, 5_000_000n);
+  assert.equal(cap67Res.eventPaid, 5_000_000n);
+  assert.equal(cap67Res.totalPaid, 5_000_000n, "CAP-67 must never double-count classic + SAC event");
+
+  // 2) Sub-Card binding: spoofed `subcard_paid` from fakeWalletId MUST NOT claim buyer's SAC transfer
+  const spoofEvents = [
+    mkContractEvent(
+      nativeSacId,
+      [
+        xdr.ScVal.scvSymbol("transfer"),
+        Address.fromString(buyer.publicKey()).toScVal(),
+        Address.fromString(merchant.publicKey()).toScVal(),
+      ],
+      mkI128(10_000_000n),
+    ),
+    mkContractEvent(
+      fakeWalletId,
+      [xdr.ScVal.scvSymbol("subcard_paid")],
+      xdr.ScVal.scvVec([
+        Address.fromString(agent.publicKey()).toScVal(),
+        Address.fromString(merchant.publicKey()).toScVal(),
+        xdr.ScVal.scvU32(2),
+        mkI128(10_000_000n),
+      ]),
+    ),
+  ];
+  const spoofRes = extractPaidStroopsFromTx(
+    { events: { contractEventsXdr: [spoofEvents] } },
+    merchant.publicKey(),
+    { asset: "XLM", networkPassphrase: Networks.TESTNET },
+  );
+  assert.equal(spoofRes.totalPaid, 10_000_000n);
+  assert.equal(spoofRes.subcardPaidStroops, 0n);
+  assert.equal(spoofRes.hasSubcardEvent, false);
+
+  // Legitimate `subcard_paid` from walletId matching SAC `transfer.from === walletId` succeeds
+  const legitEvents = [
+    mkContractEvent(
+      nativeSacId,
+      [
+        xdr.ScVal.scvSymbol("transfer"),
+        Address.fromString(walletId).toScVal(),
+        Address.fromString(merchant.publicKey()).toScVal(),
+      ],
+      mkI128(10_000_000n),
+    ),
+    mkContractEvent(
+      walletId,
+      [xdr.ScVal.scvSymbol("subcard_paid")],
+      xdr.ScVal.scvVec([
+        Address.fromString(agent.publicKey()).toScVal(),
+        Address.fromString(merchant.publicKey()).toScVal(),
+        xdr.ScVal.scvU32(2),
+        mkI128(10_000_000n),
+      ]),
+    ),
+  ];
+  const legitRes = extractPaidStroopsFromTx(
+    { events: { contractEventsXdr: [legitEvents] } },
+    merchant.publicKey(),
+    { asset: "XLM", networkPassphrase: Networks.TESTNET, allowedWalletIds: [walletId] },
+  );
+  assert.equal(legitRes.subcardPaidStroops, 10_000_000n);
+  assert.equal(legitRes.hasSubcardEvent, true);
+
+  // 3) Middleware fails fast when asset !== XLM and assetContractId is missing
+  assert.throws(
+    () =>
+      createBellX402Middleware({
+        payTo: merchant.publicKey(),
+        amountStroops: 10_000_000n,
+        asset: "USDC",
+      }),
+    /assetContractId is required/,
+  );
+
+  // 4) Cross-network invoice rejection + fresh AbortSignal & redirect:"error" on retry
+  assert.equal(normalizeX402Network("stellar-testnet"), "testnet");
+  assert.equal(normalizeX402Network("stellar-public"), "mainnet");
+  assert.equal(normalizeX402Network("solana-mainnet"), null);
+
+  let paidOnBadNet = false;
+  const badNetClient = makeMockServerClient({
+    agentKp: agent,
+    ownerPub: owner.publicKey(),
+    merchantPub: merchant.publicKey(),
+    onSubmit: async () => {
+      paidOnBadNet = true;
+      return { txHash: makeFakeTxHash("9"), ledger: 1 };
+    },
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          x402Version: 1,
+          accepts: [
+            {
+              scheme: "stellar-subcard-x402",
+              network: "stellar-mainnet",
+              asset: "XLM",
+              amountStroops: "1000000",
+              payTo: merchant.publicKey(),
+            },
+          ],
+        }),
+        { status: 402, headers: { "content-type": "application/json" } },
+      ),
+  });
+  await assert.rejects(
+    () => badNetClient.fetchX402({ url: "https://example.com/paid", autoPay: true }),
+    /NETWORK_MISMATCH/,
+  );
+  assert.equal(paidOnBadNet, false);
+
+  const seenInits = [];
+  const goodNetClient = makeMockServerClient({
+    agentKp: agent,
+    ownerPub: owner.publicKey(),
+    merchantPub: merchant.publicKey(),
+    onSubmit: async () => ({ txHash: makeFakeTxHash("8"), ledger: 2 }),
+    fetchImpl: async (_url, init) => {
+      seenInits.push(init);
+      if (seenInits.length === 1) {
+        return new Response(
+          JSON.stringify({
+            x402Version: 1,
+            accepts: [
+              {
+                scheme: "stellar-subcard-x402",
+                network: "stellar-testnet",
+                asset: "XLM",
+                amountStroops: "1000000",
+                payTo: merchant.publicKey(),
+              },
+            ],
+          }),
+          { status: 402, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+  const okRetry = await goodNetClient.fetchX402({ url: "https://example.com/paid", autoPay: true });
+  assert.equal(okRetry.status, 200);
+  assert.equal(seenInits.length, 2);
+  assert.notEqual(seenInits[0].signal, seenInits[1].signal, "retry must use a fresh AbortSignal");
+  assert.equal(seenInits[1].redirect, "error", "retry carrying payment proof must block redirects");
+
+  // 5) Multisig threshold > 1 rejected in Shield mode
+  const cfgHigh = loadAgentConfig({
+    BELL_AGENT_SECRET: agent.secret(),
+    BELL_AGENT_MAX_PAY_XLM: "50",
+  });
+  assert.equal(cfgHigh.maxPayUsdcStroops, 10_000_000n, "USDC cap must default conservatively to 1.0 USDC");
+
+  const multiRes = evaluatePreflightChecks({
+    config: cfgHigh,
+    merchant: merchant.publicKey(),
+    assetIndex: 2,
+    amountStroops: 1_000_000n,
+    agentPublicKey: agent.publicKey(),
+    vaultStatus: { owner: owner.publicKey(), mode: 1, phase: 0, threshold: 2, frozen: false, duress: false },
+    subcard: { enabled: true, allowedRecipients: [merchant.publicKey()], remainingStroops: "50000000" },
+  });
+  assert.equal(multiRes.ok, false);
+  assert.equal(multiRes.errors.some((e) => e.includes("MULTISIG_ACTIVE")), true);
+
+  // 6) Strict integer parsing rejects hex/blank/zero
+  assert.throws(() => parsePositiveStroops("0x10"), /Invalid/);
+  assert.throws(() => parsePositiveStroops(""), /Invalid/);
+  assert.throws(() => parsePositiveStroops("0"), /greater than 0/);
+  assert.throws(
+    () => loadAgentConfig({ BELL_AGENT_MAX_PAY_STROOPS: "0x10" }),
+    /BELL_AGENT_MAX_PAY_STROOPS/,
+  );
+});

@@ -1,9 +1,9 @@
-// Deploys the v4.0.1 hardened Bell Wallet + Bell Yield Pool to Stellar Testnet and
-// proves the new contract guards on-chain (revert-only simulations, no state changes).
+// Deploys the v4.5.0 hardened Bell Wallet + Bell Yield Pool + Bell Swap Router to Stellar Testnet
+// and proves v4.0.1–v4.5.0 contract guards on-chain.
 //
 // Usage: npm run deploy:v4   (or: node scripts/deploy-v4.mjs)
-// Requires: target/wasm32v1-none/release/{bell_wallet,bell_yield_pool}.wasm built with
-// `stellar contract build` (stellar-cli 30+, spec shaken).
+// Requires: target/wasm32v1-none/release/{bell_wallet,bell_yield_pool,bell_swap_router}.wasm built
+// with `stellar contract build` (stellar-cli 30+, spec shaken).
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -27,7 +27,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RPC_URL = "https://soroban-testnet.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const CONTEXT = new TextEncoder().encode("bell-wallet-v2");
-const VERSION = "4.4.0";
+const VERSION = "4.5.0";
 const FEE = "50000000";
 
 const ACT_SET_YIELD = 13;
@@ -35,6 +35,9 @@ const ACT_YIELD_DEPOSIT = 14;
 const ACT_SET_GUARDIANS = 16;
 const ACT_SET_ASSET_LIMIT = 23;
 const ACT_SET_PASSKEY_POLICY = 24;
+const ACT_SET_SWAP_ROUTER = 25;
+const ACT_SET_UNDO_DELAY = 27;
+const ACT_SET_DURESS_KEY = 29;
 
 const ASSET_PRIMARY = 1;
 const ASSET_XLM = 2;
@@ -181,18 +184,26 @@ function writeConfigs(cfg) {
 async function main() {
   const walletWasm = readFileSync(path.join(root, "target", "wasm32v1-none", "release", "bell_wallet.wasm"));
   const poolWasm = readFileSync(path.join(root, "target", "wasm32v1-none", "release", "bell_yield_pool.wasm"));
+  const routerWasm = readFileSync(path.join(root, "target", "wasm32v1-none", "release", "bell_swap_router.wasm"));
   const walletWasmHash = sha256(walletWasm).toString("hex");
   const poolWasmHash = sha256(poolWasm).toString("hex");
+  const routerWasmHash = sha256(routerWasm).toString("hex");
   console.log(`bell_wallet v${VERSION} wasm=${walletWasm.length}B sha256=${walletWasmHash}`);
   console.log(`bell_yield_pool wasm=${poolWasm.length}B sha256=${poolWasmHash}`);
+  console.log(`bell_swap_router wasm=${routerWasm.length}B sha256=${routerWasmHash}`);
+  if (walletWasm.length >= 64_000) {
+    throw new Error(`WASM_BUDGET_EXCEEDED: bell_wallet.wasm is ${walletWasm.length}B (>= 64000B)`);
+  }
 
   const owner = loadDeployer();
   const stranger = Keypair.random();
+  const duressProbe = Keypair.random();
   console.log(`deployer=${owner.publicKey()}`);
   await Promise.all([ensureFunded(owner.publicKey()), fund(stranger.publicKey())]);
 
   const xlmSac = Asset.native().contractId(PASSPHRASE);
   const usdcSac = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+  const usdcAsset = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
 
   // ---- wallet contract ----
   const up = await submit(owner, [Operation.uploadContractWasm({ wasm: walletWasm })], "v401_upload_wallet_wasm");
@@ -261,6 +272,104 @@ async function main() {
   await submit(owner, [wallet.call("yield_deposit", scU32(ASSET_XLM), scI128(YIELD_XLM), scBytes(yieldDepositSig))], "v401_yield_deposit_4_xlm");
   await submit(owner, [wallet.call("yield_recall", scU32(ASSET_XLM), scI128(YIELD_XLM))], "v401_yield_recall_4_xlm");
 
+  // ---- v4.5.0 BellSwapRouter contract (constant-product AMM) ----
+  const rup = await submit(owner, [Operation.uploadContractWasm({ wasm: routerWasm })], "v450_upload_swap_router_wasm");
+  const routerUploadedHash = Buffer.from(scValToNative(rup.returnValue ?? rup.result?.retval));
+  const rcr = await submit(owner, [
+    Operation.createCustomContract({ address: new Address(owner.publicKey()), wasmHash: routerUploadedHash, salt: randomBytes(32) }),
+  ], "v450_deploy_swap_router");
+  const rrv = rcr.returnValue ?? rcr.result?.retval;
+  const swapRouterId = typeof scValToNative(rrv) === "string" ? scValToNative(rrv) : Address.fromScVal(rrv).toString();
+  console.log(`SWAP_ROUTER_ID=${swapRouterId}`);
+
+  const swapRouter = new Contract(swapRouterId);
+  await submit(owner, [
+    swapRouter.call("init", scAddr(owner.publicKey()), scAddr(xlmSac), scAddr(usdcSac), scU32(30)),
+  ], "v450_init_swap_router");
+
+  st = await statusOf(owner, walletId);
+  const setRouterSig = ml_dsa44.sign(
+    walletMsg(walletId, ACT_SET_SWAP_ROUTER, Number(st.nonce), Buffer.from(swapRouterId, "utf8")),
+    pq.secretKey,
+    { context: CONTEXT },
+  );
+  await submit(owner, [
+    wallet.call("set_swap_router", scAddr(swapRouterId), scBytes(setRouterSig)),
+  ], "v450_set_swap_router");
+
+  // Best-effort seed Testnet XLM/USDC liquidity & prove live swap_vault round-trip if Circle Testnet USDC is available
+  try {
+    const hRes = await fetch(`https://horizon-testnet.stellar.org/accounts/${owner.publicKey()}`);
+    if (hRes.ok) {
+      const hAcc = await hRes.json();
+      let usdcBal = Number((hAcc.balances || []).find((b) => b.asset_code === "USDC" && b.asset_issuer === usdcAsset.getIssuer())?.balance || "0");
+      if (usdcBal < 3) {
+        const hasTrust = (hAcc.balances || []).some((b) => b.asset_code === "USDC" && b.asset_issuer === usdcAsset.getIssuer());
+        if (!hasTrust) {
+          await submit(owner, [Operation.changeTrust({ asset: usdcAsset })], "v450_trust_usdc");
+        }
+        try {
+          await submit(owner, [
+            Operation.pathPaymentStrictSend({
+              sendAsset: Asset.native(),
+              sendAmount: "50",
+              destination: owner.publicKey(),
+              destAsset: usdcAsset,
+              destMin: "1",
+              path: [],
+            }),
+          ], "v450_acquire_testnet_usdc");
+          const hRes2 = await fetch(`https://horizon-testnet.stellar.org/accounts/${owner.publicKey()}`);
+          if (hRes2.ok) {
+            const hAcc2 = await hRes2.json();
+            usdcBal = Number((hAcc2.balances || []).find((b) => b.asset_code === "USDC" && b.asset_issuer === usdcAsset.getIssuer())?.balance || "0");
+          }
+        } catch (dexErr) {
+          console.log(`v450_usdc_dex_skip: ${dexErr instanceof Error ? dexErr.message : dexErr}`);
+        }
+      }
+      if (usdcBal >= 2) {
+        const seedUsdcStroops = 20_000_000n; // 2 USDC
+        const seedXlmPool = 100_000_000n; // 10 XLM
+        await submit(owner, [
+          swapRouter.call("add_liquidity", scAddr(owner.publicKey()), scI128(seedXlmPool), scI128(seedUsdcStroops)),
+        ], "v450_router_add_liquidity");
+        st = await statusOf(owner, walletId);
+        const deadline = Number(st.ledger) + 60;
+        const swapRes = await submit(owner, [
+          wallet.call("swap_vault", scU32(ASSET_XLM), scU32(ASSET_PRIMARY), scI128(10_000_000n), scI128(1n), scU32(deadline), xdr.ScVal.scvVoid()),
+        ], "v450_swap_vault_xlm_to_usdc");
+        const gotUsdc = BigInt(scValToNative(swapRes.returnValue ?? swapRes.result?.retval) || 0);
+        if (gotUsdc > 0n) {
+          st = await statusOf(owner, walletId);
+          await submit(owner, [
+            wallet.call("swap_vault", scU32(ASSET_PRIMARY), scU32(ASSET_XLM), scI128(gotUsdc), scI128(1n), scU32(Number(st.ledger) + 60), xdr.ScVal.scvVoid()),
+          ], "v450_swap_vault_usdc_to_xlm");
+        }
+      }
+    }
+  } catch (seedErr) {
+    console.log(`v450_router_seed_skip: ${seedErr instanceof Error ? seedErr.message : seedErr}`);
+  }
+
+  // Live v4.5.0 Undo Send round-trip proof (set_undo_delay(6) -> queue -> cancel -> reset 0)
+  st = await statusOf(owner, walletId);
+  const undoOnSig = ml_dsa44.sign(walletMsg(walletId, ACT_SET_UNDO_DELAY, Number(st.nonce), u32be(6)), pq.secretKey, { context: CONTEXT });
+  await submit(owner, [wallet.call("set_undo_delay", scU32(6), scBytes(undoOnSig))], "v450_set_undo_delay_6");
+  await submit(owner, [wallet.call("send", scAddr(stranger.publicKey()), scU32(ASSET_XLM), scI128(10_000_000n))], "v450_queue_pending_send_1xlm");
+  await submit(owner, [wallet.call("cancel_pending_send", xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Owner")]))], "v450_cancel_pending_send");
+  st = await statusOf(owner, walletId);
+  const undoOffSig = ml_dsa44.sign(walletMsg(walletId, ACT_SET_UNDO_DELAY, Number(st.nonce), u32be(0)), pq.secretKey, { context: CONTEXT });
+  await submit(owner, [wallet.call("set_undo_delay", scU32(0), scBytes(undoOffSig))], "v450_reset_undo_delay_0");
+
+  // Live v4.5.0 DuressKey registration + clear proof
+  st = await statusOf(owner, walletId);
+  const setDkSig = ml_dsa44.sign(walletMsg(walletId, ACT_SET_DURESS_KEY, Number(st.nonce), Buffer.from(duressProbe.publicKey(), "utf8")), pq.secretKey, { context: CONTEXT });
+  await submit(owner, [wallet.call("set_duress_key", scAddr(duressProbe.publicKey()), scBytes(setDkSig))], "v450_set_duress_key");
+  st = await statusOf(owner, walletId);
+  const clrDkSig = ml_dsa44.sign(walletMsg(walletId, ACT_SET_DURESS_KEY, Number(st.nonce), Buffer.alloc(0)), pq.secretKey, { context: CONTEXT });
+  await submit(owner, [wallet.call("set_duress_key", xdr.ScVal.scvVoid(), scBytes(clrDkSig))], "v450_clear_duress_key");
+
   // ---- on-chain proof of the v4.0.1 guards (simulate only, nothing persists) ----
   st = await statusOf(owner, walletId);
   const g2 = ml_dsa44.keygen(randomBytes(32));
@@ -301,6 +410,37 @@ async function main() {
       pq.secretKey, { context: CONTEXT }))),
   ], "v430_passkey_policy_requires_linked_passkey", "passkey");
 
+  // ---- v4.5.0 adversarial revert proofs (simulate only, nothing persists) ----
+  await expectRevert(owner, [
+    wallet.call("swap_vault", scU32(ASSET_XLM), scU32(ASSET_PRIMARY), scI128(10_000_000n), scI128(1n), scU32(1), xdr.ScVal.scvVoid()),
+  ], "v450_swap_expired_deadline", "expired");
+
+  await expectRevert(owner, [
+    wallet.call("swap_vault", scU32(ASSET_XLM), scU32(ASSET_PRIMARY), scI128(10_000_000n), scI128(0n), scU32(Number(st.ledger) + 50), xdr.ScVal.scvVoid()),
+  ], "v450_swap_zero_min_out", "config");
+
+  await expectRevert(owner, [
+    wallet.call("set_swap_router", scAddr(walletId), scBytes(ml_dsa44.sign(
+      walletMsg(walletId, ACT_SET_SWAP_ROUTER, Number(st.nonce), Buffer.from(walletId, "utf8")),
+      pq.secretKey, { context: CONTEXT }))),
+  ], "v450_set_swap_router_rejects_self", "router");
+
+  await expectRevert(owner, [
+    wallet.call("set_undo_delay", scU32(721), scBytes(ml_dsa44.sign(
+      walletMsg(walletId, ACT_SET_UNDO_DELAY, Number(st.nonce), u32be(721)),
+      pq.secretKey, { context: CONTEXT }))),
+  ], "v450_set_undo_delay_rejects_over_720", "config");
+
+  await expectRevert(owner, [
+    wallet.call("set_duress_key", scAddr(owner.publicKey()), scBytes(ml_dsa44.sign(
+      walletMsg(walletId, ACT_SET_DURESS_KEY, Number(st.nonce), Buffer.from(owner.publicKey(), "utf8")),
+      pq.secretKey, { context: CONTEXT }))),
+  ], "v450_set_duress_key_rejects_owner", "duress_key");
+
+  await expectRevert(owner, [
+    wallet.call("execute_pending_send"),
+  ], "v450_execute_missing_pending_send", "no_pending");
+
   if (unmatchedReasons.length) {
     console.log(`SECURITY_REASON_UNVERIFIED=${unmatchedReasons.length} (reverts confirmed, panic markers not found in RPC diagnostics)`);
     for (const u of unmatchedReasons) console.log(`  - ${u.label}: expected '${u.expectText}' | actual: ${u.actual}`);
@@ -315,6 +455,7 @@ async function main() {
     walletId,
     wasmHash: walletWasmHash,
     yieldPoolId,
+    swapRouterId,
     nativeSac: xlmSac,
     circleUsdcSac: usdcSac,
     labeledTxs,
@@ -332,12 +473,14 @@ async function main() {
     wasmHash: walletWasmHash,
     yieldPoolId,
     yieldPoolWasmHash: poolWasmHash,
+    swapRouterId,
+    swapRouterWasmHash: routerWasmHash,
     nativeSac: xlmSac,
     circleUsdcSac: usdcSac,
     labeledTxs,
   };
   writeFileSync(path.join(root, "deployments.json"), `${JSON.stringify(deployment, null, 2)}\n`);
-  console.log(`V401_DEPLOY_OK walletId=${walletId} yieldPoolId=${yieldPoolId} wasm=${walletWasmHash}`);
+  console.log(`V450_DEPLOY_OK walletId=${walletId} yieldPoolId=${yieldPoolId} swapRouterId=${swapRouterId} wasm=${walletWasmHash}`);
 }
 
 main().catch((err) => {

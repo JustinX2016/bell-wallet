@@ -1855,3 +1855,58 @@ body.approve-page .pf-box { margin-bottom: 10px; padding: 10px 12px; }
 }
 .act-item { padding: 9px 12px; }
 .act-src { margin-top: 1px; }
+
+/* ---------- v4.5.0: Pending Send, Travel Mode, Legacy, Safety & Agents ---------- */
+.ps-banner {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+}
+.ps-banner-head { margin-bottom: 4px; }
+.ps-banner strong { font-size: 12.5px; color: #fde68a; }
+.travel-tag {
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.36);
+  color: #fde68a;
+}
+.v45-hint { margin: 6px 0 0; font-size: 11.5px; }
+.v45-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 10px;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.v45-check-row input[type="checkbox"] { width: auto; margin: 0; accent-color: #1466ff; }
+.v45-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.v45-item-copy { min-width: 0; flex: 1; }
+.v45-item-copy strong { display: block; font-size: 12.5px; color: var(--text); }
+.v45-item-copy small { display: block; font-size: 11px; color: var(--text-3); overflow-wrap: anywhere; }
+.v45-mt-top { margin-top: 8px; }
+.v45-bps-line { margin: 6px 0 8px; font-size: 11.5px; color: var(--text-2); word-break: break-all; }
+.v45-router-box {
+  margin-bottom: 9px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(20, 102, 255, 0.1);
+  border: 1px solid rgba(55, 125, 255, 0.28);
+}
+.v45-vault-masked {
+  padding: 12px;
+  text-align: center;
+  border-radius: 12px;
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px dashed rgba(251, 191, 36, 0.34);
+  color: #fde68a;
+  font-size: 12px;
+}
+.v45-btn-sm-pad { flex-shrink: 0; }

@@ -1,0 +1,1102 @@
+// Bell Agent Wallet — Soroban Sub-Card Client & x402 Protocol Helpers
+// SECURITY INVARIANT: This module holds ONLY the scoped Sub-Card holder keypair
+// (`BELL_AGENT_SECRET`) — NEVER the Vault owner secret, ML-DSA-44 key, or mnemonic.
+
+import {
+  Account,
+  Address,
+  Asset,
+  Contract,
+  Keypair,
+  Networks,
+  StrKey,
+  TransactionBuilder,
+  rpc,
+  scValToNative,
+  xdr,
+} from "@stellar/stellar-sdk";
+
+export const DEFAULT_WALLET_ID = "CDKJLBESP3BZFXWAP4TWW3UBFX2VOWE7GSM6BM2N2F2Y44ZXGOJAQB7K";
+export const DEFAULT_TESTNET_RPC = "https://soroban-testnet.stellar.org";
+export const DEFAULT_MAINNET_RPC = "https://mainnet.sorobanrpc.com";
+export const DEFAULT_MAX_PAY_XLM = "2.0";
+export const DEFAULT_MAX_PAY_USDC = "1.0";
+export const ASSET_PRIMARY = 1; // USDC on default Bell Wallet deployments
+export const ASSET_XLM = 2; // Native XLM SAC
+
+export const CONTRACT_ID_RE = /^C[A-Z2-7]{55}$/;
+export const ACCOUNT_ID_RE = /^G[A-Z2-7]{55}$/;
+export const ADDRESS_RE = /^[GC][A-Z2-7]{55}$/;
+export const SECRET_RE = /(?<![A-Z0-9])S[A-Z2-7]{55}(?![A-Z0-9])/g;
+export const TX_HASH_RE = /^[0-9a-f]{64}$/i;
+
+export const DUMMY_READER_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+const STROOPS_PER_UNIT = 10_000_000n;
+
+/**
+ * Scrub any Stellar S... secret keys (and an optional explicit secret) from strings/errors.
+ */
+export function redactSecrets(input, extraSecret = "") {
+  let text = String(input ?? "");
+  if (extraSecret && typeof extraSecret === "string") {
+    text = text.split(extraSecret).join("[REDACTED_SECRET]");
+  }
+  return text.replace(SECRET_RE, "[REDACTED_SECRET]");
+}
+
+/**
+ * Strictly parse a positive base-10 integer string (rejects hex like "0x10", blanks, decimals, <= 0).
+ */
+export function parsePositiveStroops(value, label = "amountStroops") {
+  const raw = typeof value === "bigint" ? value.toString() : String(value ?? "").trim();
+  if (!/^\d+$/.test(raw)) {
+    throw new Error(`Invalid ${label}: expected base-10 integer string, got "${raw}"`);
+  }
+  const n = BigInt(raw);
+  if (n <= 0n) {
+    throw new Error(`${label} must be greater than 0`);
+  }
+  return n;
+}
+
+/**
+ * Normalize an x402 invoice network identifier to `"testnet"` or `"mainnet"` (or `null` if unknown).
+ */
+export function normalizeX402Network(raw) {
+  const s = String(raw ?? "").trim().toLowerCase();
+  if (s === "testnet" || s === "stellar-testnet" || s === "stellar:testnet") return "testnet";
+  if (
+    s === "mainnet" ||
+    s === "public" ||
+    s === "pubnet" ||
+    s === "stellar-mainnet" ||
+    s === "stellar-public" ||
+    s === "stellar:mainnet" ||
+    s === "stellar:pubnet"
+  ) {
+    return "mainnet";
+  }
+  return null;
+}
+
+/**
+ * Parse a decimal token amount (up to 7 fractional digits) into i128 base units (stroops).
+ */
+export function decimalToStroops(value) {
+  const raw = String(value ?? "").trim();
+  if (!/^\d+(?:\.\d{1,7})?$/.test(raw)) {
+    throw new Error(`Invalid decimal token amount: "${raw}"`);
+  }
+  const [wholePart, fracPart = ""] = raw.split(".");
+  return BigInt(wholePart) * STROOPS_PER_UNIT + BigInt(fracPart.padEnd(7, "0"));
+}
+
+/**
+ * Format i128 base units (stroops) as a fixed decimal string (trimmed trailing zeros, min 2 decimals).
+ */
+export function stroopsToDecimal(value, minDecimals = 2) {
+  const n = BigInt(value ?? 0);
+  const neg = n < 0n;
+  const abs = neg ? -n : n;
+  const whole = abs / STROOPS_PER_UNIT;
+  let frac = (abs % STROOPS_PER_UNIT).toString().padStart(7, "0").replace(/0+$/, "");
+  if (frac.length < minDecimals) frac = frac.padEnd(minDecimals, "0");
+  return `${neg ? "-" : ""}${whole.toString()}${frac ? `.${frac}` : ""}`;
+}
+
+/**
+ * Match Bell Wallet contract's fixed-window `budget_epoch(now, start, window)`.
+ */
+export function budgetEpoch(nowLedger, startLedger, windowLedgers) {
+  const win = Number(windowLedgers || 0);
+  if (win <= 0) return 0;
+  const diff = Math.max(0, Number(nowLedger || 0) - Number(startLedger || 0));
+  return Math.floor(diff / win);
+}
+
+/**
+ * Resolve asset identifier (number 1..6 or symbol "USDC"/"XLM") to numeric Bell Wallet asset index.
+ */
+export function resolveAssetIndex(asset) {
+  if (typeof asset === "number" && Number.isInteger(asset) && asset >= 1 && asset <= 6) {
+    return asset;
+  }
+  const s = String(asset ?? "XLM").trim().toUpperCase();
+  if (s === "XLM" || s === "NATIVE" || s === "2") return ASSET_XLM;
+  if (s === "USDC" || s === "PRIMARY" || s === "1") return ASSET_PRIMARY;
+  if (/^[1-6]$/.test(s)) return Number(s);
+  throw new Error(`Unsupported asset identifier "${asset}" (expected XLM, USDC, or index 1-6)`);
+}
+
+export function assetSymbol(assetIndex) {
+  if (Number(assetIndex) === ASSET_XLM) return "XLM";
+  if (Number(assetIndex) === ASSET_PRIMARY) return "USDC";
+  return `ASSET_${assetIndex}`;
+}
+
+export function resolveNetwork(networkName, explicitPassphrase, explicitRpcUrl) {
+  const net = String(networkName || "testnet").trim().toLowerCase();
+  const isMainnet = net === "mainnet" || net === "public" || net === "pubnet";
+  const network = isMainnet ? "mainnet" : "testnet";
+  const networkPassphrase =
+    explicitPassphrase || (isMainnet ? Networks.PUBLIC : Networks.TESTNET);
+  const rpcUrl =
+    explicitRpcUrl || (isMainnet ? DEFAULT_MAINNET_RPC : DEFAULT_TESTNET_RPC);
+  return { network, networkPassphrase, rpcUrl };
+}
+
+export function parseAllowlistEnv(raw) {
+  if (!raw) return [];
+  const items = Array.isArray(raw)
+    ? raw
+    : String(raw)
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+  const valid = [];
+  for (const addr of items) {
+    if (!ADDRESS_RE.test(addr)) {
+      throw new Error(`Invalid Stellar address in allowlist: "${addr}"`);
+    }
+    if (!valid.includes(addr)) valid.push(addr);
+  }
+  return valid;
+}
+
+/**
+ * Load runtime configuration from environment variables (with optional overrides).
+ * Never exposes the secret in returned diagnostics/redacted helpers.
+ */
+export function loadAgentConfig(env = process.env, overrides = {}) {
+  const walletId = String(overrides.walletId ?? env.BELL_WALLET_ID ?? DEFAULT_WALLET_ID).trim();
+  if (!CONTRACT_ID_RE.test(walletId)) {
+    throw new Error(`Invalid BELL_WALLET_ID (expected C... contract address, got "${walletId}")`);
+  }
+
+  const { network, networkPassphrase, rpcUrl } = resolveNetwork(
+    overrides.network ?? env.BELL_NETWORK,
+    overrides.networkPassphrase ?? env.BELL_NETWORK_PASSPHRASE,
+    overrides.rpcUrl ?? env.BELL_RPC_URL,
+  );
+
+  const rawMaxXlm = String(overrides.maxPayXlm ?? env.BELL_AGENT_MAX_PAY_XLM ?? DEFAULT_MAX_PAY_XLM).trim();
+  const maxPayXlmStroops = decimalToStroops(rawMaxXlm);
+  if (maxPayXlmStroops <= 0n) {
+    throw new Error("BELL_AGENT_MAX_PAY_XLM must be greater than 0");
+  }
+
+  const maxPayStroopsOverride = overrides.maxPayStroops ?? env.BELL_AGENT_MAX_PAY_STROOPS;
+  const maxPayUsdcOverride = overrides.maxPayUsdc ?? env.BELL_AGENT_MAX_PAY_USDC;
+  const defaultUsdcStroops = decimalToStroops(DEFAULT_MAX_PAY_USDC);
+  const maxPayUsdcStroops = maxPayUsdcOverride !== undefined && String(maxPayUsdcOverride).trim() !== ""
+    ? decimalToStroops(maxPayUsdcOverride)
+    : (defaultUsdcStroops < maxPayXlmStroops ? defaultUsdcStroops : maxPayXlmStroops);
+  if (maxPayUsdcStroops <= 0n) {
+    throw new Error("BELL_AGENT_MAX_PAY_USDC must be greater than 0");
+  }
+  const maxPayStroops =
+    maxPayStroopsOverride !== undefined && String(maxPayStroopsOverride).trim() !== ""
+      ? parsePositiveStroops(maxPayStroopsOverride, "BELL_AGENT_MAX_PAY_STROOPS")
+      : null;
+
+  const localAllowedMerchants = parseAllowlistEnv(
+    overrides.allowedMerchants ?? env.BELL_AGENT_ALLOWED_MERCHANTS,
+  );
+
+  const secret = String(overrides.agentSecret ?? env.BELL_AGENT_SECRET ?? "").trim();
+  let agentKeypair = null;
+  let agentPublicKey = String(overrides.agentPublicKey ?? env.BELL_AGENT_PUBLIC_KEY ?? "").trim() || null;
+
+  if (secret) {
+    if (!/^S[A-Z2-7]{55}$/.test(secret)) {
+      throw new Error("Invalid BELL_AGENT_SECRET format (expected scoped Sub-Card S... secret key, never mnemonic/ML-DSA key)");
+    }
+    agentKeypair = Keypair.fromSecret(secret);
+    agentPublicKey = agentKeypair.publicKey();
+  } else if (agentPublicKey && !ACCOUNT_ID_RE.test(agentPublicKey)) {
+    throw new Error(`Invalid BELL_AGENT_PUBLIC_KEY (expected G... address)`);
+  }
+
+  const baseFee = String(overrides.fee ?? env.BELL_AGENT_FEE ?? "2000000").trim();
+  if (!/^\d+$/.test(baseFee)) {
+    throw new Error("Invalid BELL_AGENT_FEE (must be integer stroops)");
+  }
+
+  return {
+    walletId,
+    network,
+    networkPassphrase,
+    rpcUrl,
+    agentKeypair,
+    agentPublicKey,
+    hasSecret: Boolean(agentKeypair),
+    maxPayXlm: rawMaxXlm,
+    maxPayXlmStroops,
+    maxPayUsdcStroops,
+    maxPayStroops,
+    localAllowedMerchants,
+    baseFee,
+    redact(msg) {
+      return redactSecrets(msg, secret);
+    },
+  };
+}
+
+export function maxCeilingForAsset(config, assetIndex) {
+  if (config.maxPayStroops !== null) return config.maxPayStroops;
+  if (Number(assetIndex) === ASSET_PRIMARY) return config.maxPayUsdcStroops;
+  return config.maxPayXlmStroops;
+}
+
+export function scAddr(addr) {
+  return Address.fromString(addr).toScVal();
+}
+
+export function scU32(val) {
+  return xdr.ScVal.scvU32(Number(val));
+}
+
+export function scI128(val) {
+  const n = BigInt(val);
+  const mask = (1n << 64n) - 1n;
+  return xdr.ScVal.scvI128(
+    new xdr.Int128Parts({
+      hi: xdr.Int64.fromString((n >> 64n).toString()),
+      lo: xdr.Uint64.fromString((n & mask).toString()),
+    }),
+  );
+}
+
+/**
+ * Evaluate local & on-chain pre-flight safety checks before signing any `subcard_pay`.
+ * Never signs or mutates state.
+ */
+export function evaluatePreflightChecks({
+  config,
+  merchant,
+  assetIndex,
+  amountStroops,
+  subcard,
+  vaultStatus,
+  currentLedger,
+  agentPublicKey,
+}) {
+  const checks = [];
+  const errors = [];
+  const amt = BigInt(amountStroops);
+
+  if (!ADDRESS_RE.test(merchant || "")) {
+    errors.push(`Invalid merchant address "${merchant}"`);
+  }
+  if (amt <= 0n) {
+    errors.push(`Payment amount must be positive (got ${amt.toString()} stroops)`);
+  }
+
+  // CRITICAL: Reject if agent keypair IS the Vault owner keypair.
+  if (agentPublicKey && vaultStatus?.owner && vaultStatus.owner === agentPublicKey) {
+    errors.push(
+      "SECURITY_BLOCK: BELL_AGENT_SECRET matches the Vault owner address! Only a scoped Sub-Card holder key may be configured.",
+    );
+  } else if (vaultStatus?.owner) {
+    checks.push({ name: "not_vault_owner", ok: true });
+  }
+
+  // Vault safety state
+  if (vaultStatus) {
+    if (vaultStatus.duress) {
+      errors.push("VAULT_DURESS_LOCKED: Bound Bell Wallet is in emergency duress lock.");
+    } else if (vaultStatus.frozen) {
+      errors.push("VAULT_FROZEN: Bound Bell Wallet is frozen.");
+    } else {
+      checks.push({ name: "vault_unlocked", ok: true });
+    }
+    if (Number(vaultStatus.mode) === 1 && Number(vaultStatus.phase) !== 0) {
+      errors.push(`VAULT_NOT_ACTIVE: Shielded wallet is in phase ${vaultStatus.phase} (must be Active=0).`);
+    }
+    if (Number(vaultStatus.mode) === 1 && Number(vaultStatus.threshold ?? 1) > 1) {
+      errors.push(
+        `MULTISIG_ACTIVE: Shielded wallet has guardian threshold ${vaultStatus.threshold} > 1 (subcard_pay requires solo mode).`,
+      );
+    } else if (vaultStatus.threshold !== undefined) {
+      checks.push({ name: "solo_mode", ok: true });
+    }
+  }
+
+  // Local safety ceiling
+  const ceiling = maxCeilingForAsset(config, assetIndex);
+  if (amt > ceiling) {
+    errors.push(
+      `SAFETY_CEILING_EXCEEDED: Requested ${stroopsToDecimal(amt)} ${assetSymbol(assetIndex)} (${amt} stroops) exceeds local ceiling ${stroopsToDecimal(ceiling)} ${assetSymbol(assetIndex)} (${ceiling} stroops).`,
+    );
+  } else {
+    checks.push({
+      name: "local_ceiling",
+      ok: true,
+      maxStroops: ceiling.toString(),
+      requestedStroops: amt.toString(),
+    });
+  }
+
+  // Local merchant allowlist
+  if (config.localAllowedMerchants.length > 0) {
+    if (!config.localAllowedMerchants.includes(merchant)) {
+      errors.push(
+        `MERCHANT_NOT_ALLOWED_LOCAL: Merchant ${merchant} is not in BELL_AGENT_ALLOWED_MERCHANTS.`,
+      );
+    } else {
+      checks.push({ name: "local_merchant_allowlist", ok: true });
+    }
+  }
+
+  // On-chain Sub-Card checks
+  if (!subcard) {
+    errors.push("SUBCARD_NOT_FOUND: No Sub-Card is registered for this agent key on the bound vault.");
+  } else {
+    if (!subcard.enabled) {
+      errors.push("SUBCARD_DISABLED: Sub-Card is disabled or revoked on-chain.");
+    } else {
+      checks.push({ name: "subcard_enabled", ok: true });
+    }
+
+    const onChainMerchants = subcard.allowedRecipients || [];
+    if (onChainMerchants.length > 0) {
+      if (!onChainMerchants.includes(merchant)) {
+        errors.push(
+          `MERCHANT_NOT_WHITELISTED: Merchant ${merchant} is not in the on-chain Sub-Card allowed_recipients whitelist.`,
+        );
+      } else {
+        checks.push({ name: "onchain_merchant_whitelist", ok: true });
+      }
+    } else {
+      checks.push({ name: "onchain_merchant_whitelist", ok: true, unrestricted: true });
+    }
+
+    const refLedger = Number(currentLedger ?? vaultStatus?.ledger ?? 0);
+    const remaining = BigInt(subcard.remainingStroops ?? 0n);
+    if (amt > remaining) {
+      errors.push(
+        `SUBCARD_BUDGET_EXCEEDED: Requested ${amt} stroops exceeds remaining Sub-Card budget (${remaining} stroops at ledger ${refLedger}).`,
+      );
+    } else {
+      checks.push({
+        name: "subcard_budget",
+        ok: true,
+        remainingStroops: remaining.toString(),
+      });
+    }
+  }
+
+  return {
+    ok: errors.length === 0,
+    checks,
+    errors,
+    ceilingStroops: ceiling.toString(),
+  };
+}
+
+function normalizeSubCard(raw, currentLedger) {
+  if (!raw) return null;
+  const limit = BigInt(raw.limit ?? 0);
+  const windowLedgers = Number(raw.window_ledgers ?? 0);
+  const startLedger = Number(raw.start_ledger ?? 0);
+  const rawSpent = BigInt(raw.spent ?? 0);
+  const spentEpoch = Number(raw.spent_epoch ?? 0);
+  const allowedRecipients = Array.isArray(raw.allowed_recipients)
+    ? raw.allowed_recipients.map((a) => String(a))
+    : [];
+  const enabled = Boolean(raw.enabled);
+  const epoch = currentLedger ? budgetEpoch(currentLedger, startLedger, windowLedgers) : spentEpoch;
+  const effectiveSpent = epoch === spentEpoch ? rawSpent : 0n;
+  const remaining = limit > effectiveSpent ? limit - effectiveSpent : 0n;
+  const windowResetsAt = windowLedgers > 0 ? startLedger + (epoch + 1) * windowLedgers : null;
+
+  return {
+    enabled,
+    limitStroops: limit.toString(),
+    limitDisplay: stroopsToDecimal(limit),
+    spentStroops: effectiveSpent.toString(),
+    spentDisplay: stroopsToDecimal(effectiveSpent),
+    remainingStroops: remaining.toString(),
+    remainingDisplay: stroopsToDecimal(remaining),
+    windowLedgers,
+    startLedger,
+    spentEpoch,
+    currentEpoch: epoch,
+    windowResetsAtLedger: windowResetsAt,
+    allowedRecipients,
+  };
+}
+
+function normalizeVaultStatus(raw) {
+  if (!raw) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === "bigint") out[k] = v.toString();
+    else if (v instanceof Uint8Array) out[k] = Buffer.from(v).toString("hex");
+    else out[k] = v;
+  }
+  return out;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Create a scoped Bell Agent Soroban client.
+ */
+export function createBellAgentClient(config, deps = {}) {
+  const rpcServer = deps.rpcServer || new rpc.Server(config.rpcUrl);
+  const fetchImpl = deps.fetch || globalThis.fetch;
+
+  async function simulateRead(method, args = []) {
+    const reader = new Account(DUMMY_READER_ACCOUNT, "0");
+    const tx = new TransactionBuilder(reader, {
+      fee: "100000",
+      networkPassphrase: config.networkPassphrase,
+    })
+      .addOperation(new Contract(config.walletId).call(method, ...args))
+      .setTimeout(30)
+      .build();
+    const sim = await rpcServer.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(sim)) {
+      throw new Error(config.redact(`Simulation error calling ${method}: ${sim.error}`));
+    }
+    if (!sim.result?.retval) return null;
+    return scValToNative(sim.result.retval);
+  }
+
+  async function getLatestLedger() {
+    const res = await rpcServer.getLatestLedger();
+    return Number(res.sequence || 0);
+  }
+
+  async function getVaultStatus() {
+    const raw = await simulateRead("status");
+    return normalizeVaultStatus(raw);
+  }
+
+  async function getSubCard(holderAddress = config.agentPublicKey, currentLedger = 0) {
+    if (!holderAddress) {
+      throw new Error("No agent public key configured (set BELL_AGENT_SECRET or BELL_AGENT_PUBLIC_KEY)");
+    }
+    const raw = await simulateRead("get_subcard", [scAddr(holderAddress)]);
+    return normalizeSubCard(raw, currentLedger);
+  }
+
+  async function getXlmBalance(accountId = config.agentPublicKey) {
+    if (!accountId) return null;
+    try {
+      const horizonBase =
+        config.network === "mainnet"
+          ? "https://horizon.stellar.org"
+          : "https://horizon-testnet.stellar.org";
+      const res = await fetchImpl(`${horizonBase}/accounts/${encodeURIComponent(accountId)}`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.status === 404) return "0.00";
+      if (!res.ok) return null;
+      const json = await res.json();
+      const native = (json.balances || []).find((b) => b.asset_type === "native");
+      return native ? String(native.balance) : "0.00";
+    } catch {
+      return null;
+    }
+  }
+
+  async function getStatus() {
+    const [latestLedger, vaultStatus, xlmBalance] = await Promise.all([
+      getLatestLedger().catch(() => 0),
+      getVaultStatus().catch((err) => ({ error: config.redact(err.message) })),
+      getXlmBalance().catch(() => null),
+    ]);
+    const refLedger = latestLedger || Number(vaultStatus?.ledger || 0);
+    let subcard = null;
+    let subcardError = null;
+    if (config.agentPublicKey) {
+      try {
+        subcard = await getSubCard(config.agentPublicKey, refLedger);
+      } catch (err) {
+        subcardError = config.redact(err.message);
+      }
+    }
+
+    const ownerCollision = Boolean(
+      config.agentPublicKey && vaultStatus?.owner && vaultStatus.owner === config.agentPublicKey,
+    );
+
+    return {
+      ok: !ownerCollision,
+      agentPublicKey: config.agentPublicKey,
+      hasSigningKey: config.hasSecret,
+      ownerKeyCollision: ownerCollision,
+      walletId: config.walletId,
+      network: config.network,
+      rpcUrl: config.rpcUrl,
+      latestLedger: refLedger,
+      agentGasBalanceXlm: xlmBalance,
+      safetyCeiling: {
+        maxPayXlm: config.maxPayXlm,
+        maxPayXlmStroops: config.maxPayXlmStroops.toString(),
+        maxPayUsdcStroops: config.maxPayUsdcStroops.toString(),
+        localAllowedMerchants: config.localAllowedMerchants,
+      },
+      vault: vaultStatus?.error
+        ? { error: vaultStatus.error }
+        : {
+            mode: vaultStatus?.mode,
+            phase: vaultStatus?.phase,
+            threshold: vaultStatus?.threshold !== undefined ? Number(vaultStatus.threshold) : null,
+            frozen: Boolean(vaultStatus?.frozen),
+            duress: Boolean(vaultStatus?.duress),
+            balancePrimaryStroops: vaultStatus?.balance_primary ?? null,
+            balanceXlmStroops: vaultStatus?.balance_xlm ?? null,
+            owner: vaultStatus?.owner ?? null,
+          },
+      subcard,
+      subcardError,
+    };
+  }
+
+  async function paySubCard({ merchant, asset = "XLM", amountStroops, amountDisplay, dryRun = false }) {
+    const assetIndex = resolveAssetIndex(asset);
+    const amt =
+      amountStroops !== undefined && amountStroops !== null
+        ? parsePositiveStroops(amountStroops, "amountStroops")
+        : decimalToStroops(amountDisplay);
+
+    if (!config.agentPublicKey) {
+      throw new Error("BELL_AGENT_SECRET (or BELL_AGENT_PUBLIC_KEY for dry-run) is required");
+    }
+
+    const [vaultStatus, latestLedger] = await Promise.all([
+      getVaultStatus(),
+      getLatestLedger().catch(() => 0),
+    ]);
+    const refLedger = latestLedger || Number(vaultStatus?.ledger || 0);
+    const subcard = await getSubCard(config.agentPublicKey, refLedger);
+
+    const preflight = evaluatePreflightChecks({
+      config,
+      merchant,
+      assetIndex,
+      amountStroops: amt,
+      subcard,
+      vaultStatus,
+      currentLedger: refLedger,
+      agentPublicKey: config.agentPublicKey,
+    });
+
+    if (!preflight.ok) {
+      const err = new Error(config.redact(preflight.errors.join(" | ")));
+      err.code = "PREFLIGHT_REJECTED";
+      err.preflight = preflight;
+      throw err;
+    }
+
+    if (dryRun) {
+      return {
+        ok: true,
+        dryRun: true,
+        walletId: config.walletId,
+        agentPublicKey: config.agentPublicKey,
+        merchant,
+        asset: assetSymbol(assetIndex),
+        assetIndex,
+        amountStroops: amt.toString(),
+        amountDisplay: `${stroopsToDecimal(amt)} ${assetSymbol(assetIndex)}`,
+        preflight,
+        subcardBefore: subcard,
+      };
+    }
+
+    if (!config.agentKeypair) {
+      throw new Error("BELL_AGENT_SECRET is required to sign and submit subcard_pay");
+    }
+
+    // Custom submit hook (useful for testing)
+    if (deps.submitSubcardPay) {
+      const res = await deps.submitSubcardPay({
+        walletId: config.walletId,
+        holder: config.agentPublicKey,
+        merchant,
+        assetIndex,
+        amountStroops: amt,
+      });
+      return {
+        ok: true,
+        dryRun: false,
+        walletId: config.walletId,
+        agentPublicKey: config.agentPublicKey,
+        merchant,
+        asset: assetSymbol(assetIndex),
+        assetIndex,
+        amountStroops: amt.toString(),
+        amountDisplay: `${stroopsToDecimal(amt)} ${assetSymbol(assetIndex)}`,
+        preflight,
+        txHash: res.txHash,
+        ledger: res.ledger ?? null,
+        explorerUrl:
+          config.network === "testnet"
+            ? `https://stellar.expert/explorer/testnet/tx/${res.txHash}`
+            : `https://stellar.expert/explorer/public/tx/${res.txHash}`,
+      };
+    }
+
+    const account = await rpcServer.getAccount(config.agentPublicKey);
+    const built = new TransactionBuilder(account, {
+      fee: config.baseFee,
+      networkPassphrase: config.networkPassphrase,
+    })
+      .addOperation(
+        new Contract(config.walletId).call(
+          "subcard_pay",
+          scAddr(config.agentPublicKey),
+          scAddr(merchant),
+          scU32(assetIndex),
+          scI128(amt),
+        ),
+      )
+      .setTimeout(180)
+      .build();
+
+    const sim = await rpcServer.simulateTransaction(built);
+    if (rpc.Api.isSimulationError(sim)) {
+      throw new Error(config.redact(`subcard_pay simulation reverted: ${sim.error}`));
+    }
+
+    const prepared = rpc.assembleTransaction(built, sim).build();
+    prepared.sign(config.agentKeypair);
+
+    let sent = await rpcServer.sendTransaction(prepared);
+    for (let i = 0; i < 4 && sent.status === "TRY_AGAIN_LATER"; i += 1) {
+      await sleep(1200);
+      sent = await rpcServer.sendTransaction(prepared);
+    }
+    if (sent.status === "ERROR" || sent.status === "DUPLICATE") {
+      throw new Error(config.redact(`Soroban sendTransaction failed: ${sent.status}`));
+    }
+
+    for (let i = 0; i < 40; i += 1) {
+      await sleep(1500);
+      const got = await rpcServer.getTransaction(sent.hash);
+      if (got.status === "SUCCESS") {
+        return {
+          ok: true,
+          dryRun: false,
+          walletId: config.walletId,
+          agentPublicKey: config.agentPublicKey,
+          merchant,
+          asset: assetSymbol(assetIndex),
+          assetIndex,
+          amountStroops: amt.toString(),
+          amountDisplay: `${stroopsToDecimal(amt)} ${assetSymbol(assetIndex)}`,
+          preflight,
+          txHash: sent.hash,
+          ledger: got.ledger ?? null,
+          explorerUrl:
+            config.network === "testnet"
+              ? `https://stellar.expert/explorer/testnet/tx/${sent.hash}`
+              : `https://stellar.expert/explorer/public/tx/${sent.hash}`,
+        };
+      }
+      if (got.status === "FAILED") {
+        throw new Error(config.redact(`subcard_pay failed on-chain (${sent.hash})`));
+      }
+    }
+    throw new Error(config.redact(`subcard_pay confirmation timeout (${sent.hash})`));
+  }
+
+  /**
+   * Fetch a URL; if HTTP 402 is returned, parse the x402 invoice, run safety checks,
+   * and (only when `autoPay` is true) pay via `subcard_pay` and retry with payment proof headers.
+   */
+  async function fetchX402({ url, method = "GET", headers = {}, body, autoPay = false, dryRun = false }) {
+    const parsedUrl = new URL(url);
+    if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+      throw new Error(`Unsupported URL protocol: ${parsedUrl.protocol}`);
+    }
+
+    const baseHeaders = { ...headers };
+    const reqMethod = String(method || "GET").toUpperCase();
+    let reqBody;
+    if (body !== undefined && reqMethod !== "GET" && reqMethod !== "HEAD") {
+      reqBody = typeof body === "string" ? body : JSON.stringify(body);
+      if (!baseHeaders["content-type"] && !baseHeaders["Content-Type"]) {
+        baseHeaders["content-type"] = "application/json";
+      }
+    }
+
+    const first = await fetchImpl(url, {
+      method: reqMethod,
+      headers: baseHeaders,
+      ...(reqBody !== undefined ? { body: reqBody } : {}),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const firstText = await first.text();
+    let firstJson = null;
+    try {
+      firstJson = JSON.parse(firstText);
+    } catch {}
+
+    if (first.status !== 402) {
+      return {
+        ok: first.ok,
+        status: first.status,
+        paid: false,
+        data: firstJson ?? firstText,
+        headers: Object.fromEntries(first.headers.entries()),
+      };
+    }
+
+    const invoice = parseX402Challenge(first.status, first.headers, firstJson);
+    if (!invoice) {
+      throw new Error("Received HTTP 402 but could not parse a valid Stellar x402 invoice");
+    }
+
+    if (!autoPay) {
+      return {
+        ok: false,
+        status: 402,
+        paid: false,
+        paymentRequired: true,
+        invoice,
+        message:
+          "HTTP 402 Payment Required. Re-run with auto_pay=true after reviewing invoice amount and merchant.",
+      };
+    }
+
+    // CRITICAL: Block cross-network spending (e.g. Mainnet agent receiving a Testnet 402 invoice).
+    const invoiceNet = normalizeX402Network(invoice.network);
+    if (!invoiceNet || invoiceNet !== config.network) {
+      const err = new Error(
+        `NETWORK_MISMATCH: Invoice requests network "${invoice.network}", but agent is configured for "${config.network}". Refusing to pay.`,
+      );
+      err.code = "NETWORK_MISMATCH";
+      throw err;
+    }
+
+    const payment = await paySubCard({
+      merchant: invoice.payTo,
+      asset: invoice.asset,
+      amountStroops: invoice.amountStroops,
+      dryRun,
+    });
+
+    if (dryRun) {
+      return {
+        ok: true,
+        status: 402,
+        paid: false,
+        dryRun: true,
+        invoice,
+        payment,
+      };
+    }
+
+    const proofHeaders = buildX402PaymentHeaders({
+      txHash: payment.txHash,
+      payTo: invoice.payTo,
+      amountStroops: invoice.amountStroops,
+      asset: invoice.asset,
+      network: invoice.network || `stellar-${config.network}`,
+      walletId: config.walletId,
+      scheme: invoice.scheme,
+    });
+
+    // Use a brand-new timeout signal after on-chain settlement, and block redirects so proof headers never leak.
+    const second = await fetchImpl(url, {
+      method: reqMethod,
+      headers: {
+        ...baseHeaders,
+        ...proofHeaders,
+      },
+      ...(reqBody !== undefined ? { body: reqBody } : {}),
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
+    const secondText = await second.text();
+    let secondJson = null;
+    try {
+      secondJson = JSON.parse(secondText);
+    } catch {}
+
+    return {
+      ok: second.ok,
+      status: second.status,
+      paid: second.ok,
+      txHash: payment.txHash,
+      explorerUrl: payment.explorerUrl,
+      paymentReceiptHeader: second.headers.get("x-payment-receipt") || null,
+      invoice,
+      payment,
+      data: secondJson ?? secondText,
+    };
+  }
+
+  return {
+    config,
+    getLatestLedger,
+    getVaultStatus,
+    getSubCard,
+    getXlmBalance,
+    getStatus,
+    paySubCard,
+    fetchX402,
+  };
+}
+
+/**
+ * Parse an HTTP 402 response from JSON body (`accepts[0]`) or `WWW-Authenticate: x402 ...`.
+ * Compatible with `bell-vault/services/relayer/server.mjs` and standard x402 v1.
+ */
+export function parseX402Challenge(status, headers, jsonBody) {
+  if (Number(status) !== 402) return null;
+
+  const accepts = jsonBody?.accepts;
+  if (Array.isArray(accepts) && accepts.length > 0) {
+    const pick =
+      accepts.find((a) => String(a?.scheme || "").includes("stellar")) || accepts[0];
+    const payTo = String(pick.payTo || pick.recipient || "").trim();
+    const amountStroops = String(
+      pick.amountStroops ?? pick.maxAmountRequired ?? pick.amount ?? "",
+    ).trim();
+    if (ADDRESS_RE.test(payTo) && /^\d+$/.test(amountStroops) && BigInt(amountStroops) > 0n) {
+      return {
+        x402Version: Number(jsonBody?.x402Version || 1),
+        scheme: String(pick.scheme || "stellar-subcard-x402"),
+        network: String(pick.network || "stellar-testnet"),
+        asset: String(pick.asset || "XLM").toUpperCase(),
+        amountStroops,
+        amountDisplay:
+          String(pick.amountDisplay || `${stroopsToDecimal(amountStroops)} ${String(pick.asset || "XLM").toUpperCase()}`),
+        payTo,
+        resource: pick.resource || null,
+        description: pick.description || null,
+        maxTimeoutSeconds: Number(pick.maxTimeoutSeconds || 180),
+      };
+    }
+  }
+
+  // Fallback: parse `WWW-Authenticate: x402 realm="...", network="...", payTo="G...", amount="10000000"`
+  const wwwAuth =
+    typeof headers?.get === "function"
+      ? headers.get("www-authenticate")
+      : headers?.["www-authenticate"] || headers?.["WWW-Authenticate"];
+  if (wwwAuth && /x402/i.test(String(wwwAuth))) {
+    const kv = {};
+    for (const m of String(wwwAuth).matchAll(/(\w+)="([^"]*)"/g)) {
+      kv[m[1]] = m[2];
+    }
+    const payTo = String(kv.payTo || "").trim();
+    const amountStroops = String(kv.amount || "").trim();
+    if (ADDRESS_RE.test(payTo) && /^\d+$/.test(amountStroops) && BigInt(amountStroops) > 0n) {
+      const asset = String(kv.asset || "XLM").toUpperCase();
+      return {
+        x402Version: 1,
+        scheme: "stellar-subcard-x402",
+        network: String(kv.network || "stellar-testnet"),
+        asset,
+        amountStroops,
+        amountDisplay: `${stroopsToDecimal(amountStroops)} ${asset}`,
+        payTo,
+        resource: kv.realm || null,
+        description: null,
+        maxTimeoutSeconds: 180,
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Build both `X-Payment-Tx` (Bell Vault relayer native) and `X-PAYMENT` (x402 v1 base64 JSON).
+ */
+export function buildX402PaymentHeaders({
+  txHash,
+  payTo,
+  amountStroops,
+  asset = "XLM",
+  network = "stellar-testnet",
+  walletId,
+  scheme = "stellar-subcard-x402",
+}) {
+  const cleanHash = String(txHash || "").trim().toLowerCase();
+  if (!TX_HASH_RE.test(cleanHash)) {
+    throw new Error(`Invalid txHash for x402 payment header: "${txHash}"`);
+  }
+  const envelope = {
+    x402Version: 1,
+    scheme,
+    network,
+    payload: {
+      txHash: cleanHash,
+      payTo,
+      amountStroops: String(amountStroops),
+      asset: String(asset).toUpperCase(),
+      ...(walletId ? { walletId } : {}),
+    },
+  };
+  return {
+    "X-Payment-Tx": cleanHash,
+    "X-PAYMENT": Buffer.from(JSON.stringify(envelope), "utf8").toString("base64"),
+  };
+}
+
+/**
+ * Generate ready-to-paste MCP configuration JSON for Claude Desktop / Cursor / Antigravity.
+ * NEVER embeds real secret values — always uses safe placeholders.
+ */
+export function buildMcpConfig({
+  walletId = DEFAULT_WALLET_ID,
+  network = "testnet",
+  rpcUrl,
+  maxPayXlm = DEFAULT_MAX_PAY_XLM,
+  allowedMerchants = [],
+  serverPath = "packages/bell-agent-mcp/src/mcp-server.mjs",
+  client = "generic",
+} = {}) {
+  const resolved = resolveNetwork(network, undefined, rpcUrl);
+  const env = {
+    BELL_WALLET_ID: CONTRACT_ID_RE.test(walletId) ? walletId : "<C..._BELL_WALLET_ID>",
+    BELL_AGENT_SECRET: "<S..._SCOPED_SUBCARD_HOLDER_KEY_ONLY>",
+    BELL_NETWORK: resolved.network,
+    BELL_RPC_URL: resolved.rpcUrl,
+    BELL_AGENT_MAX_PAY_XLM: String(maxPayXlm || DEFAULT_MAX_PAY_XLM),
+  };
+  if (Array.isArray(allowedMerchants) && allowedMerchants.length > 0) {
+    env.BELL_AGENT_ALLOWED_MERCHANTS = allowedMerchants.join(",");
+  }
+
+  return {
+    client,
+    securityWarning:
+      "Use ONLY a scoped Sub-Card holder key (BELL_AGENT_SECRET). NEVER insert your Vault owner secret, ML-DSA-44 key, or 12/24-word mnemonic.",
+    mcpServers: {
+      "bell-agent-wallet": {
+        command: "node",
+        args: [serverPath],
+        env,
+      },
+    },
+  };
+}
+
+/**
+ * Helper to verify a Soroban transaction paid `>= requiredStroops` of `asset` to `payTo`.
+ * CAP-67 safe: tracks `classicPaid` and `eventPaid` separately so a classic native XLM payment
+ * that ALSO emits a SAC `transfer` event is NEVER double-counted.
+ * Sub-Card binding: binds `subcard_paid` events to real SAC `transfer` outflows from the
+ * same emitting wallet contract ID (`transfer.from === subcard_paid.walletId`).
+ */
+export function extractPaidStroopsFromTx(
+  tx,
+  payTo,
+  { asset = "XLM", assetContractId, networkPassphrase = Networks.TESTNET, allowedWalletIds } = {},
+) {
+  const assetUpper = String(asset || "XLM").toUpperCase();
+  const expectedSac =
+    assetContractId ||
+    (assetUpper === "XLM" ? Asset.native().contractId(networkPassphrase) : null);
+  const walletAllowSet =
+    Array.isArray(allowedWalletIds) && allowedWalletIds.length > 0
+      ? new Set(allowedWalletIds)
+      : null;
+
+  let classicPaid = 0n;
+  let eventPaid = 0n;
+  const sacByFrom = new Map();
+  const subcardEventsByWallet = new Map();
+  let subcardMeta = null;
+
+  // 1) Classic native XLM payment operations in envelopeXdr
+  if (assetUpper === "XLM" && tx?.envelopeXdr) {
+    try {
+      const parsed = TransactionBuilder.fromXDR(tx.envelopeXdr, networkPassphrase);
+      const inner = parsed?.innerTransaction || parsed;
+      const txSource = inner?.source || "";
+      for (const op of inner?.operations || []) {
+        const opSource = op.source || txSource;
+        if (
+          op.type === "payment" &&
+          op.destination === payTo &&
+          opSource !== payTo &&
+          op.asset?.isNative?.()
+        ) {
+          classicPaid += decimalToStroops(op.amount);
+        }
+      }
+    } catch {}
+  }
+
+  // 2) Authoritative Soroban contract events (SAC `transfer` + bound `subcard_paid` metadata)
+  const eventGroups = tx?.events?.contractEventsXdr || [];
+  for (const group of eventGroups) {
+    const list = Array.isArray(group) ? group : [group];
+    for (const ev of list) {
+      try {
+        if (ev?.type?.name !== "contract") continue;
+        const cidRaw = ev.contractId?.value ?? ev.contractId;
+        if (!cidRaw) continue;
+        const contractId = StrKey.encodeContract(Buffer.from(cidRaw));
+        const v0 = ev.body?.v0 ?? (typeof ev.body?.value === "function" ? ev.body.value() : ev.body?.value);
+        const topics = v0?.topics || [];
+        if (topics.length === 0) continue;
+        const eventName = scValToNative(topics[0]);
+
+        if (eventName === "subcard_paid") {
+          if (walletAllowSet && !walletAllowSet.has(contractId)) continue;
+          const data = scValToNative(v0.data);
+          // `SubCardPaid` uses data_format="vec": [holder, to, asset, amount]
+          if (Array.isArray(data) && data.length >= 4 && String(data[1]) === payTo) {
+            const evAmt = BigInt(data[3] ?? 0);
+            if (evAmt > 0n) {
+              subcardEventsByWallet.set(
+                contractId,
+                (subcardEventsByWallet.get(contractId) || 0n) + evAmt,
+              );
+              subcardMeta = {
+                walletId: contractId,
+                holder: String(data[0]),
+                to: String(data[1]),
+                assetIndex: Number(data[2]),
+                amountStroops: evAmt.toString(),
+              };
+            }
+          }
+          continue;
+        }
+
+        if (eventName === "transfer" && expectedSac && contractId === expectedSac && topics.length >= 3) {
+          const fromAddr = String(scValToNative(topics[1]));
+          const toAddr = String(scValToNative(topics[2]));
+          if (toAddr !== payTo || fromAddr === payTo) continue;
+          const rawData = scValToNative(v0.data);
+          const amt =
+            typeof rawData === "bigint"
+              ? rawData
+              : rawData && typeof rawData === "object" && typeof rawData.amount === "bigint"
+                ? rawData.amount
+                : 0n;
+          if (amt > 0n) {
+            eventPaid += amt;
+            sacByFrom.set(fromAddr, (sacByFrom.get(fromAddr) || 0n) + amt);
+          }
+        }
+      } catch {}
+    }
+  }
+
+  // Bind `subcard_paid` strictly to real SAC transfers from the SAME wallet contract ID.
+  let subcardPaidStroops = 0n;
+  for (const [walletId, evSum] of subcardEventsByWallet.entries()) {
+    const sacSum = sacByFrom.get(walletId) || 0n;
+    const attributed = sacSum < evSum ? sacSum : evSum;
+    subcardPaidStroops += attributed;
+  }
+
+  // Never sum classicPaid + eventPaid (CAP-67 emits SAC transfer events for classic XLM payments).
+  const totalPaid = eventPaid > 0n ? eventPaid : classicPaid;
+  const hasSubcardEvent = subcardPaidStroops > 0n;
+
+  return { totalPaid, classicPaid, eventPaid, subcardPaidStroops, hasSubcardEvent, subcardMeta };
+}

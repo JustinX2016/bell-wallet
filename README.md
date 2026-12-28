@@ -1,10 +1,12 @@
-# Bell Wallet (`v4.4.0`) — The Guarded Stellar Wallet
+# Bell Wallet (`v4.5.0`) — The Guarded Stellar Wallet
 
 **Open-source, non-custodial Stellar wallet combining everyday Mainnet & Testnet Checking (`G…`) with an opt-in Soroban Protocol 30 Quantum Vault (`C…`) — English Default + full EN/VI support — sibling product to [Bell Vault](https://github.com/JustinX2016/bell-vault).**
 
 - **Product Homepage**: https://bell.astroteam.site/wallet/
-- **Chrome / Brave / Edge Extension (`v4.4.0` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.4.0` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.4.0-cws.zip)
+- **Chrome / Brave / Edge Extension (`v4.5.0` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.5.0` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.5.0-cws.zip)
 - **Web App & Pro Vault Portal (Offline PWA)**: https://bell.astroteam.site/wallet/app/
+- **Bell Legacy Heir Claim Portal**: https://bell.astroteam.site/wallet/claim.html
+- **Bell Agent Wallet (`x402` / MCP Sub-Card Toolkit)**: [`packages/bell-agent-mcp/`](./packages/bell-agent-mcp)
 - **0-Gas Passkey Signer Bridge (FIDO2 P-256 + WebCrypto PoP)**: https://bell.astroteam.site/wallet/p.html
 - **Mobile Native (`mobile/`)**: *Frozen / Coming Soon — use the Chrome Extension MV3 or Offline Web PWA while shared native plugins are developed.*
 - **Documentation**: [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) · [`docs/PRIVACY.md`](./docs/PRIVACY.md) · [`docs/CHROME_WEB_STORE_LISTING.md`](./docs/CHROME_WEB_STORE_LISTING.md) · [`docs/DORAHACKS_SUBMISSION.md`](./docs/DORAHACKS_SUBMISSION.md)
@@ -43,19 +45,44 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 - x402: in-flight hash marking (no TOCTOU), every redeemed hash persisted (no 500-entry slice), 1.0 XLM base fee.
 
 > [!IMPORTANT]
-> **On-chain status (2026-12-26)**: the hardened wasm is now live on Testnet.
-> - Reference vault [`CDKJLBESP3BZFXWAP4TWW3UBFX2VOWE7GSM6BM2N2F2Y44ZXGOJAQB7K`](https://stellar.expert/explorer/testnet/contract/CDKJLBESP3BZFXWAP4TWW3UBFX2VOWE7GSM6BM2N2F2Y44ZXGOJAQB7K) runs wasm `8dcc4d85…` (`56,715 bytes`, spec-shaken by `stellar-cli 30.1.0`).
-> - Shared yield adapter [`CCFLU4YXKQ3C7ZPKJOAFTMRD4P7BQCIKOCOIJ73KI6OXTRTDEKDMXZYE`](https://stellar.expert/explorer/testnet/contract/CCFLU4YXKQ3C7ZPKJOAFTMRD4P7BQCIKOCOIJ73KI6OXTRTDEKDMXZYE).
+> **On-chain status (2026-12-28 · `v4.5.0`)**: the `v4.5.0` contracts (Vault Swap, Undo Send, Duress Key, plus all `v4.0.1` hardening) are live on Testnet.
+> - Reference vault [`CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2`](https://stellar.expert/explorer/testnet/contract/CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2) runs wasm `79bcb8d9…` (`59,021 bytes`, `stellar-cli 30.1.0`).
+> - Swap router [`CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR`](https://stellar.expert/explorer/testnet/contract/CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR) runs wasm `7e7d9832…` (`7,394 bytes`).
+> - Shared yield adapter [`CB5OTM5CDXHPX5YQGMO6ESHKWI6LWBS2CQMGAAAZ5WE3HOOYBBPJEO6F`](https://stellar.expert/explorer/testnet/contract/CB5OTM5CDXHPX5YQGMO6ESHKWI6LWBS2CQMGAAAZ5WE3HOOYBBPJEO6F) runs wasm `2e4464f9…` (`3,828 bytes`).
 > - `web/config.js`, `extension/config.js` and `mobile/www/config.js` all point at these IDs; deploy with `npm run deploy:v4`.
-> - The previous v4.0.0 vault (`CA4X4LFY…`) is superseded and kept only for the historical tx record below.
+> - Previous `v4.1.0`/`v4.4.0` vault (`CDKJLBES…`) and `v4.0.0` vault (`CA4X4LFY…`) are superseded.
 >
 > A first deploy attempt surfaced a real bug — `yield_deposit` pushed tokens straight into the adapter, which the per-depositor ledger then refused to release (`insufficient_deposit`). `yield_deposit` now invokes the adapter's `deposit` entry point with a flat `InvokerContractAuthEntry` for the nested `token.transfer`, and verifies its own balance delta (`deposit_delta`). The unit-test mock pool now mirrors the real ledger so this class of bug fails CI.
 
 ---
 
-## What's New in `v4.4.0`
+## What's New in `v4.5.0`
 
-> **Client-only patch — no contract change.** The deployed wasm (`8dcc4d85…`, `56,715 bytes`), the reference contract ID and every transaction hash below are byte-identical to the `v4.1.0` deployment: nothing was redeployed, re-initialized or migrated, and no vault needs migrating. Sections §1–§3 are the `v4.1.0` feature set, unchanged.
+- **Atomic Vault Swap (`contracts/bell_swap_router` + `swap_vault`)**: Standalone constant-product AMM router linked via `set_swap_router`. Executes swaps directly from Quantum Vault (`C…`) with zero lingering token allowance (`authorize_token_transfer`), post-swap balance-delta checks (`in_after`, `received_out`), mandatory `min_out > 0` & `deadline_ledger`, `PASSKEY_POLICY_REQUIRED_2FA` enforcement (`ACT_PASSKEY_SWAP`), Shield solo/Active/daily-cap checks, and `PendingSend` reservation guard.
+- **On-Chain Undo Send (`set_undo_delay`, `pending_send`, `cancel_pending_send`, `execute_pending_send`)**: Configurable cancellation window up to `720` ledgers (`~1h`). Queued sends reserve funds across all spending paths and CAP-46 `__check_auth` contexts in both Shield and Standard modes, refund strictly within the same budget window, and auto-clean on freeze, duress lock, shield disable, inheritance abort, or instant exit.
+- **Zero-Privilege Duress Key & Travel Mode (`set_duress_key`, `duress_lock_by_key`)**: Optional zero-privilege key that can freeze the vault even under 2-of-3 Guardian multisig without exposing owner/PQ keys (encrypted `secondarySlot` — zero `duressHash` in storage). Travel Mode clamps XLM/USDC daily caps and enables undo delay with exact snapshot restore.
+- **Bell Legacy Heir Claim Portal (`web/claim.html` + `bell-claimkit-enc-v1`)**: Standalone zero-CDN, zero-`innerHTML` portal supporting plaintext and AES-256-GCM passphrase-encrypted ClaimKits (AAD-bound to `walletId` + Merkle `root`), live proof verification, permissionless yield unwind, and vested drip claims.
+- **Bell Agent Wallet (`packages/bell-agent-mcp/`)**: Zero-dependency MCP stdio server (`2024-11-05` & `2025-03-26`), autonomous HTTP `402` (`x402`) client settling via scoped on-chain `subcard_pay`, merchant verification middleware with atomic TOCTOU lock & HTTP `409` anti-replay, and developer CLI (`bell-agent`).
+
+### Bell Agent Wallet Quickstart (`packages/bell-agent-mcp/`)
+
+```bash
+# Generate safe MCP client config (Claude Desktop / Cursor / Antigravity)
+node packages/bell-agent-mcp/src/cli.mjs mcp-config --client claude-desktop
+
+# Probe live v4.5.0 Quantum Vault status
+$env:BELL_WALLET_ID='CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2'
+node packages/bell-agent-mcp/src/cli.mjs status
+
+# Run MCP + x402 unit tests (7/7 PASS)
+node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs
+```
+
+---
+
+## Previous Release Highlights (`v4.4.0`)
+
+> Earlier `v4.4.0` client patch (signer hydration, deposit reliability, Aurora uplift) — retained and extended in `v4.5.0`.
 
 ### 0. Client Patch — Signer Hydration & Deposit Reliability
 - **Deposits could never reach the chain (P0)**: the popup reached the signing step with an empty `ownerSecret` (the service worker sanitizes secrets out of payloads, and `syncBackgroundSession` rewrote a missing one as `""`), so `Keypair.fromSecret("")` threw and a deposit silently died before broadcast. Signing now goes through one `ownerKeypair()` helper: use `state.ownerSecret` when present, else request the active wallet's key from the service worker over a new popup-gated `EXT_GET_SESSION_SECRET` message (the same `isTrustedExtensionSender` check as `EXT_GET_SIGNING_SECRET`, one wallet only, never logged, never written to `chrome.storage`), else fall back to the existing passcode unlock. Activation, deposit and the related vault actions all sign through it.
@@ -84,28 +111,40 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 
 ---
 
-## Live Testnet Reference Deployment (`v4.4.0` · 2026-12-26)
+## Live Testnet Reference Deployment (`v4.5.0` · 2026-12-28)
 
-- **Contract ID**: [`CDKJLBESP3BZFXWAP4TWW3UBFX2VOWE7GSM6BM2N2F2Y44ZXGOJAQB7K`](https://stellar.expert/explorer/testnet/contract/CDKJLBESP3BZFXWAP4TWW3UBFX2VOWE7GSM6BM2N2F2Y44ZXGOJAQB7K) (deterministic salt + 1-TX `init_shielded`)
-- **Wasm Hash (SHA-256)**: `8dcc4d85d1ddeab0e5f825c1cc13b40adf6c2a9a910bc17d30b21dca2c5f42e4` (`56,715 bytes`, spec-shaken by `stellar-cli 30.1.0`)
-- **Yield Adapter**: [`CCFLU4YXKQ3C7ZPKJOAFTMRD4P7BQCIKOCOIJ73KI6OXTRTDEKDMXZYE`](https://stellar.expert/explorer/testnet/contract/CCFLU4YXKQ3C7ZPKJOAFTMRD4P7BQCIKOCOIJ73KI6OXTRTDEKDMXZYE) (wasm `2e4464f9…`)
-- **Verification**: **21 / 21 Rust workspace tests PASS**; the live Testnet run executed 10 transactions (deploy → init → deposit → per-asset limit → adapter → 4 XLM deposit → 4 XLM recall with `yield_deployed = 0`) plus 8 revert-only guard simulations (guardian timelock floor, ML-DSA requirement, cumulative untrusted cap, passkey-without-passkey, unknown sub-card, missing proposal, asset adds, REQUIRED_2FA-without-passkey).
+- **Contract ID**: [`CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2`](https://stellar.expert/explorer/testnet/contract/CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2) (deterministic salt + 1-TX `init_shielded`)
+- **Wasm Hash (SHA-256)**: `79bcb8d93d556d3eec24a19531df73203d4a1798d87de9f7755f55957a96ecf7` (`59,021 bytes`, `stellar-cli 30.1.0`)
+- **Swap Router (`BellSwapRouter`)**: [`CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR`](https://stellar.expert/explorer/testnet/contract/CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR) (wasm `7e7d9832b20c0c96dc608dec0b7306bda0b9299293ece40272c892478abfcf09`, `7,394 bytes`)
+- **Yield Adapter (`BellYieldPool`)**: [`CB5OTM5CDXHPX5YQGMO6ESHKWI6LWBS2CQMGAAAZ5WE3HOOYBBPJEO6F`](https://stellar.expert/explorer/testnet/contract/CB5OTM5CDXHPX5YQGMO6ESHKWI6LWBS2CQMGAAAZ5WE3HOOYBBPJEO6F) (wasm `2e4464f9e65ec2e585a2cd121be7a74f6f2f997197c733fa9602e2c3904b2dbe`, `3,828 bytes`)
+- **Verification**: **35 / 35 Rust workspace tests PASS** (`bell_wallet` 31/31 + `bell_swap_router` 4/4 + `bell_yield_pool` 0/0); live Testnet deployment executed **20 transactions** (deploy → init → deposit → per-asset limit → yield adapter + 4 XLM deposit/recall → swap router deploy/init/link → undo delay queue/cancel/reset → duress key set/clear, finishing with `mode=1`, `nonce=8`, `bal_xlm=250000000`, `yield_deployed=0`) plus **14 adversarial revert proofs** (all reverted on-chain; 6 matched exact diagnostic markers and 8 reverted as `HostError: Error(WasmVm, InvalidAction)`).
+- **Note on router USDC liquidity seed**: `v450_router_seed_skip` skipped classic `ChangeTrust` in `deploy-v4.mjs` because Soroban RPC `simulateTransaction` does not simulate classic `OperationTypeChangeTrust`; `BellSwapRouter` is deployed, initialized, and linked on-chain via `set_swap_router`.
 - **Soroban RPC / Horizon**: Direct `soroban-testnet.stellar.org` & `horizon-testnet.stellar.org`.
 
 | # | Step | Transaction Hash (Stellar Expert) |
 | --- | --- | --- |
-| 1 | `v401_upload_wallet_wasm` | [8047fdb367d7…f10a33a7](https://stellar.expert/explorer/testnet/tx/8047fdb367d7b27790e8e520acc09cc9f7bc96d888f3ad59e490f569f10a33a7) |
-| 2 | `v401_deploy_wallet` | [f685489cd3ad…30c63a87](https://stellar.expert/explorer/testnet/tx/f685489cd3ad83655232b220c41b87f57430cba67413b8c81e0a68b330c63a87) |
-| 3 | `v401_init_shielded` | [41707017a69c…c7a7aa8e](https://stellar.expert/explorer/testnet/tx/41707017a69cec9ab02c255be7bd3fbab5fa35089d41e82304257e6bc7a7aa8e) |
-| 4 | `v401_deposit_25_xlm` | [258d5725dd61…e5d8d91c](https://stellar.expert/explorer/testnet/tx/258d5725dd61a76d49e87580cc091dde560670f47ca2b2a4143d7552e5d8d91c) |
-| 5 | `v401_set_usdc_asset_limit` | [52d2f3c76a86…b2a5912d](https://stellar.expert/explorer/testnet/tx/52d2f3c76a86be9b4f965e4af7fa48e9f7fc9dd335ee12dd6abf067bb2a5912d) |
-| 6 | `v401_upload_yield_pool_wasm` | [1a9078bb2719…c5e2374b](https://stellar.expert/explorer/testnet/tx/1a9078bb2719ead7541696e093eff41b7edca41b2fa64b38075bb802c5e2374b) |
-| 7 | `v401_deploy_yield_pool` | [fc809ce3bb39…16bb4d94](https://stellar.expert/explorer/testnet/tx/fc809ce3bb394699267e163194bb7bdf0d2af338488aeca9ae50874116bb4d94) |
-| 8 | `v401_set_yield_adapter` | [777232c9c1fb…20b6866c](https://stellar.expert/explorer/testnet/tx/777232c9c1fb00305370112aa2a4e5f253d2fe6c9b752cbbfbd78dc120b6866c) |
-| 9 | `v401_yield_deposit_4_xlm` | [becd5c6892c2…9ae837f1](https://stellar.expert/explorer/testnet/tx/becd5c6892c2d4e28b5bc750f4343a284b116de8f6df56425b9286fc9ae837f1) |
-| 10 | `v401_yield_recall_4_xlm` | [4f3b7e148aca…38100106](https://stellar.expert/explorer/testnet/tx/4f3b7e148aca54f831562d6b6789bf470dd724d516d18e75d34edc1b38100106) |
+| 1 | `v401_upload_wallet_wasm` | [8b40e5be2eef…1d4ba85](https://stellar.expert/explorer/testnet/tx/8b40e5be2eef93ef832780d3176ffb1a3d2d56cc042a1f2a97b0eb93f1d4ba85) |
+| 2 | `v401_deploy_wallet` | [f4ceea783ead…3c866d](https://stellar.expert/explorer/testnet/tx/f4ceea783ead3a241c3a3ac76a0515ac46981ac78d4a165bf0dd497d2e3c866d) |
+| 3 | `v401_init_shielded` | [179754e1ee28…87453d](https://stellar.expert/explorer/testnet/tx/179754e1ee28a2fb5594ea8cbadd8e3eaf33d1ba9f696d49468c6473d087453d) |
+| 4 | `v401_deposit_25_xlm` | [81694188d3e6…a93468](https://stellar.expert/explorer/testnet/tx/81694188d3e633c65ee61ae638f9fef1ffd8f6d6055ac2612a1c31155ba93468) |
+| 5 | `v401_set_usdc_asset_limit` | [2cdb75652406…51ddfb](https://stellar.expert/explorer/testnet/tx/2cdb7565240648ba2f8cddd27ab3482f8035b17ae72f6bf3dafbbfe45551ddfb) |
+| 6 | `v401_upload_yield_pool_wasm` | [29df0b172575…2e1053](https://stellar.expert/explorer/testnet/tx/29df0b172575b518657f9e14ab1a5c379f2807dec13f5cac3b00cf84482e1053) |
+| 7 | `v401_deploy_yield_pool` | [254b86cd32b8…048378](https://stellar.expert/explorer/testnet/tx/254b86cd32b8bc94f5fe9f27c08d486033e6dc91c2f6351cbe90875c27048378) |
+| 8 | `v401_set_yield_adapter` | [1d79fa1d3dc7…ff1b68](https://stellar.expert/explorer/testnet/tx/1d79fa1d3dc7ea083daa759a13f35e799bcfc8757441ae80bedc8cb944ff1b68) |
+| 9 | `v401_yield_deposit_4_xlm` | [28cd7d7caf72…01bbb](https://stellar.expert/explorer/testnet/tx/28cd7d7caf726d885eb7d21235c43de0e01912503893170ff45c9a9104101bbb) |
+| 10 | `v401_yield_recall_4_xlm` | [c3c0dafaad97…5ac3d1](https://stellar.expert/explorer/testnet/tx/c3c0dafaad9733c1babba023466127b039cafc0a5fb255ccc47d2fe1ec5ac3d1) |
+| 11 | `v450_upload_swap_router_wasm` | [eb8efb7475aa…b66c180](https://stellar.expert/explorer/testnet/tx/eb8efb7475aa183d6498b950df93fc92c997c51c74562e4acb2caec0db66c180) |
+| 12 | `v450_deploy_swap_router` | [a0116eeb3455…6c60c0](https://stellar.expert/explorer/testnet/tx/a0116eeb34551220c05e4ec70e2f74d529de404e53a23df640325a65ee6c60c0) |
+| 13 | `v450_init_swap_router` | [4ea74d4bec91…ef21d](https://stellar.expert/explorer/testnet/tx/4ea74d4bec911c40bf9d0c8f95a0754ee0e17272f98ac298a470632112def21d) |
+| 14 | `v450_set_swap_router` | [5eef40e7eb50…34bff2](https://stellar.expert/explorer/testnet/tx/5eef40e7eb50a2069aed939283640670acc6f58f85970d110ee6c9178934bff2) |
+| 15 | `v450_set_undo_delay_6` | [1a34027df0e8…1f3fa](https://stellar.expert/explorer/testnet/tx/1a34027df0e8ad6ad737a529859483e560d21c367232db67168c4002a111f3fa) |
+| 16 | `v450_queue_pending_send_1xlm` | [7f09efd01fef…371b90](https://stellar.expert/explorer/testnet/tx/7f09efd01fef4dec78b2590833ea8f4e8ea4a7fd347a3bf4ac7b2ee9c6371b90) |
+| 17 | `v450_cancel_pending_send` | [2e362e06de38…ce66e](https://stellar.expert/explorer/testnet/tx/2e362e06de3854f7916400f23b8375340c94d63615acc567af6b0c46740ce66e) |
+| 18 | `v450_reset_undo_delay_0` | [4ccfb7643cef…5b6b3](https://stellar.expert/explorer/testnet/tx/4ccfb7643cefbbee1cce9f23c2cf38abffb70c52365a83a0c3672d0dd9d5b6b3) |
+| 19 | `v450_set_duress_key` | [09dd3963f50f…0ddcd0](https://stellar.expert/explorer/testnet/tx/09dd3963f50f81794f22b9ff5295d481de7eb5edbb917a25e369eba2aa0ddcd0) |
+| 20 | `v450_clear_duress_key` | [09d31ac58ba3…4f1e5](https://stellar.expert/explorer/testnet/tx/09d31ac58ba30a3f2990a122e8fb11223b47bb60d548a86e4ca542e64024f1e5) |
 
-> Historical (superseded) v4.0.0 vault `CA4X4LFY…` / wasm `574514cc…` — kept for reference only.
+> Historical (superseded): `v4.1.0`/`v4.4.0` vault `CDKJLBESP3BZFXWAP4TWW3UBFX2VOWE7GSM6BM2N2F2Y44ZXGOJAQB7K` (wasm `8dcc4d85…`), `v4.0.0` vault `CA4X4LFY…` (wasm `574514cc…`).
 
 ---
 
@@ -115,13 +154,14 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 # Run full Rust workspace security, per-asset cap, WebAuthn UV & fuzz test suite
 cargo test --workspace
 
-# Build Chrome Web Store MV3 Extension package (v4.4.0) & run automated regression tests
+# Build Chrome Web Store MV3 Extension package (v4.5.0) & run automated regression tests
 npm install
 node scripts/build-extension.mjs
 node scripts/test-extension.mjs
 
 # Redeploy the hardened contracts to Testnet (needs a stellar-cli 30+ wasm build)
 stellar contract build --package bell_wallet
+stellar contract build --package bell_swap_router
 stellar contract build --package bell_yield_pool
 npm run deploy:v4
 ```
@@ -129,10 +169,12 @@ npm run deploy:v4
 ## Layout
 
 ```text
-contracts/bell_wallet      Soroban Protocol 30 Quantum Vault contract (ML-DSA-44, per-asset caps, init_shielded)
+contracts/bell_wallet      Soroban Protocol 30 Quantum Vault contract (ML-DSA-44, Vault Swap, Undo Send, Duress Key, per-asset caps)
+contracts/bell_swap_router Constant-product AMM swap router linked by Quantum Vault
 contracts/bell_yield_pool  Per-depositor locked yield adapter test contract (unused in consumer Extension UI)
-extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.4.0 (Checking G... + Quantum Vault C...)
-web/                       Product Homepage (/), Offline Web PWA (/app/), 0-Gas Passkey Signer (p.html), shared soroban-client.js & crypto-ux.js
+packages/bell-agent-mcp    Zero-dependency MCP stdio server, x402 client, merchant middleware & CLI
+extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.5.0 (Checking G... + Quantum Vault C...)
+web/                       Product Homepage (/), Offline Web PWA (/app/), Claim Portal (claim.html), Passkey Signer (p.html), shared soroban-client.js & crypto-ux.js
 mobile/                    Capacitor Native Mobile wrapper (frozen / coming soon)
 docs/                      PRIVACY.md, CHROME_WEB_STORE_LISTING.md, SECURITY_AUDIT.md, DORAHACKS_SUBMISSION.md
 scripts/                   build-extension.mjs, test-extension.mjs, generate-cws-assets.py, deploy-wallet.mjs, deploy-v4.mjs

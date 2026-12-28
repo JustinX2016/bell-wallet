@@ -6,10 +6,13 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { parseStellarQr } from "../web/app/native-bridge.js";
 import {
-  encryptPayload,
+  decryptClaimKit,
   decryptPayload,
+  encryptClaimKit,
+  encryptPayload,
   estimatePasscodeStrength,
   hasPinVault,
+  hasSecondarySlot,
   listVaultBackups,
   mergeVaultAccounts,
   normalizeVaultSnapshot,
@@ -20,6 +23,7 @@ import {
   verifyPinVaultPasscode,
 } from "../web/crypto-ux.js";
 import {
+  computeMerkleTree,
   deriveDeterministicVaultSalt,
   getNet,
   predictContractId,
@@ -81,6 +85,7 @@ const htmlTargets = [
   path.join(webDir, "index.html"),
   path.join(webDir, "privacy.html"),
   path.join(webDir, "p.html"),
+  path.join(webDir, "claim.html"),
   path.join(webDir, "app", "index.html"),
 ];
 for (const f of htmlTargets) {
@@ -100,6 +105,7 @@ const jsTargets = [
   path.join(extDir, "approve.js"),
   path.join(webDir, "landing.js"),
   path.join(webDir, "passkey-bridge.js"),
+  path.join(webDir, "claim.js"),
   path.join(webDir, "wallet.js"),
   path.join(webDir, "crypto-ux.js"),
   path.join(webDir, "bip39-stellar.js"),
@@ -158,6 +164,18 @@ for (const f of jsTargets) {
   const appHtml = readFileSync(path.join(webDir, "app", "index.html"), "utf8");
   const appI18n = readFileSync(path.join(webDir, "app", "i18n.js"), "utf8");
   assert.ok(!/Bell Wallet (?:App )?v2\.2|Create Bell Wallet v2/i.test(appHtml + appI18n), "stale v2.2 copy found in web/app/");
+  // v4.5.0: verify #cfg-cooldown enforces MIN_EXIT_COOLDOWN >= 17280
+  const cdMatch = appHtml.match(/<select[^>]*id="cfg-cooldown"[^>]*>([\s\S]*?)<\/select>/);
+  assert.ok(cdMatch, "missing #cfg-cooldown select in web/app/index.html");
+  const cdVals = [...cdMatch[1].matchAll(/value="(\d+)"/g)].map((m) => Number(m[1]));
+  assert.ok(cdVals.length > 0 && cdVals.every((v) => v >= 17280), `#cfg-cooldown options must all be >= 17280 (got ${cdVals.join(",")})`);
+  // v4.5.0: verify zero native dialogs in claim.js and wallet.js
+  for (const webJs of ["claim.js", "wallet.js"]) {
+    const ws = readFileSync(path.join(webDir, webJs), "utf8");
+    assert.ok(!/\bwindow\.(?:prompt|alert|confirm)\s*\(/.test(ws), `blocking browser dialog found in web/${webJs}`);
+  }
+  const claimJs = readFileSync(path.join(webDir, "claim.js"), "utf8");
+  assert.ok(!/\.innerHTML\s*=/.test(claimJs), "web/claim.js must have zero .innerHTML assignments");
   assert.ok(existsSync(path.join(webDir, "tokens.css")), "missing shared web/tokens.css");
   for (const cssFile of ["landing.css", "styles.css"]) {
     assert.ok(!/:root\s*\{/.test(readFileSync(path.join(webDir, cssFile), "utf8")), `duplicate :root found in web/${cssFile}`);
@@ -218,6 +236,7 @@ function assertI18nParity(htmlPath, jsPath, label) {
 }
 assertI18nParity(path.join(webDir, "index.html"), path.join(webDir, "landing.js"), "HOMEPAGE");
 assertI18nParity(path.join(webDir, "app", "index.html"), path.join(webDir, "app", "i18n.js"), "WEB_APP");
+assertI18nParity(path.join(webDir, "claim.html"), path.join(webDir, "claim.js"), "CLAIM_PORTAL");
 // Extension i18n parity check (EN default -> VI)
 {
   const html = readFileSync(path.join(extDir, "popup.html"), "utf8") + "\n" + readFileSync(path.join(extDir, "onboarding.html"), "utf8");
@@ -346,6 +365,68 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf}`);
     // Assert Copy-on-Write encrypted backup saved previous snapshot
     const backups = await listVaultBackups();
     assert.ok(backups.length >= 1 && backups[0].record?.encrypted?.format === "bell-wallet-key-v4", "CoW encrypted backup missing");
+
+    // 9c-v45. secondarySlot Duress PIN & key-separation tests
+    const decoyPub = "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI";
+    const duressPub = "GC5J2IJJLLJJK3GBLB44EMKDDJ4GF3OVHKSFBT6626VUHDSTZZ2QSQ5R";
+    const duressSecret = "SDURESS_ZERO_PRIV_TEST_SECRET_KEY_PLACEHOLDER";
+
+    // Reject forbidden real secrets inside decoy slot
+    await assert.rejects(() => savePinVault({ accounts: [w1], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026", {
+      duressPin: "Duress#99",
+      decoy: { decoyPub, duressPub, duressSecret, ownerSecret: "SLEAKED" },
+    }), "decoy slot must reject ownerSecret");
+    await assert.rejects(() => savePinVault({ accounts: [w1], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026", {
+      duressPin: "Duress#99",
+      decoy: { decoyPub, duressPub, duressSecret, pqSkHex: "deadbeef" },
+    }), "decoy slot must reject pqSkHex");
+    // Reject colliding keys (decoyPub == duressPub or == ownerPub)
+    await assert.rejects(() => savePinVault({ accounts: [w1], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026", {
+      duressPin: "Duress#99",
+      decoy: { decoyPub: duressPub, duressPub, duressSecret },
+    }), "decoyPub must differ from duressPub");
+    await assert.rejects(() => savePinVault({ accounts: [w1], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026", {
+      duressPin: "Duress#99",
+      decoy: { decoyPub: w1.ownerPub, duressPub, duressSecret },
+    }), "decoyPub must differ from ownerPub");
+    await assert.rejects(() => savePinVault({ accounts: [w1], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026", {
+      duressPin: "Duress#99",
+      decoy: { decoyPub, duressPub: w1.ownerPub, duressSecret },
+    }), "duressPub must differ from ownerPub");
+
+    // Valid secondarySlot arm
+    await savePinVault({ accounts: [w1, w2], activeWalletId: w2.walletId, ...w2 }, "MainPass#2026", {
+      duressPin: "Duress#99",
+      decoy: { decoyName: "Daily Wallet", decoyPub, decoyBalanceXlm: 12.5, vaultId: w1.walletId, duressPub, duressSecret, network: "testnet", watchdogAlert: true },
+    });
+    assert.equal(await hasSecondarySlot(), true, "secondarySlot must be present after arming");
+    const rawDumpDuress = JSON.stringify(memStore);
+    assert.ok(!rawDumpDuress.includes("duressHash"), "storage must never contain duressHash");
+    assert.ok(!rawDumpDuress.includes("duressSalt"), "storage must never contain duressSalt");
+    assert.ok(!rawDumpDuress.includes(duressSecret), "duressSecret must be encrypted in secondarySlot");
+
+    // Unlocking with Duress PIN returns decoy mode with zero real secrets
+    const dUnlock = await unlockPinVault("Duress#99");
+    assert.equal(dUnlock.mode, "duress", "unlockPinVault(duressPin) must return mode=duress");
+    assert.equal(dUnlock.decoy.decoyPub, decoyPub);
+    assert.equal(dUnlock.decoy.duressPub, duressPub);
+    for (const forbidden of ["ownerSecret", "pqSkHex", "pqSeedHex", "mnemonic", "mldsaSk"]) {
+      assert.ok(!dUnlock.decoy[forbidden], `decoy payload must never expose ${forbidden}`);
+    }
+    // verifyPinVaultPasscode must return false for duress PIN
+    assert.equal(await verifyPinVaultPasscode("Duress#99"), false, "verifyPinVaultPasscode must reject duress PIN");
+    assert.equal(await verifyPinVaultPasscode("MainPass#2026"), true, "verifyPinVaultPasscode must accept primary PIN");
+
+    // Routine save without duressConfig MUST preserve secondarySlot
+    await savePinVault({ accounts: [w1, w2], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026");
+    assert.equal(await hasSecondarySlot(), true, "routine savePinVault must preserve secondarySlot");
+    assert.equal((await unlockPinVault("Duress#99")).mode, "duress", "preserved secondarySlot must still unlock");
+
+    // Explicit clearDuress removes secondarySlot
+    await savePinVault({ accounts: [w1, w2], activeWalletId: w1.walletId, ...w1 }, "MainPass#2026", null, { clearDuress: true });
+    assert.equal(await hasSecondarySlot(), false, "clearDuress must remove secondarySlot");
+    await assert.rejects(() => unlockPinVault("Duress#99"), "cleared duress PIN must fail unlock");
+    console.log("DURESS_SECONDARY_SLOT_OK zeroDuressHash=OK zeroRealSecrets=OK preserveOnSave=OK");
   } finally {
     globalThis.chrome = prevChrome;
   }
@@ -378,6 +459,38 @@ console.log(`CRYPTO_KDF_V3_OK kdf=${encV3.kdf}`);
   assert.ok(/^C[A-Z2-7]{55}$/.test(pred0), "Predicted contract ID must be valid C... StrKey");
   assert.equal(pred0, predictContractId(sdkMod, sampleAcct, s2, getNet("testnet").passphrase));
   console.log(`BIP39_AND_DETERMINISTIC_SALT_OK words=12 pqSeed=32B predictedCid=${pred0.slice(0, 10)}…`);
+
+  // 9f. v4.5.0 Merkle root vector test (matches bell_math::tests::known_sha256_vectors)
+  const merkleVec = await computeMerkleTree([{ label: "alice", heir: "alice", share_bps: 6000 }]);
+  assert.equal(
+    merkleVec.root,
+    "62bd04ea2cad069b4969719581efd42045a1baeb711d003852f7aa9978b6c5bd",
+    "computeMerkleTree vector mismatch for alice/6000",
+  );
+  console.log(`MERKLE_VECTOR_OK alice+6000=${merkleVec.root.slice(0, 16)}…`);
+
+  // 9g. v4.5.0 Encrypted ClaimKit (bell-claimkit-enc-v1) round-trip + AAD tampering + passphrase floor
+  const sampleKit = {
+    format: "bell-wallet-claimkit-v2",
+    walletId: sampleContract,
+    root: merkleVec.root,
+    scope: "single-heir",
+    heirs: [{ label: "Alice", heir: sampleAcct, share_bps: 6000, sides: 0, siblings: [] }],
+  };
+  await assert.rejects(() => encryptClaimKit(sampleKit, "12345"), "passphrase < 6 chars must fail encryptClaimKit");
+  const encKit = await encryptClaimKit(sampleKit, "LegacyPass#2026");
+  assert.equal(encKit.format, "bell-claimkit-enc-v1");
+  assert.equal(encKit.walletId, sampleContract);
+  assert.equal(encKit.root, merkleVec.root);
+  await assert.rejects(() => decryptClaimKit(encKit, "12345"), "passphrase < 6 chars must fail decryptClaimKit");
+  const decKit = await decryptClaimKit(encKit, "LegacyPass#2026");
+  assert.equal(decKit.walletId, sampleContract);
+  assert.equal(decKit.root, merkleVec.root);
+  assert.equal(decKit.heirs[0].share_bps, 6000);
+  await assert.rejects(() => decryptClaimKit(encKit, "WrongPass#2026"), "wrong passphrase must fail decryptClaimKit");
+  await assert.rejects(() => decryptClaimKit({ ...encKit, walletId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4" }, "LegacyPass#2026"), "tampered walletId AAD must fail decryptClaimKit");
+  await assert.rejects(() => decryptClaimKit({ ...encKit, root: "0".repeat(64) }, "LegacyPass#2026"), "tampered root AAD must fail decryptClaimKit");
+  console.log("CLAIMKIT_ENC_OK roundtrip=OK wrongPass=REJECT tamperedAad=REJECT minLen=6");
 }
 
 // 8. Verify Chrome Web Store Store Assets (PNG IHDR dimensions + 24-bit RGB no-alpha) & Documentation

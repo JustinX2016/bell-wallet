@@ -169,6 +169,10 @@ function aadBytes(format, kdf, walletId, ownerPub, saltHex) {
   return enc.encode([format, kdf, walletId || "", ownerPub || "", saltHex || ""].join("|"));
 }
 
+function claimKitAadBytes(format, kdf, walletId, root, saltHex) {
+  return enc.encode([format, kdf, walletId || "", root || "", saltHex || ""].join("|"));
+}
+
 async function deriveAesKeyV3(passphrase, salt, usage, hardened = false) {
   const mixed = hardened
     ? await memoryHardMixV2(enc.encode(passphrase), salt)
@@ -300,6 +304,75 @@ export async function decryptPqSecret(bundle, vaultPassphrase) {
     throw new Error("Decrypted PQ secret bundle is empty");
   }
   return parsed.pqSkHex;
+}
+
+// ---------- Encrypted Bell Legacy ClaimKit (bell-claimkit-enc-v1) ----------
+
+export async function encryptClaimKit(kitObj, passphrase) {
+  if (!kitObj || typeof kitObj !== "object") {
+    throw new Error("ClaimKit object is required");
+  }
+  const cleanPass = String(passphrase || "").trim();
+  if (cleanPass.length < 6) {
+    throw new Error("ClaimKit passphrase must be at least 6 characters");
+  }
+  const walletId = String(kitObj.walletId || "").trim();
+  const root = String(kitObj.root || "").trim().toLowerCase();
+  if (!walletId || !/^[0-9a-f]{64}$/.test(root)) {
+    throw new Error("ClaimKit requires a valid walletId and 64-hex root");
+  }
+  const normalized = { ...kitObj, walletId, root };
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveAesKeyV3(cleanPass, salt, ["encrypt"], true);
+  const format = "bell-claimkit-enc-v1";
+  const kdf = KDF_V2_LABEL;
+  const saltHex = toHex(salt);
+  const aad = claimKitAadBytes(format, kdf, walletId, root, saltHex);
+  const cipher = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv, additionalData: aad },
+      key,
+      enc.encode(JSON.stringify(normalized)),
+    ),
+  );
+  return {
+    format,
+    kdf,
+    cipher: "AES-256-GCM",
+    aad: AAD_LABEL,
+    walletId,
+    root,
+    createdAt: new Date().toISOString(),
+    salt: saltHex,
+    iv: toHex(iv),
+    ciphertext: toHex(cipher),
+  };
+}
+
+export async function decryptClaimKit(bundle, passphrase) {
+  if (!bundle || bundle.format !== "bell-claimkit-enc-v1") {
+    throw new Error("Unsupported encrypted ClaimKit format");
+  }
+  const cleanPass = String(passphrase || "").trim();
+  if (cleanPass.length < 6) {
+    throw new Error("ClaimKit passphrase must be at least 6 characters");
+  }
+  const salt = fromHex(bundle.salt);
+  const saltHex = toHex(salt);
+  const hardened = bundle.kdf === KDF_V2_LABEL;
+  const key = await deriveAesKeyV3(cleanPass, salt, ["decrypt"], hardened);
+  const aad = claimKitAadBytes(bundle.format, bundle.kdf, bundle.walletId, bundle.root, saltHex);
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromHex(bundle.iv), additionalData: aad },
+    key,
+    fromHex(bundle.ciphertext),
+  );
+  const inner = JSON.parse(dec.decode(plain));
+  if (!inner || typeof inner !== "object" || inner.walletId !== bundle.walletId || inner.root !== bundle.root) {
+    throw new Error("ClaimKit integrity mismatch: inner walletId/root does not match envelope");
+  }
+  return inner;
 }
 
 export function stripColdPqKey(account) {
@@ -580,14 +653,61 @@ export async function listVaultBackups() {
   return Array.isArray(list) ? list : [];
 }
 
-// Note: Duress Decoy PIN generation was removed in v4.1 (extra positional args are safely ignored for backward compatibility).
-export async function savePinVault(snapshot, pin, _legacyUnused = "", _opts = {}) {
+function sanitizeDecoyPayload(rawDecoy, ownerPub) {
+  if (!rawDecoy || typeof rawDecoy !== "object") {
+    throw new Error("Decoy payload is required");
+  }
+  for (const forbidden of ["ownerSecret", "pqSkHex", "pqSeedHex", "mnemonic", "mldsaSk"]) {
+    if (rawDecoy[forbidden]) {
+      throw new Error(`Decoy slot must never contain ${forbidden}`);
+    }
+  }
+  const decoyPub = String(rawDecoy.decoyPub || "").trim();
+  const duressPub = String(rawDecoy.duressPub || "").trim();
+  const owner = String(ownerPub || "").trim();
+  if (decoyPub && duressPub && decoyPub === duressPub) {
+    throw new Error("decoyPub and duressPub must be distinct addresses");
+  }
+  if (owner && decoyPub && decoyPub === owner) {
+    throw new Error("decoyPub must not match ownerPub");
+  }
+  if (owner && duressPub && duressPub === owner) {
+    throw new Error("duressPub must not match ownerPub");
+  }
+  const bal = Number(rawDecoy.decoyBalanceXlm ?? 12.5);
+  const rawNet = String(rawDecoy.network || "testnet").trim().toLowerCase();
+  return {
+    kind: "bell-decoy-v1",
+    decoyName: String(rawDecoy.decoyName || "Daily Wallet").trim().slice(0, 32) || "Daily Wallet",
+    decoyPub,
+    decoyBalanceXlm: Number.isFinite(bal) && bal >= 0 ? bal : 12.5,
+    vaultId: String(rawDecoy.vaultId || "").trim(),
+    duressPub,
+    duressSecret: String(rawDecoy.duressSecret || "").trim(),
+    network: (rawNet === "mainnet" || rawNet === "public") ? "mainnet" : "testnet",
+    watchdogAlert: rawDecoy.watchdogAlert !== false,
+  };
+}
+
+export async function savePinVault(snapshot, pin, duressConfig = null, opts = {}) {
   const cleanPin = String(pin || "").trim();
   if (cleanPin.length < 6) throw new Error("Passcode / PIN must be at least 6 characters");
 
   const prevRecord = await readVaultRecord();
   const normalized = normalizeVaultSnapshot(snapshot);
   const encrypted = await encryptPayload(normalized, cleanPin);
+
+  let secondarySlot = null;
+  if (duressConfig && typeof duressConfig === "object" && duressConfig.duressPin) {
+    const cleanDuressPin = String(duressConfig.duressPin || "").trim();
+    if (cleanDuressPin.length < 6) throw new Error("Duress PIN must be at least 6 characters");
+    if (cleanDuressPin === cleanPin) throw new Error("Duress PIN must differ from primary passcode");
+    const decoySrc = (duressConfig.decoy && typeof duressConfig.decoy === "object") ? duressConfig.decoy : duressConfig;
+    const decoyObj = sanitizeDecoyPayload(decoySrc, normalized.ownerPub);
+    secondarySlot = await encryptPayload(decoyObj, cleanDuressPin);
+  } else if (prevRecord?.secondarySlot && !opts?.clearDuress) {
+    secondarySlot = prevRecord.secondarySlot;
+  }
 
   const record = {
     schemaVersion: VAULT_SCHEMA_VERSION,
@@ -598,6 +718,9 @@ export async function savePinVault(snapshot, pin, _legacyUnused = "", _opts = {}
     encrypted,
     updatedAt: new Date().toISOString(),
   };
+  if (secondarySlot) {
+    record.secondarySlot = secondarySlot;
+  }
 
   // Copy-on-Write: preserve previous encrypted snapshot before replacing active record
   if (prevRecord) await pushEncryptedBackup(prevRecord);
@@ -625,13 +748,35 @@ export async function hasPinVault() {
   }
 }
 
+export async function hasSecondarySlot() {
+  try {
+    const rec = await readVaultRecord();
+    return Boolean(rec?.secondarySlot);
+  } catch {
+    return false;
+  }
+}
+
 export async function unlockPinVault(enteredPin) {
   const rec = await readVaultRecord();
   if (!rec) throw new Error("No local PIN/Passcode vault saved on this device");
-  // Legacy `rec.duressHash` / `rec.duressSalt` fields (if present from v3.x) are safely ignored.
-  const raw = await decryptPayload(rec.encrypted, enteredPin);
-  const snapshot = normalizeVaultSnapshot(raw);
-  return { mode: "normal", snapshot, payload: snapshot };
+  try {
+    const raw = await decryptPayload(rec.encrypted, enteredPin);
+    const snapshot = normalizeVaultSnapshot(raw);
+    return { mode: "normal", snapshot, payload: snapshot };
+  } catch {
+    if (rec.secondarySlot) {
+      try {
+        const decoy = await decryptPayload(rec.secondarySlot, enteredPin);
+        if (decoy && typeof decoy === "object") {
+          return { mode: "duress", decoy };
+        }
+      } catch {
+        /* fall through to unified error */
+      }
+    }
+    throw new Error("Invalid passcode or PIN");
+  }
 }
 
 /** Verifies whether `enteredPin` unlocks the stored vault (returns true/false). */

@@ -55,6 +55,7 @@ export const CONTEXT_BYTES = enc.encode(CONTEXT_STR);
 export const ASSET_PRIMARY = 1;
 export const ASSET_XLM = 2;
 export const MIN_EXIT_COOLDOWN = 17_280;
+export const MAX_UNDO_DELAY = 720;
 
 export const ACT_SEND_PQ = 1;
 export const ACT_SET_ROOT = 2;
@@ -80,6 +81,11 @@ export const ACT_PASSKEY_SEND = 21;
 export const ACT_PASSKEY_EXIT = 22;
 export const ACT_SET_ASSET_LIMIT = 23;
 export const ACT_SET_PASSKEY_POLICY = 24;
+export const ACT_SET_SWAP_ROUTER = 25;
+export const ACT_PASSKEY_SWAP = 26;
+export const ACT_SET_UNDO_DELAY = 27;
+export const ACT_CANCEL_PENDING = 28;
+export const ACT_SET_DURESS_KEY = 29;
 
 export const PASSKEY_POLICY_OPTIONAL = 0;
 export const PASSKEY_POLICY_REQUIRED_2FA = 1;
@@ -207,6 +213,138 @@ export async function walletMsg(walletId, action, nonce, payload = new Uint8Arra
   const netHash = await sha256(enc.encode(netPass));
   const payloadBytes = payload instanceof Uint8Array ? payload : new Uint8Array(payload || []);
   return concatBytes(netHash, enc.encode(String(walletId).trim()), u32be(action), u64be(nonce), payloadBytes);
+}
+
+// ---------- v4.5.0 Payload & Merkle Tree Helpers ----------
+
+export function buildSwapPayload(assetIn, assetOut, amountIn, minOut, deadlineLedger) {
+  return concatBytes(
+    u32be(assetIn),
+    u32be(assetOut),
+    i128be(amountIn),
+    i128be(minOut),
+    u32be(deadlineLedger),
+  );
+}
+
+export function buildCancelPendingPayload(queuedAt, asset, amount, to) {
+  return concatBytes(
+    u32be(queuedAt),
+    u32be(asset),
+    i128be(amount),
+    enc.encode(String(to || "").trim()),
+  );
+}
+
+export async function computeMerkleTree(heirs = []) {
+  const cleaned = (Array.isArray(heirs) ? heirs : [])
+    .map((h) => ({
+      label: String(h?.label || "").trim().slice(0, 40),
+      heir: String(h?.heir || "").trim(),
+      share_bps: Number(h?.share_bps ?? h?.shareBps ?? 0),
+    }))
+    .filter((h) => h.heir && Number.isInteger(h.share_bps) && h.share_bps > 0);
+  if (!cleaned.length) {
+    throw new Error("At least one valid heir with positive share_bps is required");
+  }
+  const seen = new Set();
+  for (const h of cleaned) {
+    if (seen.has(h.heir)) throw new Error(`Duplicate heir address: ${h.heir}`);
+    seen.add(h.heir);
+  }
+  const totalBps = cleaned.reduce((s, h) => s + h.share_bps, 0);
+  if (totalBps > 10_000) {
+    throw new Error(`Total share_bps (${totalBps}) exceeds 10000`);
+  }
+  const sorted = [...cleaned].sort((a, b) => (a.heir < b.heir ? -1 : a.heir > b.heir ? 1 : 0));
+  const leafDom = enc.encode("bell-heir-v1");
+  const nodeDom = enc.encode("bell-node-v1");
+  let nodes = [];
+  for (const it of sorted) {
+    const lh = await sha256(concatBytes(leafDom, enc.encode(it.heir), u32be(it.share_bps)));
+    nodes.push({
+      hash: lh,
+      members: [{
+        label: it.label,
+        heir: it.heir,
+        share_bps: it.share_bps,
+        sides: 0,
+        siblings: [],
+      }],
+    });
+  }
+  while (nodes.length > 1) {
+    const next = [];
+    for (let i = 0; i < nodes.length; i += 2) {
+      if (i + 1 === nodes.length) {
+        next.push(nodes[i]);
+        continue;
+      }
+      const L = nodes[i];
+      const R = nodes[i + 1];
+      for (const m of L.members) m.siblings.push(toHex(R.hash));
+      for (const m of R.members) {
+        const bit = m.siblings.length;
+        m.siblings.push(toHex(L.hash));
+        m.sides |= (1 << bit);
+      }
+      const ph = await sha256(concatBytes(nodeDom, L.hash, R.hash));
+      next.push({ hash: ph, members: [...L.members, ...R.members] });
+    }
+    nodes = next;
+  }
+  const rootBytes = nodes[0].hash;
+  return {
+    root: toHex(rootBytes),
+    rootBytes,
+    totalBps,
+    heirs: nodes[0].members,
+  };
+}
+
+export async function getVaultSwapQuote(S, routerId, tokenIn, tokenOut, amountInStroops, net = NETWORKS.testnet) {
+  const sdk = resolveSdk(S);
+  const resolvedNet = getNet(net);
+  const cleanRouter = String(routerId || "").trim();
+  const cleanIn = String(tokenIn || "").trim();
+  const cleanOut = String(tokenOut || "").trim();
+  const amt = BigInt(amountInStroops || 0);
+  if (!/^C[A-Z2-7]{55}$/.test(cleanRouter)) {
+    return { ok: false, routerId: cleanRouter, tokenIn: cleanIn, tokenOut: cleanOut, amountIn: amt, estimatedOut: 0n, error: "Invalid swap router ID" };
+  }
+  if (!/^C[A-Z2-7]{55}$/.test(cleanIn) || !/^C[A-Z2-7]{55}$/.test(cleanOut) || cleanIn === cleanOut) {
+    return { ok: false, routerId: cleanRouter, tokenIn: cleanIn, tokenOut: cleanOut, amountIn: amt, estimatedOut: 0n, error: "Invalid swap token pair" };
+  }
+  if (amt <= 0n) {
+    return { ok: false, routerId: cleanRouter, tokenIn: cleanIn, tokenOut: cleanOut, amountIn: amt, estimatedOut: 0n, error: "Amount must be greater than zero" };
+  }
+  try {
+    const out = await simRead(sdk, cleanRouter, "quote_exact_in", [
+      scAddr(cleanIn, sdk),
+      scAddr(cleanOut, sdk),
+      scI128(amt, sdk),
+    ], resolvedNet);
+    const estimatedOut = BigInt(out || 0);
+    return {
+      ok: estimatedOut > 0n,
+      routerId: cleanRouter,
+      tokenIn: cleanIn,
+      tokenOut: cleanOut,
+      amountIn: amt,
+      estimatedOut,
+      network: resolvedNet.id,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      routerId: cleanRouter,
+      tokenIn: cleanIn,
+      tokenOut: cleanOut,
+      amountIn: amt,
+      estimatedOut: 0n,
+      error: err?.message || "Vault swap quote failed",
+    };
+  }
 }
 
 // ---------- Deterministic Contract Salt, Offline Prediction & Discovery ----------
@@ -750,6 +888,10 @@ function formatVaultEventTitle(topic) {
     limit: "Spending Cap Updated",
     trusted: "Trusted Contact Updated",
     rotate: "Key Rotated",
+    swapped: "Vault Swap",
+    pending_send: "Pending Send",
+    duress: "Duress Lock Alert",
+    subcard_paid: "Agent Sub-Card Payment",
   };
   if (map[t]) return map[t];
   if (!t) return "Quantum Vault Event";
