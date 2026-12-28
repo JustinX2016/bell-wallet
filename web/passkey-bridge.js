@@ -325,7 +325,14 @@ async function init() {
     }
 
     el("btn-pk-cancel").addEventListener("click", async () => {
-      try { await fetch(`/api/passkey-bridge/${encodeURIComponent(sid)}/cancel`, { method: "POST" }); } catch {}
+      try {
+        const cancelToken = (params.get("t") || params.get("token") || session?.creatorToken || "").trim();
+        await fetch(`/api/passkey-bridge/${encodeURIComponent(sid)}/cancel`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ creatorToken: cancelToken }),
+        });
+      } catch {}
       pendingRegister = null;
       el("pk-actions").classList.add("hidden");
       el("pk-title").textContent = "Request Cancelled";

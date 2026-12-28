@@ -313,12 +313,10 @@ async function syncBackgroundSession(explicitPasscode = "") {
     : a);
   const payloadWallet = wallet ? scrub(wallet) : wallet;
   const payloadAccounts = Array.isArray(state.accounts) ? state.accounts.map(scrub) : state.accounts;
-  const passToCache = explicitPasscode || sessionPasscode || "";
   await chrome.runtime.sendMessage({
     type: "EXT_SET_SESSION",
     wallet: payloadWallet,
     accounts: payloadAccounts,
-    ...(passToCache.length >= 6 ? { sessionPasscode: passToCache } : {}),
   });
   if (wallet) {
     try {
@@ -357,19 +355,15 @@ function isStellarSecret(v) {
 }
 
 async function hydrateOwnerSecretSilently() {
-  if (isStellarSecret(state.ownerSecret) && sessionPasscode) return true;
+  if (isStellarSecret(state.ownerSecret)) return true;
   if (!state.ownerPub) return false;
   try {
     const res = await chrome.runtime.sendMessage({ type: "EXT_GET_SESSION_SECRET" });
     const secret = String(res?.secret || "");
-    const pass = String(res?.passcode || "");
-    if (res?.ok && isStellarSecret(secret) && !isStellarSecret(state.ownerSecret)) {
+    if (res?.ok && isStellarSecret(secret)) {
       state.ownerSecret = secret;
     }
-    if (res?.ok && pass.length >= 6 && !sessionPasscode) {
-      sessionPasscode = pass;
-    }
-    return isStellarSecret(state.ownerSecret) || Boolean(sessionPasscode);
+    return isStellarSecret(state.ownerSecret);
   } catch { /* worker cold or message failed — fall back to the local encrypted vault */ }
   return false;
 }
@@ -1234,7 +1228,7 @@ function updatePreflight() {
 
   const capInfo = state.assetLimits[assetId] || { daily: 0, untrusted: 0, spent: 0 };
   const rem = Math.max(0, capInfo.daily - capInfo.spent);
-  const trusted = state.trustedCache.has(to) || Boolean(label) || to === state.ownerPub;
+  const trusted = state.trustedCache.has(to) || to === state.ownerPub;
   const overDaily = capInfo.daily <= 0 || amt > rem + 1e-7;
   const overUntrusted = !trusted && (capInfo.untrusted > 0 ? amt > capInfo.untrusted + 1e-7 : capInfo.daily <= 0);
   const needsPq = overDaily || overUntrusted;
@@ -1396,11 +1390,11 @@ async function authorizeTx({
 } = {}) {
   const hasVault = await hasPinVault();
   state.hasPinVault = hasVault;
-  // Silently hydrate unlocked session credentials from service-worker RAM before deciding whether to re-prompt.
-  if (hasVault && !forcePasscode && !sessionPasscode) {
+  // Silently hydrate unlocked Ed25519 signer from service-worker RAM before deciding whether to re-prompt.
+  if (hasVault && !forcePasscode && !isStellarSecret(state.ownerSecret)) {
     await hydrateOwnerSecretSilently();
   }
-  const hasUnlockedSession = Boolean(sessionPasscode);
+  const hasUnlockedSession = Boolean(sessionPasscode || isStellarSecret(state.ownerSecret));
   const effectivePolicy = state.txAuthPolicy || "review";
   const wantLocalPasskey = Boolean(effectivePolicy === "passkey" && !skipLocalPasskey && state.passkeyCredId);
   const needPasscode = Boolean(
@@ -3905,6 +3899,7 @@ async function updateAssetCapsFlow(assetId, sym, dailyNum, untrustedNum) {
       ["Signature", "ML-DSA-44 (ACT_SET_ASSET_LIMIT)"],
     ],
     requirePasscode: true,
+    forcePasscode: true,
     okLabel: `Update ${sym} Caps`,
   });
 
@@ -3959,11 +3954,11 @@ el("btn-save-usdc-caps").addEventListener("click", () => guard(() => updateAsset
   Number(el("cfg-usdc-untrusted").value || 0),
 )));
 
-// Cold-PQ Mode Toggle ("Remove PQ Key from Browser" / Restore from Seed)
+// Cold-PQ Mode Toggle ("Seed-Removed Watch Mode" / Restore from Seed)
 el("btn-cold-pq-toggle").addEventListener("click", () => guard(async () => {
   if (!state.coldPqMode) {
     const { passcode } = await authorizeTx({
-      badge: "COLD-PQ MODE",
+      badge: "SEED-REMOVED WATCH MODE",
       title: "Remove ML-DSA-44 Key from Browser?",
       danger: true,
       rows: [
@@ -3972,7 +3967,8 @@ el("btn-cold-pq-toggle").addEventListener("click", () => guard(async () => {
         ["Recovery", "Re-enable anytime using your 12-word Recovery Phrase"],
       ],
       requirePasscode: true,
-      okLabel: "Enable Cold-PQ Mode",
+      forcePasscode: true,
+      okLabel: "Enable Watch Mode (Cold-PQ)",
     });
     const { account } = await unlockAccountSecretFromVault(passcode);
     const stripped = stripColdPqKey({ ...account, ...activeAccountObj() });
@@ -3992,6 +3988,7 @@ el("btn-cold-pq-toggle").addEventListener("click", () => guard(async () => {
         ["Verification", "Checks SHA-256 hash against on-chain WalletStatus"],
       ],
       requirePasscode: true,
+      forcePasscode: true,
       okLabel: "Restore Hot PQ Key",
     });
     const { account } = await unlockAccountSecretFromVault(passcode);
@@ -4038,6 +4035,7 @@ el("btn-rotate-mldsa").addEventListener("click", () => guard(async () => {
       ["Required Next", "Export a fresh .bellkey.json backup immediately after"],
     ],
     requirePasscode: true,
+    forcePasscode: true,
     policyTitle: "Seed-Divergence Warning",
     policyDesc: "After rotating ML-DSA-44, your original 12-word seed can no longer derive the new PQ key. Export a new .bellkey.json right away.",
     okLabel: "Sign & Rotate ML-DSA-44",
@@ -4080,6 +4078,7 @@ el("btn-disable-shield").addEventListener("click", () => guard(async () => {
       ["Signature", "Requires ML-DSA-44 confirmation"],
     ],
     requirePasscode: true,
+    forcePasscode: true,
     okLabel: "Disable Shield",
   });
   const net = activeNet();
@@ -4121,6 +4120,7 @@ el("btn-exec-exit").addEventListener("click", () => guard(async () => {
       ["Authorization", "Owner + ML-DSA-44 Signature"],
     ],
     requirePasscode: true,
+    forcePasscode: true,
     okLabel: "Sweep 100% Now",
   });
   const kp = await ownerKeypair(passcode);
@@ -4176,6 +4176,7 @@ el("btn-unfreeze").addEventListener("click", () => guard(async () => {
       ["Signature", "NIST FIPS 204 ML-DSA-44"],
     ],
     requirePasscode: true,
+    forcePasscode: true,
     okLabel: "Sign Unfreeze",
   });
   const net = activeNet();
@@ -5280,6 +5281,7 @@ el("btn-save-stealth-pin")?.addEventListener("click", () => guard(async () => {
       ["Key Funding", ">= 2 XLM to dedicated zero-privilege G_DURESS"],
     ],
     requirePasscode: true,
+    forcePasscode: true,
     okLabel: "Fund & Arm Duress PIN",
   });
   if (duressPin === passcode) throw new Error("Duress PIN must differ from your primary passcode.");

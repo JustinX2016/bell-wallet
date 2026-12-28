@@ -1,8 +1,8 @@
-// Bell Legacy v4.5.1 — Standalone Heir Claim Portal (Zero CDN, Zero innerHTML, Zero native dialogs)
+// Bell Legacy v4.6.0 — Standalone Heir Claim Portal (Zero CDN, Zero innerHTML, Zero native dialogs)
 // Supports plaintext (bell-claimkit-v1 / bell-vault-claimkit-v1 / bell-wallet-claimkit-v2)
 // and encrypted (bell-claimkit-enc-v1) .claimkit.json bundles for both Bell Wallet & Bell Vault.
-import { WALLET_CONFIG } from "./config.js?v=4.5.2";
-import { decryptClaimKit } from "./crypto-ux.js?v=4.5.2";
+import { WALLET_CONFIG } from "./config.js?v=4.6.0";
+import { decryptClaimKit } from "./crypto-ux.js?v=4.6.0";
 import {
   ASSET_PRIMARY,
   ASSET_XLM,
@@ -14,10 +14,22 @@ import {
   sha256,
   toHex,
   u32be,
-} from "./soroban-client.js?v=4.5.2";
+} from "./soroban-client.js?v=4.6.0";
 
 const LANG_KEY = "bell_wallet_lang";
-const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
+const ALLOWED_RPCS = new Set([
+  "https://soroban-testnet.stellar.org",
+  "https://mainnet.sorobanrpc.com",
+  "https://rpc-futurenet.stellar.org",
+]);
+const EXPLORER_BY_PASSPHRASE = {
+  "Test SDF Network ; September 2015": "https://stellar.expert/explorer/testnet",
+  "Public Global Stellar Network ; September 2015": "https://stellar.expert/explorer/public",
+  "Test SDF Future Network ; October 2022": "https://stellar.expert/explorer/futurenet",
+};
+function getExplorerBase() {
+  return EXPLORER_BY_PASSPHRASE[state.networkPassphrase] || "https://stellar.expert/explorer/testnet";
+}
 const PHASES = ["Active", "Veto", "Claimable", "Streaming"];
 const PHASE_CLAIMABLE = 2;
 const PHASE_STREAMING = 3;
@@ -284,7 +296,7 @@ async function submitWithSigner(ops, label) {
     await sleep(1500);
     const got = await server.getTransaction(sent.hash);
     if (got.status === "SUCCESS") {
-      logLine(`✓ ${label} (${sent.hash.slice(0, 10)}…${sent.hash.slice(-6)}) · ${EXPERT_BASE}/tx/${sent.hash}`);
+      logLine(`✓ ${label} (${sent.hash.slice(0, 10)}…${sent.hash.slice(-6)}) · ${getExplorerBase()}/tx/${sent.hash}`);
       return got;
     }
     if (got.status === "FAILED") throw new Error(`Transaction failed on-chain (${sent.hash})`);
@@ -381,7 +393,7 @@ function syncExtensionUi() {
       extTitle.textContent = state.lang === "vi" ? "Đã kết nối Bell Wallet" : "Bell Wallet Connected";
       extSub.textContent = `${state.extPubKey.slice(0, 10)}…${state.extPubKey.slice(-8)}`;
     } else if (detected) {
-      extTitle.textContent = `Bell Wallet v${window.bellWallet.version || "4.5.1"}`;
+      extTitle.textContent = `Bell Wallet v${window.bellWallet.version || "4.6.0"}`;
       extSub.textContent = dict.ck_ext_card_s;
     } else {
       extTitle.textContent = dict.ck_ext_card_t;
@@ -525,8 +537,22 @@ function populateKit(kit) {
   const params = new URLSearchParams(location.search);
   const queryVault = params.get("vault") || "";
   state.vaultId = String(kit.walletId || kit.vaultId || queryVault || WALLET_CONFIG.walletId || "").trim();
-  if (kit.rpc) state.rpcUrl = kit.rpc;
-  if (kit.networkPassphrase) state.networkPassphrase = kit.networkPassphrase;
+  if (kit.rpc) {
+    const rpcCandidate = String(kit.rpc).trim().replace(/\/+$/, "");
+    if (ALLOWED_RPCS.has(rpcCandidate)) {
+      state.rpcUrl = rpcCandidate;
+    } else {
+      logLine(`⚠ Ignored untrusted RPC endpoint from ClaimKit: ${rpcCandidate}`);
+    }
+  }
+  if (kit.networkPassphrase) {
+    const passCandidate = String(kit.networkPassphrase).trim();
+    if (EXPLORER_BY_PASSPHRASE[passCandidate]) {
+      state.networkPassphrase = passCandidate;
+    } else {
+      logLine("⚠ Ignored unknown networkPassphrase from ClaimKit.");
+    }
+  }
 
   const heirs = Array.isArray(kit.heirs) ? kit.heirs : [];
   state.selectedIdx = 0;
@@ -652,7 +678,11 @@ el("btn-ck-connect-ext")?.addEventListener("click", () => runAction(async () => 
     throw new Error("Bell Wallet Extension not detected — use emergency heir secret (S…) below");
   }
   const acc = await window.bellWallet.requestAccess();
-  state.extPubKey = String(acc?.publicKey || "").trim();
+  const addr = String(acc?.address || acc?.publicKey || "").trim();
+  if (!/^G[A-Z2-7]{55}$/.test(addr)) {
+    throw new Error("Bell Wallet Extension did not return a valid Stellar account address.");
+  }
+  state.extPubKey = addr;
   state.heirSecretMem = "";
   if (el("ck-heir-sk")) el("ck-heir-sk").value = "";
   logLine(`Connected Bell Wallet Extension: ${state.extPubKey.slice(0, 8)}…${state.extPubKey.slice(-6)}`);

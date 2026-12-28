@@ -43,7 +43,7 @@
 
   const provider = Object.freeze({
     isBellWallet: true,
-    version: "4.5.1",
+    version: "4.6.0",
     protocol: "stellar-protocol-30",
     isConnected: () => request("isConnected"),
     isAllowed: async () => Boolean((await request("isConnected")).connected),

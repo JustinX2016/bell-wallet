@@ -1,16 +1,25 @@
-# Bell Wallet (`v4.5.1`) — The Guarded Stellar Wallet
+# Bell Wallet (`v4.6.0`) — The Guarded Stellar Wallet
 
 **Open-source, non-custodial Stellar wallet combining everyday Mainnet & Testnet Checking (`G…`) with an opt-in Soroban Protocol 30 Quantum Vault (`C…`) — English Default + full EN/VI support — sibling product to [Bell Vault](https://github.com/JustinX2016/bell-vault).**
 
 - **Product Homepage**: https://bell.astroteam.site/wallet/
-- **Chrome / Brave / Edge Extension (`v4.5.1` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.5.1` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.5.1-cws.zip)
-- **Heir Claim Portal (Bell Legacy)**: https://bell.astroteam.site/wallet/claim.html
+- **Chrome / Brave / Edge Extension (`v4.6.0` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.6.0` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.6.0-cws.zip)
 - **Bell Legacy Heir Claim Portal**: https://bell.astroteam.site/wallet/claim.html
 - **Bell Agent Wallet (`x402` / MCP Sub-Card Toolkit)**: [`packages/bell-agent-mcp/`](./packages/bell-agent-mcp)
 - **0-Gas Passkey Signer Bridge (FIDO2 P-256 + WebCrypto PoP)**: https://bell.astroteam.site/wallet/p.html
-- **Mobile Native (`mobile/`)**: *Frozen / Coming Soon — use the Chrome Extension MV3 or Offline Web PWA while shared native plugins are developed.*
+- **Mobile Native (`mobile/`)**: *Frozen — legacy APK/AAB CI jobs are disabled by default. Pair phones via the 0-Gas Passkey Bridge (`p.html`).*
 - **Documentation**: https://bell.astroteam.site/wallet/docs/ · [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) · [`docs/PRIVACY.md`](./docs/PRIVACY.md) · [`docs/CHROME_WEB_STORE_LISTING.md`](./docs/CHROME_WEB_STORE_LISTING.md) · [`docs/DORAHACKS_SUBMISSION.md`](./docs/DORAHACKS_SUBMISSION.md)
 - **SEP-55 Provenance & CI**: [`release.yml`](./.github/workflows/release.yml) · [`build-apps.yml`](./.github/workflows/build-apps.yml)
+
+---
+
+## v4.6.0 (2026-12-28) — P0 Security Hardening, Version Alignment & CWS Readiness
+
+- **Claim Portal (`web/claim.js`)**: Fixed Extension connect response parsing (`acc?.address || acc?.publicKey`), enforced explicit Soroban RPC & network passphrase allowlists on dropped `.claimkit.json` files, and switched explorer links dynamically by network passphrase.
+- **Session & Step-Up Hardening (`extension/background.js`, `extension/popup.js`, `extension/onboarding.js`)**: Removed plaintext master passcode caching/return from `EXT_GET_SESSION_SECRET` (worker RAM keeps only the active Ed25519 signer); enforced `forcePasscode: true` on all high-risk ML-DSA-44 / destructive actions (`set_asset_limit`, `cold_pq_toggle`, `rotate_mldsa`, `disable_pq_shield`, `instant_exit_all`, `unfreeze_pq`, `arm_duress_pin`, `reveal_recovery`). Trusted preflight now relies strictly on on-chain `trustedCache` rather than local address-book labels.
+- **Passkey Cancel & Agent Sub-Card Hygiene**: `web/passkey-bridge.js` sends `creatorToken` payload on `/cancel`; `packages/bell-agent-mcp/src/soroban-subcard.mjs` updates stale default vault ID to `CBNOZRBHA…` and adds explicit multi-asset budget caveat.
+- **Docs, Version & CI Cleanup**: Unified version `4.6.0` across `package.json`, `extension/manifest.json`, `inpage.js`, `config.js`, web assets, and release zips; retired `/wallet/app/` guidance (live redirects `301` → `/wallet/`); added historical archive banners to `docs/SECURITY_AUDIT.md` (`v2.0.0`) and `docs/DORAHACKS_SUBMISSION.md` (`v2.2.0`); gated legacy v3.0 APK/AAB CI jobs behind `ENABLE_LEGACY_MOBILE_CI`.
+- **UI**: Relabeled Cold-PQ toggle honestly as *"Seed-Removed Watch Mode (Cold-PQ)"* and refreshed `store-assets/` from the live `v4.6.0` Adena-style UI.
 
 ---
 
@@ -163,7 +172,7 @@ node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs
 # Run full Rust workspace security, per-asset cap, WebAuthn UV & fuzz test suite
 cargo test --workspace
 
-# Build Chrome Web Store MV3 Extension package (v4.5.1) & run automated regression tests
+# Build Chrome Web Store MV3 Extension package (v4.6.0) & run automated regression tests
 npm install
 node scripts/build-extension.mjs
 node scripts/test-extension.mjs
@@ -182,7 +191,7 @@ contracts/bell_wallet      Soroban Protocol 30 Quantum Vault contract (ML-DSA-44
 contracts/bell_swap_router Constant-product AMM swap router linked by Quantum Vault
 contracts/bell_yield_pool  Per-depositor locked yield adapter test contract (unused in consumer Extension UI)
 packages/bell-agent-mcp    Zero-dependency MCP stdio server, x402 client, merchant middleware & CLI
-extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.5.1 (Checking G... + Quantum Vault C...)
+extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.6.0 (Checking G... + Quantum Vault C...)
 web/                       Product Homepage (/), Offline Web PWA (/app/), Claim Portal (claim.html), Passkey Signer (p.html), shared soroban-client.js & crypto-ux.js
 mobile/                    Capacitor Native Mobile wrapper (frozen / coming soon)
 docs/                      PRIVACY.md, CHROME_WEB_STORE_LISTING.md, SECURITY_AUDIT.md, DORAHACKS_SUBMISSION.md

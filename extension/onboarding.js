@@ -178,7 +178,6 @@ async function persistAccountAndSession(account, passcode, extraAccounts = []) {
     type: "EXT_SET_SESSION",
     wallet: account,
     accounts: mergedAccounts,
-    ...(passcode ? { sessionPasscode: passcode } : {}),
   });
 }
 

@@ -16,7 +16,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 
-export const DEFAULT_WALLET_ID = "CDKJLBESP3BZFXWAP4TWW3UBFX2VOWE7GSM6BM2N2F2Y44ZXGOJAQB7K";
+export const DEFAULT_WALLET_ID = "CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2";
 export const DEFAULT_TESTNET_RPC = "https://soroban-testnet.stellar.org";
 export const DEFAULT_MAINNET_RPC = "https://mainnet.sorobanrpc.com";
 export const DEFAULT_MAX_PAY_XLM = "2.0";
@@ -424,6 +424,8 @@ function normalizeSubCard(raw, currentLedger) {
     currentEpoch: epoch,
     windowResetsAtLedger: windowResetsAt,
     allowedRecipients,
+    multiAssetBudgetCaveat: true,
+    budgetNote: "v4.5.x/v4.6.0 contract shares one SubCard limit across all assets without per-asset spent getter; verify remaining balance before multi-asset pays.",
   };
 }
 

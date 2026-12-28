@@ -1,5 +1,7 @@
 # Bell Wallet v2.0.0 — Security Audit, Adversarial Testing & Vulnerability Remediation Report
 
+> **Historical Archive Notice (2026-12-28):** This report covers the **`v2.0.0`** baseline (10/10 Rust tests, PBKDF2 200k). Current release **`v4.6.0`** uses KDF v3 (4 MB ROMix + 600k PBKDF2-SHA256), Testnet Quantum Vault `CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2`, and an updated Extension MV3 surface (`/wallet/app/` retired). An independent external audit covering `v4.6+` contracts (`bell_wallet`, `bell_swap_router`, `bell_yield_pool`), Extension IPC, and VPS relayer is required before Protocol 30 Mainnet launch.
+
 **Audit Date**: 2026-12-25  
 **Scope**:
 1. Soroban Protocol 30 Smart Contract (`contracts/bell_wallet/src/lib.rs`, `45,995 B`, 51 functions)

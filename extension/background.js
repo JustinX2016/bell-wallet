@@ -31,11 +31,8 @@ const NETWORK_DETAILS = {
 };
 
 const pendingApprovals = new Map();
-// v4.1.0: in-RAM signing secrets (never written to chrome.storage.session / disk).
+// v4.1.0 / v4.6.0: in-RAM Ed25519 signing secrets only (never store or return plaintext master passcode).
 const sessionSecrets = new Map();
-// v4.5.2: in-RAM unlocked session passcode so already-unlocked users aren't re-prompted on every TX.
-// Never written to chrome.storage.session or disk; cleared immediately on lock or auto-lock alarm.
-let sessionPasscodeRam = "";
 // v4.1.0: per-origin approval popup cooldown (anti popup-spam / click-fatigue).
 const lastApprovalAt = new Map();
 
@@ -51,7 +48,6 @@ function secureReqId() {
 
 function clearSessionSecrets() {
   sessionSecrets.clear();
-  sessionPasscodeRam = "";
 }
 let passkeyPollTimer = null;
 let passkeyPollSid = "";
@@ -387,9 +383,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const secret = String(msg.wallet.ownerSecret);
           if (k && /^S[A-Z2-7]{55}$/.test(secret)) sessionSecrets.set(k, secret);
         }
-        if (typeof msg.sessionPasscode === "string" && msg.sessionPasscode.length >= 6) {
-          sessionPasscodeRam = msg.sessionPasscode;
-        }
         await chrome.storage.session.set({
           activeWallet: cleanActive,
           sessionAccounts,
@@ -401,16 +394,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
 
       if (msg.type === "EXT_GET_SESSION_SECRET") {
-        // v4.1.1 / v4.5.2: popup signer hydration. Trusted extension pages only (checked above),
-        // returning only the ACTIVE account's key + in-RAM unlock passcode for this session.
+        // v4.6.0: popup signer hydration (trusted extension pages only).
+        // Never caches or returns the plaintext master passcode over IPC.
         const { activeWallet } = await getSessionWallet();
         const k = activeWallet ? secretKeyOf(activeWallet) : "";
         const secret = k ? String(sessionSecrets.get(k) || "") : "";
-        if (!secret && !sessionPasscodeRam) {
-          sendResponse({ ok: false, error: "No signing secret in worker memory", secret: "", passcode: "" });
+        if (!secret) {
+          sendResponse({ ok: false, error: "No signing secret in worker memory", secret: "" });
           return;
         }
-        sendResponse({ ok: true, secret, passcode: sessionPasscodeRam });
+        sendResponse({ ok: true, secret });
         return;
       }
 

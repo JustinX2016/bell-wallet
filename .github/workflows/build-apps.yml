@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Build & verify Chrome MV3 Extension v3.0
+      - name: Build & verify Chrome MV3 Extension v4.6.0
         run: |
           node scripts/build-extension.mjs
           node scripts/test-extension.mjs
@@ -29,6 +29,7 @@ jobs:
           if-no-files-found: error
 
   build-android-apk:
+    if: ${{ vars.ENABLE_LEGACY_MOBILE_CI == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -92,6 +93,7 @@ jobs:
           if-no-files-found: error
 
   verify-ios-capacitor:
+    if: ${{ vars.ENABLE_LEGACY_MOBILE_CI == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -120,7 +122,7 @@ jobs:
 
   publish-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-extension, build-android-apk, verify-ios-capacitor]
+    needs: [build-extension]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -128,7 +130,7 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      - name: Publish GitHub Release with Extension ZIP, Signed APK & Play AAB
+      - name: Publish GitHub Release with Extension ZIP
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -138,6 +140,6 @@ jobs:
             gh release upload "$TAG" release-assets/* --clobber
           else
             gh release create "$TAG" release-assets/* \
-              --title "Bell Wallet ${TAG} — Guided Chrome Extension + Signed Android APK/AAB + Live Yield Pool" \
-              --notes "Bell Wallet ${TAG} on Stellar Protocol 30 (English Default + EN/VI).\n\nIncludes:\n- Chrome/Brave/Edge Extension MV3 with 4-step Guided Onboarding Wizard, Dedicated Settings Menu, Multi-Account Switcher, Named Address Book, Horizon Activity & Freighter shim\n- Native Android Signed Release APK + Google Play App Bundle (.aab) + Verified iOS Capacitor Xcode project\n- Live Soroban Auto-Yield Pool Contract (CDZ7XVJXHR7OXJVJH27L4TCUX24YFUA4IES5GT33P6EHINROSX2FOJ2Z)\n- Memory-Hard 4MB + 600k PBKDF2-SHA256 KDF v3\n- Homepage & Web App: https://bell.astroteam.site/wallet/"
+              --title "Bell Wallet ${TAG} — Chrome/Edge MV3 Extension" \
+              --notes "Bell Wallet ${TAG} on Stellar Protocol 30 (English Default + EN/VI).\n\nIncludes:\n- Chrome/Brave/Edge Extension MV3 with Adena-style UI, Standard (G…) + Quantum Vault (C…), Vault Swap, Undo Send, Duress PIN, Travel Mode, Bell Legacy Claim Portal, and 0-Gas Passkey Bridge\n- P0 security hardening: RAM-only Ed25519 signer (no master passcode IPC), forcePasscode step-up on high-risk ML-DSA-44 ops, Claim Portal RPC allowlist & Extension address fix\n- Homepage & Docs: https://bell.astroteam.site/wallet/ · https://bell.astroteam.site/wallet/docs/\n\n*(Legacy Android APK/AAB v3.0 CI jobs are gated off by default via ENABLE_LEGACY_MOBILE_CI=true.)*"
           fi

@@ -1,7 +1,7 @@
-# Bell Wallet v4.5.1 — Chrome Web Store Submission Guide (Copy-Paste Ready)
+# Bell Wallet v4.6.0 — Chrome Web Store Submission Guide (Copy-Paste Ready)
 
-> Upload package: **`dist/bell-wallet-extension-v4.5.1-cws.zip`** (`554,220 bytes`, also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.5.1-cws.zip`, SHA-256 `4BBEC3520FC1106685FC59DCA0A12EA00C86E59D99DCBA2997B2CE142EF7B3A3`).
-> Graphic assets folder: **`store-assets/`** (all 24-bit RGB PNG, zero alpha on screenshots & promo tiles).
+> Upload package: **`dist/bell-wallet-extension-v4.6.0-cws.zip`** (`561,165 bytes`, also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.6.0-cws.zip`, SHA-256 `3F71EE4FB6F79A134D7B551E8442077657232DADD09FEC56F0F0B1CA2D62E924`).
+> Graphic assets folder: **`store-assets/`** (refreshed from live `v4.6.0` Adena-style UI; all 24-bit RGB PNG, zero alpha on screenshots & promo tiles).
 
 ---
 
@@ -20,7 +20,7 @@
 ### Detailed Description (Copy-Paste into Chrome Web Store)
 
 ```text
-Bell Wallet v4.5.1 is an open-source, 100% self-custodial Guarded Stellar Wallet for Stellar Mainnet and Soroban Protocol 30 Testnet Preview.
+Bell Wallet v4.6.0 is an open-source, 100% self-custodial Guarded Stellar Wallet for Stellar Mainnet and Soroban Protocol 30 Testnet Preview.
 
 Combine fast everyday Checking (G…) on Mainnet & Testnet with an opt-in Quantum Vault (C…) enforcing NIST FIPS 204 ML-DSA-44 signatures and per-asset anti-phishing caps.
 
@@ -28,7 +28,7 @@ KEY FEATURES
 • Instant 0-TX Onboarding & 12-Word BIP-39 / SEP-0005 Recovery Phrase: Create a standard Stellar wallet in ~1 second with a mandatory 2-word backup check. The same 12-word phrase deterministically derives your Checking (G…) account, your ML-DSA-44 key, and a deterministic contract salt so restoring 12 words recovers BOTH Checking (G…) and Quantum Vault (C…) automatically.
 • Dual-Bucket Checking (G…) + Quantum Vault (C…): Use Checking (G…) on Stellar Mainnet and Testnet for exchange deposits, Freighter-compatible dApps, and everyday transfers. Opt into Quantum Vault (C…) on Protocol 30 Testnet Preview whenever your balance grows.
 • Post-Quantum Vault Protection & Per-Asset Caps: Native Protocol 30 CAP-87 ML-DSA-44 signature verification paired with independent per-asset XLM and USDC daily spending caps and unknown-recipient anti-phishing ceilings.
-• Optional Cold-PQ Mode & Hardened Fast Exit: Optionally remove your ML-DSA-44 secret key from Chrome entirely so any browser compromise stays trapped inside on-chain daily caps. Full-exit supports instant ML-DSA-44 sweeps or a hardened timelocked cooldown (>= 24 hours / 17,280 ledgers) that never bypasses 2-of-3 Guardians.
+• Optional Seed-Removed Watch Mode (Cold-PQ) & Hardened Fast Exit: Optionally remove your ML-DSA-44 secret key from Chrome entirely so any browser compromise stays trapped inside on-chain daily caps. Full-exit supports instant ML-DSA-44 sweeps or a hardened timelocked cooldown (>= 24 hours / 17,280 ledgers) that never bypasses 2-of-3 Guardians.
 • Atomic Vault Swap (BellSwapRouter) & On-Chain Undo Send: Swap directly inside your Quantum Vault (C…) with zero lingering token allowance, verified balance deltas, slippage/deadline guards, and configurable Undo Send delay (up to 1 hour / 720 ledgers) with CAP-46 reservation protection.
 • Zero-Privilege Duress Key & Travel Mode: Configure a separate encrypted decoy slot (zero duressHash in storage) plus an optional zero-privilege on-chain DuressKey that freezes the vault even under 2-of-3 Guardians. Temporarily clamp XLM/USDC caps with Travel Mode and restore exact pre-travel settings anytime.
 • 1-TX Direct Horizon DEX Swap (XLM ⇄ USDC): Swap directly against Stellar Horizon strict-send path payments from Checking (G…) in one atomic transaction — auto-creating the USDC trustline with zero relayer dependency.
@@ -100,7 +100,7 @@ Bell Wallet is a self-custodial cryptocurrency wallet extension for managing Ste
 ## 4. Reviewer Test Instructions (Paste into "Test Instructions" / Notes for Reviewers)
 
 ```text
-No login credentials or real funds are required to test Bell Wallet v4.5.1 (supports Stellar Mainnet Checking and free Stellar Protocol 30 Testnet):
+No login credentials or real funds are required to test Bell Wallet v4.6.0 (supports Stellar Mainnet Checking and free Stellar Protocol 30 Testnet):
 
 1. After installing the extension, the Guided Onboarding tab (onboarding.html) opens automatically.
 2. Click "Create a New Wallet" -> view the generated 12-word BIP-39 recovery phrase -> confirm the 2-word backup verification quiz -> set any 6+ character local passcode (e.g., 123456) -> click "Create Bell Wallet".

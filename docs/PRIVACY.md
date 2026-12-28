@@ -1,8 +1,8 @@
-# Bell Wallet v4.5.1 — Privacy Policy (Chrome Web Store & Web PWA)
+# Bell Wallet v4.6.0 — Privacy Policy (Chrome Web Store)
 
 **Last Updated:** 2026-12-28  
 **Live URL:** https://bell.astroteam.site/wallet/privacy.html  
-**Applies to:** Bell Wallet Browser Extension (`v4.5.1`, Manifest V3 for Chrome / Brave / Edge) and Bell Wallet Web PWA (`https://bell.astroteam.site/wallet/app/`).
+**Applies to:** Bell Wallet Browser Extension (`v4.6.0`, Manifest V3 for Chrome / Brave / Edge), Bell Legacy Heir Claim Portal (`https://bell.astroteam.site/wallet/claim.html`), and 0-Gas Passkey Bridge (`https://bell.astroteam.site/wallet/p.html`).
 
 ---
 
@@ -30,8 +30,9 @@ Bell Wallet queries Stellar public networks directly and contacts external endpo
 - **`host_permissions` (`horizon.stellar.org`, `mainnet.sorobanrpc.com`, `soroban-testnet.stellar.org`, `horizon-testnet.stellar.org`, `friendbot.stellar.org`, `bell.astroteam.site`)**: Enables direct Stellar Mainnet & Testnet RPC/Horizon queries and optional 0-gas Passkey Bridge relays.
 - **`content_scripts` (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`)**: Injects the lightweight `window.bellWallet` (and non-clobbering Freighter shim) provider object so Stellar dApps can request user-approved connections and transaction signatures — matching standard Web3 wallet architecture. Internal IPC validates Chrome's trusted `sender.id` and `sender.url`; the content script does **not** read page forms, passwords, browsing history, or personal webpage content.
 
-## 5. Mobile Status
-- The native Capacitor mobile wrapper is currently frozen while shared native plugins are developed. Mobile users can access Bell Wallet via the Offline Web PWA (`https://bell.astroteam.site/wallet/app/`) or pair their phone as a 0-gas FIDO2 P-256 Passkey signer.
+## 5. Mobile & Retired Web App Status
+- The legacy Web PWA (`/wallet/app/`) has been retired and redirects (`301`) to https://bell.astroteam.site/wallet/.
+- The native Capacitor mobile wrapper is frozen. Mobile users can pair their phone as a 0-gas FIDO2 P-256 Passkey signer via `https://bell.astroteam.site/wallet/p.html` or use the Heir Claim Portal (`https://bell.astroteam.site/wallet/claim.html`).
 
 ## 6. Open-Source Verification & Contact
 - Source Code: https://github.com/JustinX2016/bell-wallet

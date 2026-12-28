@@ -1,5 +1,7 @@
 # Bell Protocol (Bell Wallet + Bell Vault) — Stellar Hacks: Full Orbit Submission Kit
 
+> **Historical Archive Notice (2026-12-28):** This submission kit documents the **`v2.2.0`** hackathon snapshot (`CDXMGX…` / retired `/wallet/app/` links). For current **`v4.6.0`** Testnet contracts, Extension MV3 package, Heir Claim Portal, and bilingual documentation, see [`README.md`](../README.md) and https://bell.astroteam.site/wallet/docs/.
+
 ## 1. Elevator Pitch (One-Liner)
 **Bell Wallet & Bell Vault** are the first **consumer + institutional Post-Quantum Smart Accounts on Stellar Protocol 30**, combining native NIST FIPS 204 `ML-DSA-44` (`CAP-87`), gasless WebAuthn Passkeys (`CAP-51`), **HTTP 402 (`x402`) AI Agent Sub-Cards**, **Dual-Path 100% Fast Full-Exit with Auto-Yield Unwind**, **Duress Decoy PIN**, **2-of-3 PQ Social Recovery + NFC/Shamir**, and **Private Merkle Inheritance** across Web PWA, Chrome Extension (MV3), and Signed Native Android APK.
 
