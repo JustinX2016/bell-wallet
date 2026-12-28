@@ -25,6 +25,10 @@ const FILES = [
   "web/landing.js",
   "mobile/www/index.html",
   "web/app/sw.js",       // precache list: a stale entry serves the OLD wallet code offline
+  "web/claim.html",
+  "web/claim.js",
+  "web/docs/index.html",
+  "web/docs/docs.js",
   "web/wallet.js",       // ?v=2.0.0 config/crypto imports (legacy, never bumped since v2)
   "mobile/www/wallet.js",// same, mobile copy
 ];

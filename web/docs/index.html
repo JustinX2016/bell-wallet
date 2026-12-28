@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bell Wallet v4.5.1 — Documentation</title>
+  <meta name="description" content="Official Bell Wallet v4.5.1 documentation: Standard (G…) and Quantum Vault (C…) modes, Vault Swap, live Activity feed, Undo Send, Duress/Travel Mode, Bell Legacy Heir Claim Portal, 0-Gas Passkey Signer, Agent Wallet (x402/MCP), security architecture, developer API, and live Stellar Testnet contract reference.">
+  <meta name="theme-color" content="#06090f">
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="../tokens.css?v=4.5.2">
+  <link rel="stylesheet" href="../landing.css?v=4.5.2">
+  <link rel="stylesheet" href="./docs.css?v=4.5.2">
+</head>
+<body>
+  <header class="nav-wrap" id="site-nav">
+    <div class="nav-pill">
+      <a class="brand" href="../">
+        <img src="../assets/logo.svg" alt="Bell Wallet" width="28" height="28">
+        <span>Bell <b>Wallet</b></span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="../" data-i18n="nav_home">Homepage</a>
+        <a href="../claim.html" data-i18n="nav_claim">Claim Portal</a>
+        <a href="./" class="active" aria-current="page" data-i18n="nav_docs">Docs</a>
+      </nav>
+      <div class="nav-right">
+        <div class="lang-pill" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="vi">VI</button>
+        </div>
+        <a class="btn primary nav-cta" href="../downloads/bell-wallet-extension-v4.5.1-cws.zip" download data-i18n="nav_cta">Get Extension</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="docs-main" id="top">
+    <!-- HERO -->
+    <section class="docs-hero">
+      <div class="wrap">
+        <nav class="docs-crumbs" aria-label="Breadcrumb">
+          <a href="../" data-i18n="docs_crumb_home">Bell Wallet</a>
+          <span aria-hidden="true">/</span>
+          <span data-i18n="docs_crumb_cur">Documentation</span>
+        </nav>
+        <div class="docs-hero-grid">
+          <div>
+            <span class="docs-kicker"><span class="live-dot" aria-hidden="true"></span><span data-i18n="docs_kicker">DOCUMENTATION · v4.5.1</span></span>
+            <h1 data-i18n="docs_h1">Bell Wallet Documentation</h1>
+            <p class="docs-hero-lead" data-i18n="docs_lead">Everything you need to understand, use, and integrate Bell Wallet v4.5.1 — the non-custodial Stellar wallet pairing everyday Standard (G…) payments with an opt-in Protocol 30 Quantum Vault (C…).</p>
+            <div class="docs-hero-ctas">
+              <a class="btn primary" href="../downloads/bell-wallet-extension-v4.5.1-cws.zip" download data-i18n="docs_cta_dl">Download Extension (v4.5.1)</a>
+              <a class="btn secondary" href="../claim.html" data-i18n="docs_cta_claim">Heir Claim Portal</a>
+            </div>
+          </div>
+
+          <aside class="docs-meta-card" aria-label="Quick facts">
+            <div class="dm-row">
+              <span class="dm-k" data-i18n="docs_meta_ver_l">Version</span>
+              <span class="dm-v" data-i18n="docs_meta_ver_v">v4.5.1 · MV3 · Web PWA</span>
+            </div>
+            <div class="dm-row">
+              <span class="dm-k" data-i18n="docs_meta_net_l">Networks</span>
+              <span class="dm-v" data-i18n="docs_meta_net_v">Stellar Mainnet &amp; Testnet</span>
+            </div>
+            <div class="dm-row">
+              <span class="dm-k" data-i18n="docs_meta_std_l">Standards</span>
+              <span class="dm-v" data-i18n="docs_meta_std_v">BIP-39 · SEP-0005 · CAP-87</span>
+            </div>
+            <div class="dm-row">
+              <span class="dm-k" data-i18n="docs_meta_lang_l">Languages</span>
+              <span class="dm-v" data-i18n="docs_meta_lang_v">English · Tiếng Việt</span>
+            </div>
+            <div class="dm-row">
+              <span class="dm-k" data-i18n="docs_meta_vault_l">Reference Vault · Testnet</span>
+              <span class="dm-v">
+                <a class="mono dm-link" id="docs-wallet-link" href="https://stellar.expert/explorer/testnet/contract/CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2" target="_blank" rel="noopener noreferrer"><span id="docs-wallet-id">CBNOZR…DJW2</span> ↗</a>
+              </span>
+            </div>
+            <div class="dm-row">
+              <span class="dm-k" data-i18n="docs_meta_router_l">Swap Router · Testnet</span>
+              <span class="dm-v">
+                <a class="mono dm-link" id="docs-router-link" href="https://stellar.expert/explorer/testnet/contract/CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR" target="_blank" rel="noopener noreferrer"><span id="docs-router-id">CAJITF…2NKR</span> ↗</a>
+              </span>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- BODY: SIDEBAR + CONTENT -->
+    <div class="wrap docs-shell">
+      <aside class="docs-sidebar" aria-label="Documentation contents">
+        <div class="docs-search">
+          <input id="docs-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search documentation…" data-i18n-ph="docs_search_ph" aria-label="Search documentation" data-i18n-aria="docs_search_aria">
+          <p id="docs-no-results" class="docs-no-results hidden" data-i18n="docs_no_results">No section matches your search.</p>
+        </div>
+        <span class="docs-toc-label" data-i18n="docs_toc_label">On this page</span>
+        <nav class="docs-toc" id="docs-toc">
+          <a href="#overview" class="active"><span class="docs-toc-num">01</span><span data-i18n="toc_overview">Overview</span></a>
+          <a href="#quickstart"><span class="docs-toc-num">02</span><span data-i18n="toc_quickstart">Quick Start</span></a>
+          <a href="#modes"><span class="docs-toc-num">03</span><span data-i18n="toc_modes">Modes &amp; Switching</span></a>
+          <a href="#activity"><span class="docs-toc-num">04</span><span data-i18n="toc_activity">Activity Feed</span></a>
+          <a href="#swap"><span class="docs-toc-num">05</span><span data-i18n="toc_swap">Vault Swap &amp; DEX</span></a>
+          <a href="#protection"><span class="docs-toc-num">06</span><span data-i18n="toc_protection">Undo, Duress &amp; Travel</span></a>
+          <a href="#legacy"><span class="docs-toc-num">07</span><span data-i18n="toc_legacy">Bell Legacy &amp; Heirs</span></a>
+          <a href="#passkey"><span class="docs-toc-num">08</span><span data-i18n="toc_passkey">0-Gas Passkey</span></a>
+          <a href="#agent"><span class="docs-toc-num">09</span><span data-i18n="toc_agent">Agent Wallet</span></a>
+          <a href="#security"><span class="docs-toc-num">10</span><span data-i18n="toc_security">Security Architecture</span></a>
+          <a href="#developers"><span class="docs-toc-num">11</span><span data-i18n="toc_developers">Developer Integration</span></a>
+          <a href="#reference"><span class="docs-toc-num">12</span><span data-i18n="toc_reference">Contracts &amp; Reference</span></a>
+          <a href="#faq"><span class="docs-toc-num">13</span><span data-i18n="toc_faq">FAQ &amp; Troubleshooting</span></a>
+          <a href="#changelog"><span class="docs-toc-num">14</span><span data-i18n="toc_changelog">Changelog</span></a>
+        </nav>
+        <div class="docs-side-card">
+          <strong data-i18n="docs_side_h">Open source &amp; verified</strong>
+          <p data-i18n="docs_side_p">Source code, security audit, SEP-55 provenance, and issues live on GitHub.</p>
+          <a class="docs-side-link" href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer" data-i18n="docs_side_link">github.com/JustinX2016/bell-wallet ↗</a>
+        </div>
+      </aside>
+
+      <div class="docs-content" id="docs-content">
+        <!-- 01 OVERVIEW -->
+        <section class="docs-sec" id="overview">
+          <div class="docs-sec-head"><span class="docs-sec-num">01</span><h2 data-i18n="ov_h2">What is Bell Wallet?</h2></div>
+          <p class="docs-lead-p" data-i18n="ov_lead">Bell Wallet is a 100% self-custodial Stellar wallet built around one 12-word BIP-39 recovery phrase. It gives you two accounts under one seed: a Standard (G…) Checking account that works everywhere today, and an optional Quantum Vault (C…) smart contract that adds post-quantum signatures and on-chain spending rules.</p>
+
+          <div class="docs-flow" aria-label="Architecture overview">
+            <div class="df-node df-seed">
+              <span class="df-tag" data-i18n="ov_flow_seed_tag">ONE RECOVERY PHRASE</span>
+              <strong data-i18n="ov_flow_seed_t">12-Word BIP-39 / SEP-0005</strong>
+              <p data-i18n="ov_flow_seed_p">Deterministically recovers both the Standard key and the Quantum Vault contract.</p>
+            </div>
+            <div class="df-arrow" aria-hidden="true">→</div>
+            <div class="df-node">
+              <span class="df-tag" data-i18n="ov_flow_std_tag">EVERYDAY ACCOUNT</span>
+              <strong data-i18n="ov_flow_std_t">Standard (G…)</strong>
+              <p data-i18n="ov_flow_std_p">Mainnet &amp; Testnet · instant setup · CEX &amp; Freighter dApps · 1-TX Horizon Swap.</p>
+            </div>
+            <div class="df-node df-vault">
+              <span class="df-tag" data-i18n="ov_flow_vlt_tag">GUARDED VAULT</span>
+              <strong data-i18n="ov_flow_vlt_t">Quantum Vault (C…)</strong>
+              <p data-i18n="ov_flow_vlt_p">Protocol 30 · ML-DSA-44 · per-asset caps · Vault Swap · Undo Send · Legacy · Passkey.</p>
+            </div>
+          </div>
+
+          <div class="docs-grid three">
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="ov_c1_tag">TIER 1 · STANDARD</span>
+              <h3 data-i18n="ov_c1_t">Standard (G…)</h3>
+              <p data-i18n="ov_c1_p">A standard SEP-0005 Stellar account created in about one second with zero on-chain transactions. Use it for daily payments, exchange deposits, and any Freighter-compatible dApp.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="ov_c2_tag">TIER 2 · QUANTUM VAULT</span>
+              <h3 data-i18n="ov_c2_t">Quantum Vault (C…)</h3>
+              <p data-i18n="ov_c2_p">A Soroban smart contract with native CAP-87 ML-DSA-44 verification, independent XLM and USDC spending caps, trusted contacts, and five on-chain security gates.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="ov_c3_tag">TIER 3 · COLD-PQ</span>
+              <h3 data-i18n="ov_c3_t">Cold-PQ Mode</h3>
+              <p data-i18n="ov_c3_p">An optional hardening mode that removes the ML-DSA-44 secret key and 12-word seed from the browser entirely, keeping only monitoring keys online.</p>
+            </article>
+          </div>
+
+          <div class="docs-table-wrap">
+            <table>
+              <thead><tr><th data-i18n="ov_tbl_feat">Property</th><th data-i18n="ov_tbl_val">Details</th></tr></thead>
+              <tbody>
+                <tr><td data-i18n="ov_sp1_k">Version</td><td data-i18n="ov_sp1_v">v4.5.1 — Chrome/Brave/Edge MV3 Extension, Offline Web PWA, Protocol 30 contracts</td></tr>
+                <tr><td data-i18n="ov_sp2_k">Networks</td><td data-i18n="ov_sp2_v">Stellar Mainnet &amp; Testnet (CAP-87 ML-DSA-44 runs on Protocol 30 Testnet Preview)</td></tr>
+                <tr><td data-i18n="ov_sp3_k">Assets</td><td data-i18n="ov_sp3_v">Native XLM and USDC (Circle USDC on Testnet) with independent per-asset caps</td></tr>
+                <tr><td data-i18n="ov_sp4_k">Standards</td><td data-i18n="ov_sp4_v">BIP-39, SEP-0005, SEP-0053, SEP-55, CAP-51, CAP-87, CAP-46</td></tr>
+                <tr><td data-i18n="ov_sp5_k">Surfaces</td><td data-i18n="ov_sp5_v">Browser Extension, Web PWA, Heir Claim Portal, 0-Gas Passkey Bridge, Agent Wallet (MCP)</td></tr>
+                <tr><td data-i18n="ov_sp6_k">Custody</td><td data-i18n="ov_sp6_v">100% self-custodial — keys stay local; zero trackers, zero remote code, zero external CDNs</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="docs-callout">
+            <div>
+              <strong data-i18n="ov_note_t">Mainnet vs Protocol 30 Testnet</strong>
+              <span data-i18n="ov_note_p">Standard (G…) transacts live on Stellar Mainnet and Testnet today. Quantum Vault (C…) relies on native CAP-87 ML-DSA-44 verification available on the Stellar Protocol 30 Testnet Preview. The wallet checks network support before any vault action.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 02 QUICK START -->
+        <section class="docs-sec" id="quickstart">
+          <div class="docs-sec-head"><span class="docs-sec-num">02</span><h2 data-i18n="qs_h2">Quick Start</h2></div>
+          <p class="docs-lead-p" data-i18n="qs_lead">Choose the surface that fits your workflow. All surfaces share the same 12-word seed, the same encrypted .bellkey.json v3 backup format, and direct Stellar RPC connections.</p>
+
+          <div class="docs-grid">
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="qs_ext_tag">FLAGSHIP · MV3</span>
+              <h3 data-i18n="qs_ext_t">Browser Extension</h3>
+              <p data-i18n="qs_ext_p">Chrome, Brave, or Edge Manifest V3 extension (v4.5.1). Adds window.bellWallet and a non-clobbering Freighter shim for Stellar dApps.</p>
+              <ol class="docs-mini-steps">
+                <li data-i18n="qs_ext_s1">Download the v4.5.1 zip and unzip it into a permanent folder.</li>
+                <li data-i18n="qs_ext_s2">Open chrome://extensions and turn on Developer mode.</li>
+                <li data-i18n="qs_ext_s3">Click Load unpacked and select the extracted folder.</li>
+              </ol>
+            </article>
+
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="qs_web_tag">CLAIM &amp; PASSKEY</span>
+              <h3 data-i18n="qs_web_t">Web Companion Portals</h3>
+              <p data-i18n="qs_web_p">No separate web wallet app needed — use the standalone Heir Claim Portal for Bell Legacy and the 0-Gas Passkey Bridge directly in your browser alongside the Extension.</p>
+              <p class="docs-card-actions"><a class="btn secondary xs" href="../claim.html" data-i18n="qs_web_btn">Open Claim Portal →</a></p>
+            </article>
+          </div>
+
+          <h3 class="docs-sub" data-i18n="qs_restore_t">Creating, backing up &amp; restoring</h3>
+          <p data-i18n="qs_restore_p">Generate a new 12-word BIP-39 phrase (with a mandatory 2-word verification quiz) or restore an existing wallet from your 12 words or a unified .bellkey.json v3 file.</p>
+          <ul class="docs-list">
+            <li data-i18n="qs_restore_li1">One phrase derives your Standard (G…) Ed25519 key, your ML-DSA-44 quantum seed, and a deterministic vault salt.</li>
+            <li data-i18n="qs_restore_li2">Restoring your 12 words automatically rediscovers both Standard (G…) and Quantum Vault (C…) via offline contract-ID prediction and on-chain discovery.</li>
+            <li data-i18n="qs_restore_li3">Local vaults and .bellkey.json exports are encrypted with Memory-Hard 4 MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM (AAD-bound) and stay backward-compatible with legacy backups.</li>
+          </ul>
+
+          <h3 class="docs-sub" data-i18n="qs_first_t">Your first five minutes</h3>
+          <ol class="docs-steps">
+            <li data-i18n="qs_st1">Create a wallet or restore one; pick Mainnet or Testnet from the network pill.</li>
+            <li data-i18n="qs_st2">On Testnet, tap the Faucet button to fund your Standard (G…) account via Friendbot.</li>
+            <li data-i18n="qs_st3">Receive or deposit XLM and USDC into Checking (G…); send payments or swap via Horizon DEX.</li>
+            <li data-i18n="qs_st4">When balances grow, activate Quantum Vault (C…) in one transaction and fund it from Checking.</li>
+          </ol>
+
+          <div class="docs-callout warn">
+            <div>
+              <strong data-i18n="qs_update_t">Updating the Extension safely</strong>
+              <span data-i18n="qs_update_p">To update from an older version (v4.4 or earlier), overwrite the files inside your existing extension folder in place, then click Reload on chrome://extensions. This keeps the same Extension ID and preserves your locally encrypted vault and settings.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 03 MODES & SWITCHING -->
+        <section class="docs-sec" id="modes">
+          <div class="docs-sec-head"><span class="docs-sec-num">03</span><h2 data-i18n="md_h2">Modes &amp; Switching</h2></div>
+          <p class="docs-lead-p" data-i18n="md_lead">Every wallet has two complementary accounts. Switch between Standard (G…) and Quantum Vault (C…) at any time from the Home view — sends and swaps automatically use the selected account as their source.</p>
+
+          <div class="docs-table-wrap">
+            <table>
+              <thead><tr><th data-i18n="md_th_cap">Capability</th><th data-i18n="md_th_std">Standard (G…)</th><th data-i18n="md_th_vlt">Quantum Vault (C…)</th></tr></thead>
+              <tbody>
+                <tr><td data-i18n="md_r1_k">Address &amp; keys</td><td data-i18n="md_r1_a">Standard Ed25519 account (SEP-0005); hot key on Mainnet &amp; Testnet.</td><td data-i18n="md_r1_b">Soroban contract ID (C…); owner Ed25519 + CAP-87 ML-DSA-44 + optional Passkey.</td></tr>
+                <tr><td data-i18n="md_r2_k">Activation</td><td data-i18n="md_r2_a">Instant — ready in about one second with zero on-chain transactions.</td><td data-i18n="md_r2_b">One transaction init_shielded using a deterministic contract salt; auto-connects the swap router on fresh v4.5 vaults.</td></tr>
+                <tr><td data-i18n="md_r3_k">Signing</td><td data-i18n="md_r3_a">Ed25519 signatures from locally encrypted keys.</td><td data-i18n="md_r3_b">ML-DSA-44 post-quantum verification, optional 0-Gas Passkey P-256 + UV flag, or 2-of-3 Guardian quorum.</td></tr>
+                <tr><td data-i18n="md_r4_k">Spending controls</td><td data-i18n="md_r4_a">Full spending signed by the hot key; best for small daily balances.</td><td data-i18n="md_r4_b">Independent per-asset daily caps, unknown-recipient ceilings, trusted contacts, Undo Send, Panic Freeze, Duress lock, and a 24h fast-exit floor.</td></tr>
+                <tr><td data-i18n="md_r5_k">Swap &amp; features</td><td data-i18n="md_r5_a">1-TX Horizon DEX path payments (XLM ⇄ USDC) with automatic USDC trustline.</td><td data-i18n="md_r5_b">Atomic Vault Swap through BellSwapRouter, on-chain Undo Send, Bell Legacy, and scoped Agent Sub-Cards.</td></tr>
+                <tr><td data-i18n="md_r6_k">Best for</td><td data-i18n="md_r6_a">CEX deposits, Freighter-compatible dApps, everyday spending.</td><td data-i18n="md_r6_b">Long-term savings guarded by on-chain rules and post-quantum signatures.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="docs-sub" data-i18n="md_switch_t">How to switch accounts</h3>
+          <ol class="docs-steps">
+            <li data-i18n="md_sw1">In the Extension Home view, use the segmented control Standard ↔ Quantum Vault to switch the active view. In the Web App, use the two account cards.</li>
+            <li data-i18n="md_sw2">The selected account becomes the default source for Send and Swap, and its balance and address are shown at the top.</li>
+            <li data-i18n="md_sw3">Deposit moves funds from Checking (G…) into the Vault (C…); rebalance back by sending from the Vault to Checking. Swap can also route directly from the Vault when the source toggle is set to Vault.</li>
+          </ol>
+
+          <h3 class="docs-sub" data-i18n="md_det_t">Deterministic vault derivation &amp; recovery</h3>
+          <div class="docs-code">
+            <div class="docs-code-head"><span data-i18n="md_det_code_h">Deterministic contract salt (v4)</span></div>
+            <pre><code>salt = SHA-256("bell-wallet-v4:" || ownerPub || vaultIndex)
+contractId = predictContractId(ownerPub, salt, networkPassphrase)</code></pre>
+          </div>
+          <ul class="docs-list">
+            <li data-i18n="md_det_li1">Restoring 12 words predicts your Quantum Vault contract ID offline — no manual contract ID backup needed.</li>
+            <li data-i18n="md_det_li2">Multiple vaults are derived by incrementing vaultIndex (0, 1, 2, …).</li>
+            <li data-i18n="md_det_li3">After recovery the wallet compares your local key fingerprint against on-chain mldsa_pk_hash and warns immediately if the key was rotated.</li>
+          </ul>
+
+          <div class="docs-callout">
+            <div>
+              <strong data-i18n="md_legacy_t">Legacy vaults (created before v4.5)</strong>
+              <span data-i18n="md_legacy_p">Older vault contracts do not expose swap_router_set in status(), so calls like set_swap_router or Undo Send would fail with a missing-value VM error. Since v4.5.1 the wallet detects legacy vaults automatically (isV45VaultStatus) and offers a non-destructive upgrade: it deploys a fresh v4.5 vault at vaultIndex + 1, initializes shielding, and connects the swap router while leaving the old vault and its funds untouched.</span>
+            </div>
+          </div>
+
+          <h3 class="docs-sub" data-i18n="md_cold_t">Cold-PQ Mode</h3>
+          <p data-i18n="md_cold_p">Enabled from Settings, Cold-PQ Mode strips both the ML-DSA-44 secret key and the 12-word seed from browser storage after you back up your phrase or .bellkey.json. The browser keeps only the public keys for monitoring.</p>
+          <ul class="docs-list">
+            <li data-i18n="md_cold_li1">Any over-cap transfer or policy change requires the offline .bellkey.json backup.</li>
+            <li data-i18n="md_cold_li2">Even if browser malware steals the hot Standard key, vault funds remain bounded by on-chain daily caps and the 24h fast-exit floor.</li>
+          </ul>
+        </section>
+
+        <!-- 04 ACTIVITY -->
+        <section class="docs-sec" id="activity">
+          <div class="docs-sec-head"><span class="docs-sec-num">04</span><h2 data-i18n="ac_h2">Activity &amp; Transaction History</h2></div>
+          <p class="docs-lead-p" data-i18n="ac_lead">The Activity tab shows real on-chain history directly from Horizon and Soroban RPC — with no relayer dependency — and in v4.5.1 now surfaces every new transaction immediately with accurate amounts.</p>
+
+          <div class="docs-grid">
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="ac_f1_tag">DIRECT RPC + HORIZON</span>
+              <h3 data-i18n="ac_f1_t">Recent-first event scan</h3>
+              <p data-i18n="ac_f1_p">getDirectActivity queries getEvents in recent-first ledger windows (2000, 6000, 14000) with up to two cursor hops, deduplicates by transaction hash, topic, and ledger, and always prefers the richest topic when one transaction emits several.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="ac_f2_tag">BALANCE CHANGES</span>
+              <h3 data-i18n="ac_f2_t">Real amounts &amp; counterparties</h3>
+              <p data-i18n="ac_f2_p">Horizon invoke_host_function records are parsed through asset_balance_changes so deposits, sends, receives, and Vault Swaps show the actual asset, amount, and direction.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="ac_f3_tag">SESSION PERSISTENCE</span>
+              <h3 data-i18n="ac_f3_t">Instant visibility</h3>
+              <p data-i18n="ac_f3_p">After you submit a transaction, the Extension keeps up to 25 recent session entries in chrome.storage.session and the Web App keeps them in state.sessionTxs, merging them with on-chain events without overwriting richer data.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="ac_f4_tag">CLEAN STREAM</span>
+              <h3 data-i18n="ac_f4_t">Noise filtering &amp; decoy safety</h3>
+              <p data-i18n="ac_f4_p">Empty trustline bookkeeping is hidden while real vault operations and session echoes always appear. In Duress decoy mode, all real activity and hashes are scrubbed from view.</p>
+            </article>
+          </div>
+
+          <div class="docs-demo-list" aria-label="Example activity rows">
+            <div class="dd-row">
+              <span class="dd-ico dd-in" aria-hidden="true">↓</span>
+              <div class="dd-main"><strong data-i18n="ac_demo_1_t">Deposit to Vault</strong><span data-i18n="ac_demo_1_s">25.00 XLM · Checking → Quantum Vault</span></div>
+              <span class="dd-amt dd-ok">+25.00 XLM</span>
+            </div>
+            <div class="dd-row">
+              <span class="dd-ico dd-swap" aria-hidden="true">⇄</span>
+              <div class="dd-main"><strong data-i18n="ac_demo_2_t">Vault Swap via BellSwapRouter</strong><span data-i18n="ac_demo_2_s">10.00 XLM → 1.8132217 USDC · zero allowance</span></div>
+              <span class="dd-amt">1.8132217 USDC</span>
+            </div>
+            <div class="dd-row">
+              <span class="dd-ico dd-wait" aria-hidden="true">⏳</span>
+              <div class="dd-main"><strong data-i18n="ac_demo_3_t">Pending Send · Undo Window</strong><span data-i18n="ac_demo_3_s">1.00 XLM queued · cancel before deadline ledger</span></div>
+              <span class="dd-amt dd-warn">1.00 XLM</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 05 SWAP -->
+        <section class="docs-sec" id="swap">
+          <div class="docs-sec-head"><span class="docs-sec-num">05</span><h2 data-i18n="sw_h2">Vault Swap &amp; Stellar DEX</h2></div>
+          <p class="docs-lead-p" data-i18n="sw_lead">Swap XLM and USDC from either account. Standard uses Stellar's native Horizon DEX; Quantum Vault trades atomically against a constant-product AMM router with zero lingering token allowance.</p>
+
+          <div class="docs-grid">
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="sw_a_tag">STANDARD (G…)</span>
+              <h3 data-i18n="sw_a_t">1-TX Horizon DEX Swap</h3>
+              <p data-i18n="sw_a_p">Settles in a single Horizon path-payment transaction. If you hold no USDC trustline yet, the wallet adds it automatically before swapping.</p>
+              <ul class="docs-mini-list">
+                <li data-i18n="sw_a_li1">Live quotes fetched directly from Stellar Horizon</li>
+                <li data-i18n="sw_a_li2">Works on both Mainnet and Testnet with no relayer dependency</li>
+              </ul>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="sw_b_tag">QUANTUM VAULT (C…)</span>
+              <h3 data-i18n="sw_b_t">Atomic Vault Swap</h3>
+              <p data-i18n="sw_b_p">The vault calls swap_vault to trade directly from its own balance through BellSwapRouter — a constant-product AMM — with no approval left behind.</p>
+              <ul class="docs-mini-list">
+                <li data-i18n="sw_b_li1">Zero lingering allowance (authorize_token_transfer) and post-swap balance-delta checks</li>
+                <li data-i18n="sw_b_li2">Mandatory min_out and deadline_ledger protect against slippage and stale quotes</li>
+                <li data-i18n="sw_b_li3">Enforces Panic Freeze, daily caps, PendingSend reservations, and Passkey 2FA when policy requires</li>
+                <li data-i18n="sw_b_li4">Fresh v4.5 vaults auto-connect the swap router; legacy vaults show an upgrade prompt</li>
+              </ul>
+            </article>
+          </div>
+
+          <div class="docs-live-band">
+            <div class="dlb-head">
+              <span class="d-tag" data-i18n="sw_live_tag">LIVE TESTNET LIQUIDITY</span>
+              <a class="mono dm-link" id="docs-router-link-2" href="https://stellar.expert/explorer/testnet/contract/CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR" target="_blank" rel="noopener noreferrer">CAJITF73…GTO2NKR ↗</a>
+            </div>
+            <div class="dlb-grid">
+              <div><span class="dlb-k" data-i18n="sw_live_res_k">Pool reserves</span><strong class="dlb-v tabular">100 XLM · 20 USDC</strong></div>
+              <div><span class="dlb-k" data-i18n="sw_live_q1_k">10 XLM → USDC</span><strong class="dlb-v tabular">1.8132217 USDC</strong></div>
+              <div><span class="dlb-k" data-i18n="sw_live_q2_k">1 USDC → XLM</span><strong class="dlb-v tabular">4.7482973 XLM</strong></div>
+              <div><span class="dlb-k" data-i18n="sw_live_fee_k">Pool fee</span><strong class="dlb-v tabular">30 bps · 0.30%</strong></div>
+            </div>
+            <p class="dlb-note" data-i18n="sw_live_p">The Testnet BellSwapRouter was seeded with 100 XLM and 20 USDC in v4.5.1 so quotes and swaps work out of the box. Reserves change with trades.</p>
+          </div>
+
+          <div class="docs-code">
+            <div class="docs-code-head"><span data-i18n="sw_code_h">swap_vault (Soroban contract call)</span></div>
+            <pre><code>swap_vault(
+  owner, router_id, asset_in, asset_out,
+  amount_in, min_out, deadline_ledger, sig_mldsa
+)
+// router calls quote_exact_in(...) -> swap_exact_in(...)
+// vault transfers asset_in -> router, verifies received_out >= min_out</code></pre>
+          </div>
+
+          <div class="docs-callout warn">
+            <div>
+              <strong data-i18n="sw_note_t">Vault Swap says "No swap router connected"?</strong>
+              <span data-i18n="sw_note_p">If your Quantum Vault was created before v4.5.0, upgrade it first using the non-destructive Legacy Vault Upgrade prompt. On a v4.5+ vault, tap Connect Swap Router to link the live Testnet router.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 06 UNDO / DURESS / TRAVEL -->
+        <section class="docs-sec" id="protection">
+          <div class="docs-sec-head"><span class="docs-sec-num">06</span><h2 data-i18n="pr_h2">Undo Send, Duress &amp; Travel Mode</h2></div>
+          <p class="docs-lead-p" data-i18n="pr_lead">On-chain safety switches that protect you before, during, and after a compromise — enforced by the Quantum Vault contract, not just browser UI.</p>
+
+          <div class="docs-grid">
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="pr_undo_tag">ON-CHAIN UNDO SEND</span>
+              <h3 data-i18n="pr_undo_t">Configurable PendingSend window</h3>
+              <p data-i18n="pr_undo_p">Set an undo delay from 0 up to 720 ledgers (about one hour). Queued sends reserve funds across every spending path until they execute or are cancelled.</p>
+              <ul class="docs-mini-list">
+                <li data-i18n="pr_undo_li1">Cancel or execute any pending send before its deadline ledger</li>
+                <li data-i18n="pr_undo_li2">Reservations are respected in Shield and Standard modes and in CAP-46 contexts</li>
+                <li data-i18n="pr_undo_li3">Auto-cleared on Panic Freeze, Duress lock, shield disable, or instant exit</li>
+              </ul>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="pr_panic_tag">BW-01 · PANIC FREEZE</span>
+              <h3 data-i18n="pr_panic_t">Emergency outflow lock</h3>
+              <p data-i18n="pr_panic_p">Panic Freeze blocks every contract outflow — including instant full exit — until explicitly unlocked with a verified ML-DSA-44 signature.</p>
+              <ul class="docs-mini-list">
+                <li data-i18n="pr_panic_li1">Guards sends, Sub-Card payments, swaps, and fast exit</li>
+                <li data-i18n="pr_panic_li2">Unfreeze requires unfreeze_pq with a valid post-quantum signature</li>
+              </ul>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="pr_duress_tag">PLAUSIBLE DENIABILITY</span>
+              <h3 data-i18n="pr_duress_t">Duress PIN &amp; zero-privilege Duress Key</h3>
+              <p data-i18n="pr_duress_p">Arm a separate Duress PIN: unlocking with it opens a harmless decoy Standard wallet containing zero real secrets, while an optional zero-privilege on-chain Duress Key can freeze the vault even under 2-of-3 Guardians.</p>
+              <ul class="docs-mini-list">
+                <li data-i18n="pr_duress_li1">Decoy slot never stores owner, ML-DSA-44, or seed secrets — and no duress hash is kept in storage</li>
+                <li data-i18n="pr_duress_li2">Duress Key only has power to lock (duress_lock_by_key), never to move funds</li>
+                <li data-i18n="pr_duress_li3">Decoy mode scrubs real balances, settings, and activity from every view</li>
+              </ul>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="pr_travel_tag">TEMPORARY CLAMP</span>
+              <h3 data-i18n="pr_travel_t">Travel Mode</h3>
+              <p data-i18n="pr_travel_p">Before a trip, activate Travel Mode to temporarily tighten XLM and USDC daily caps and enable a short undo delay. Your exact pre-travel caps are snapshotted and restored with one tap.</p>
+              <ul class="docs-mini-list">
+                <li data-i18n="pr_travel_li1">Only lowers existing caps — never raises them</li>
+                <li data-i18n="pr_travel_li2">Restores both caps cleanly when you return</li>
+              </ul>
+            </article>
+          </div>
+
+          <div class="docs-callout">
+            <div>
+              <strong data-i18n="pr_guard_t">Always-on vault guards</strong>
+              <span data-i18n="pr_guard_p">Every vault action also passes a 24-hour minimum fast-exit cooldown (17,280 ledgers) and, when 2-of-3 Guardians are enabled, require_solo() blocks every single-key shortcut.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 07 BELL LEGACY -->
+        <section class="docs-sec" id="legacy">
+          <div class="docs-sec-head"><span class="docs-sec-num">07</span><h2 data-i18n="lg_h2">Bell Legacy &amp; Heir Claim Portal</h2></div>
+          <p class="docs-lead-p" data-i18n="lg_lead">Program on-chain inheritance from your Quantum Vault and hand each heir an encrypted, portable .claimkit.json they can redeem from any device — even without Bell Wallet installed.</p>
+
+          <ol class="docs-steps">
+            <li data-i18n="lg_s1">Plan: choose heirs, assign share_bps totaling 10,000 basis points, and optionally set a check-in cadence and recovery window.</li>
+            <li data-i18n="lg_s2">Anchor: set_heir_root stores your Merkle root on-chain; the wallet builds per-heir Merkle proofs locally.</li>
+            <li data-i18n="lg_s3">Export: download a per-heir .claimkit.json bundle, optionally protected with a passphrase using bell-claimkit-enc-v1 (AES-256-GCM + KDF v2, passphrase ≥ 6 chars).</li>
+            <li data-i18n="lg_s4">Claim: the heir opens the standalone Claim Portal, verifies the proof against the live contract, unwinds deployed yield if needed, and claims or withdraws vested drips.</li>
+          </ol>
+
+          <div class="docs-grid">
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="lg_kit_tag">ENCRYPTED .CLAIMKIT.JSON</span>
+              <h3 data-i18n="lg_kit_t">AAD-bound ClaimKits</h3>
+              <p data-i18n="lg_kit_p">Encrypted ClaimKits bind the ciphertext to both walletId and the Merkle root as AES-GCM AAD, so tampering with either field fails decryption. Plaintext bundles are also supported.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="lg_portal_tag">ZERO-TRUST PORTAL</span>
+              <h3 data-i18n="lg_portal_t">Standalone Claim Portal</h3>
+              <p data-i18n="lg_portal_p">The Claim Portal runs entirely in the browser with zero external CDNs and zero innerHTML. Files never leave the device and an emergency heir secret (S…) is kept in memory only.</p>
+              <p class="docs-card-actions"><a class="btn secondary xs" href="../claim.html" data-i18n="lg_portal_btn">Open Heir Claim Portal →</a></p>
+            </article>
+          </div>
+        </section>
+
+        <!-- 08 PASSKEY -->
+        <section class="docs-sec" id="passkey">
+          <div class="docs-sec-head"><span class="docs-sec-num">08</span><h2 data-i18n="pk_h2">0-Gas Passkey Signer</h2></div>
+          <p class="docs-lead-p" data-i18n="pk_lead">Use your device's built-in passkey (FIDO2 P-256 / WebAuthn) to approve vault transfers and check-ins without paying XLM gas or exposing your owner secret.</p>
+
+          <div class="docs-grid">
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="pk_f1_tag">CAP-51 + UV</span>
+              <h3 data-i18n="pk_f1_t">Hardware-backed verification</h3>
+              <p data-i18n="pk_f1_p">On-chain verification requires both User Present and User Verified flags ((flags &amp; 0x05) == 0x05). Registration runs a local WebCrypto Proof-of-Possession before set_passkey is submitted.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="pk_f2_tag">RAM-ONLY BRIDGE</span>
+              <h3 data-i18n="pk_f2_t">Ephemeral Passkey Bridge</h3>
+              <p data-i18n="pk_f2_p">The Passkey Bridge (p.html) keeps sessions in RAM with a 3-minute TTL, 128-bit session IDs, creator-token cancellation, and 429 backpressure. Private passkey credentials and biometrics never leave your device.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="pk_f3_tag">EXTENSION POLLING</span>
+              <h3 data-i18n="pk_f3_t">Background approval polling</h3>
+              <p data-i18n="pk_f3_p">In the Extension, passkey polling runs inside the background service worker (EXT_PASSKEY_START) so Hybrid Bluetooth / phone QR approvals keep working even if the popup is closed.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="pk_f4_tag">ON-CHAIN POLICY</span>
+              <h3 data-i18n="pk_f4_t">Passkey 2FA policies</h3>
+              <p data-i18n="pk_f4_p">Set passkey policy on-chain to require a linked passkey for sensitive actions such as Vault Swap (ACT_PASSKEY_SWAP), while daily limits and per-asset caps still apply on top.</p>
+            </article>
+          </div>
+
+          <div class="docs-callout">
+            <div>
+              <strong data-i18n="pk_note_t">Verified domain binding</strong>
+              <span data-i18n="pk_note_p">WebAuthn assertions are checked against rpIdHash for bell.astroteam.site and the exact origin https://bell.astroteam.site; any crossOrigin marker other than false is rejected.</span>
+            </div>
+          </div>
+          <p class="docs-card-actions"><a class="btn secondary sm" href="../p.html" data-i18n="pk_btn">Open 0-Gas Passkey Bridge →</a></p>
+        </section>
+
+        <!-- 09 AGENT WALLET -->
+        <section class="docs-sec" id="agent">
+          <div class="docs-sec-head"><span class="docs-sec-num">09</span><h2 data-i18n="ag_h2">Bell Agent Wallet (x402 + MCP)</h2></div>
+          <p class="docs-lead-p" data-i18n="ag_lead">Give AI agents a bounded on-chain spending card instead of your private keys. Bell Agent Wallet pairs scoped Sub-Cards on the Quantum Vault with an MCP stdio server and HTTP 402 payment middleware.</p>
+
+          <div class="docs-grid three">
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="ag_c1_tag">ON-CHAIN SUBCARD</span>
+              <h3 data-i18n="ag_c1_t">Scoped Sub-Card</h3>
+              <p data-i18n="ag_c1_p">set_subcard issues a dedicated holder key with per-asset budgets, a merchant whitelist, and a spending window. subcard_pay settles transfers on-chain and revoke_subcard turns it off instantly.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="ag_c2_tag">MCP STDIO SERVER</span>
+              <h3 data-i18n="ag_c2_t">Agent tooling over MCP</h3>
+              <p data-i18n="ag_c2_p">packages/bell-agent-mcp exposes MCP tools bell_agent_status, bell_agent_pay_subcard, bell_agent_fetch_x402, and bell_agent_mcp_config, compatible with MCP protocol versions 2024-11-05 and 2025-03-26.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="ag_c3_tag">X402 MIDDLEWARE</span>
+              <h3 data-i18n="ag_c3_t">HTTP 402 paid APIs</h3>
+              <p data-i18n="ag_c3_p">Paid APIs return HTTP 402 with payment terms; the agent pays via subcard_pay and retries with X-Payment-Tx. Merchant verification uses an atomic lock, rejects replays with HTTP 409, and prevents CAP-67 classic + SAC double counting.</p>
+            </article>
+          </div>
+
+          <div class="docs-code">
+            <div class="docs-code-head"><span data-i18n="ag_code_h">Agent Wallet quickstart</span><button type="button" class="copy-btn" data-copy-target="ag-code" data-i18n="docs_copy">Copy</button></div>
+            <pre><code id="ag-code"># Print an MCP client config (Claude Desktop / Cursor / Antigravity)
+node packages/bell-agent-mcp/src/cli.mjs mcp-config --client claude-desktop
+
+# Check live vault status
+node packages/bell-agent-mcp/src/cli.mjs status
+
+# Run the MCP + x402 unit test suite
+node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs</code></pre>
+          </div>
+
+          <ul class="docs-list">
+            <li data-i18n="ag_li1">The agent process holds only the scoped Sub-Card key — never the vault owner key or ML-DSA-44 secret.</li>
+            <li data-i18n="ag_li2">Strict numeric validation, network checks, and fail-fast asset contract resolution run before any payment.</li>
+            <li data-i18n="ag_li3">Transient spend state is persisted atomically to avoid stale double-spend windows.</li>
+          </ul>
+        </section>
+
+        <!-- 10 SECURITY -->
+        <section class="docs-sec" id="security">
+          <div class="docs-sec-head"><span class="docs-sec-num">10</span><h2 data-i18n="se_h2">Security Architecture</h2></div>
+          <p class="docs-lead-p" data-i18n="se_lead">Protection is layered from the Soroban contract up to the browser UI. Every Quantum Vault action must clear five on-chain checks; if any fails, the transaction reverts and no funds move.</p>
+
+          <ol class="docs-gates">
+            <li>
+              <span class="dg-num">01</span>
+              <div><strong data-i18n="se_g1_t">Post-quantum signature (CAP-87)</strong><p data-i18n="se_g1_p">Domain-separated context binds network, contract ID, action, and nonce to prevent cross-chain replay, with on-chain mldsa_pk_hash staleness detection.</p></div>
+            </li>
+            <li>
+              <span class="dg-num">02</span>
+              <div><strong data-i18n="se_g2_t">WebAuthn P-256 + UV flag (CAP-51)</strong><p data-i18n="se_g2_p">Requires both User Present and User Verified biometric flags on-chain, paired with local WebCrypto Proof-of-Possession before registration.</p></div>
+            </li>
+            <li>
+              <span class="dg-num">03</span>
+              <div><strong data-i18n="se_g3_t">Emergency Panic Freeze (BW-01)</strong><p data-i18n="se_g3_p">Blocks all contract outflows — including instant full exit — until explicitly unlocked with a verified ML-DSA-44 signature.</p></div>
+            </li>
+            <li>
+              <span class="dg-num">04</span>
+              <div><strong data-i18n="se_g4_t">Per-asset daily &amp; untrusted caps (BW-07)</strong><p data-i18n="se_g4_p">Independent daily allowances and unknown-recipient ceilings for XLM and USDC, so an XLM limit never unlocks USDC spending. Removing a trusted contact revokes it on-chain.</p></div>
+            </li>
+            <li>
+              <span class="dg-num">05</span>
+              <div><strong data-i18n="se_g5_t">24h exit floor &amp; 2-of-3 quorum (BW-02)</strong><p data-i18n="se_g5_p">Timelocked fast exit enforces a minimum 17,280-ledger (~24h) cooldown, and require_solo() blocks every single-key bypass while 2-of-3 Guardians are active.</p></div>
+            </li>
+          </ol>
+
+          <div class="docs-grid">
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="se_c1_tag">LOCAL CRYPTO</span>
+              <h3 data-i18n="se_c1_t">Hardened local vault</h3>
+              <p data-i18n="se_c1_p">Vault snapshots and .bellkey.json v3 use Memory-Hard 4 MB ROMix + 600,000 PBKDF2-SHA256 + AES-256-GCM with AAD metadata binding. Legacy v1/v2/v3 encrypted backups still decrypt cleanly.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="se_c2_tag">ISOLATION</span>
+              <h3 data-i18n="se_c2_t">Session-level isolation</h3>
+              <p data-i18n="se_c2_p">Background IPC verifies sender.id and trusted origin; mnemonics and PQ private keys never enter chrome.storage.session and are wiped on lock.</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="se_c3_tag">SUPPLY CHAIN</span>
+              <h3 data-i18n="se_c3_t">Zero remote code</h3>
+              <p data-i18n="se_c3_p">No remote scripts, no external CDNs, no analytics or trackers, strict extension CSP, zero innerHTML in pages, and least-privilege permissions (alarms, storage).</p>
+            </article>
+            <article class="docs-card">
+              <span class="d-tag" data-i18n="se_c4_tag">VERIFICATION</span>
+              <h3 data-i18n="se_c4_t">Audited &amp; reproducible</h3>
+              <p data-i18n="se_c4_p">Open-source Rust contract with 35 passing workspace tests, adversarial fuzz coverage, documented live Testnet revert proofs, and SEP-55 signed Wasm build provenance.</p>
+            </article>
+          </div>
+
+          <p class="docs-card-actions">
+            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer" data-i18n="se_audit_btn">Read Security Audit Report ↗</a>
+            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/PRIVACY.md" target="_blank" rel="noreferrer" data-i18n="se_priv_btn">Privacy Policy ↗</a>
+          </p>
+        </section>
+
+        <!-- 11 DEVELOPERS -->
+        <section class="docs-sec" id="developers">
+          <div class="docs-sec-head"><span class="docs-sec-num">11</span><h2 data-i18n="dv_h2">Developer Integration</h2></div>
+          <p class="docs-lead-p" data-i18n="dv_lead">Any Stellar web application can connect to Bell Wallet through the injected window.bellWallet provider or the non-clobbering Freighter shim — and sign post-quantum proofs in a few lines.</p>
+
+          <ul class="docs-list">
+            <li data-i18n="dv_api_li1">requestAccess() opens a Pre-Flight approval window verified from Chrome's trusted sender origin and returns the Standard address and network.</li>
+            <li data-i18n="dv_api_li2">signTransaction(xdr, opts) previews asset, source, memo, and fee-bump details; it rejects foreign network passphrases and undecodable XDR.</li>
+            <li data-i18n="dv_api_li3">signMessage(message, opts) returns a SEP-0053-prefixed ML-DSA-44 proof using the offline context bell-wallet-offchain-msg-v1.</li>
+            <li data-i18n="dv_api_li4">window.freighterApi mirrors setAllowed, requestAccess, and signTransaction without overwriting an installed Freighter provider.</li>
+          </ul>
+
+          <div class="docs-code">
+            <div class="docs-code-head"><span data-i18n="dv_code_h">Connect &amp; post-quantum sign (dApp)</span><button type="button" class="copy-btn" data-copy-target="dv-code" data-i18n="docs_copy">Copy</button></div>
+            <pre><code id="dv-code">const wallet = window.bellWallet;
+if (!wallet?.isBellWallet) throw new Error("Install Bell Wallet Extension v4.5.1 first");
+
+// 1. Request access (Pre-Flight approval dialog)
+const account = await wallet.requestAccess();
+console.log(account.publicKey, account.network);
+
+// 2. Sign a post-quantum ML-DSA-44 message
+const proof = await wallet.signMessage("Sign in @ example.org");
+console.log(proof.algorithm, proof.signatureHex.length / 2, "bytes");
+
+// 3. Sign a Stellar transaction XDR
+const signedXdr = await wallet.signTransaction(tx.toXDR(), { network: "testnet" });</code></pre>
+          </div>
+
+          <div class="docs-code">
+            <div class="docs-code-head"><span data-i18n="dv_build_h">Build &amp; test locally</span><button type="button" class="copy-btn" data-copy-target="dv-build" data-i18n="docs_copy">Copy</button></div>
+            <pre><code id="dv-build">cargo test --workspace
+node scripts/build-extension.mjs
+node scripts/test-extension.mjs
+node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs
+npm run deploy:v4</code></pre>
+          </div>
+        </section>
+
+        <!-- 12 REFERENCE -->
+        <section class="docs-sec" id="reference">
+          <div class="docs-sec-head"><span class="docs-sec-num">12</span><h2 data-i18n="rf_h2">Contracts &amp; Reference</h2></div>
+          <p class="docs-lead-p" data-i18n="rf_lead">Live Testnet addresses, network endpoints, contract event topics, and entry-point shortcuts for Bell Wallet v4.5.1. All values below are read from the same config.js shipped with the extension and web app.</p>
+
+          <h3 class="docs-sub" data-i18n="rf_c_h">Testnet contracts (Protocol 30)</h3>
+          <div class="docs-table-wrap">
+            <table>
+              <thead><tr><th data-i18n="rf_th_name">Contract</th><th data-i18n="rf_th_id">Address</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><strong data-i18n="rf_c1_l">Bell Wallet Vault</strong><br><span class="rf-sub">wasm 79bcb8d9…7a96ecf7</span></td>
+                  <td>
+                    <span class="rf-id-row">
+                      <code class="rf-code" id="rf-wallet-id">CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2</code>
+                      <button type="button" class="copy-btn" data-copy-target="rf-wallet-id" data-i18n="docs_copy">Copy</button>
+                      <a class="rf-link" id="rf-wallet-link" href="https://stellar.expert/explorer/testnet/contract/CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2" target="_blank" rel="noopener noreferrer">↗</a>
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong data-i18n="rf_c2_l">BellSwapRouter (AMM)</strong><br><span class="rf-sub">wasm 7e7d9832…8abfcf09</span></td>
+                  <td>
+                    <span class="rf-id-row">
+                      <code class="rf-code" id="rf-router-id">CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR</code>
+                      <button type="button" class="copy-btn" data-copy-target="rf-router-id" data-i18n="docs_copy">Copy</button>
+                      <a class="rf-link" id="rf-router-link-3" href="https://stellar.expert/explorer/testnet/contract/CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR" target="_blank" rel="noopener noreferrer">↗</a>
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong data-i18n="rf_c3_l">BellYieldPool (adapter)</strong><br><span class="rf-sub">wasm 2e4464f9…904b2dbe</span></td>
+                  <td>
+                    <span class="rf-id-row">
+                      <code class="rf-code" id="rf-yield-id">CB5OTM5CDXHPX5YQGMO6ESHKWI6LWBS2CQMGAAAZ5WE3HOOYBBPJEO6F</code>
+                      <button type="button" class="copy-btn" data-copy-target="rf-yield-id" data-i18n="docs_copy">Copy</button>
+                      <a class="rf-link" id="rf-yield-link" href="https://stellar.expert/explorer/testnet/contract/CB5OTM5CDXHPX5YQGMO6ESHKWI6LWBS2CQMGAAAZ5WE3HOOYBBPJEO6F" target="_blank" rel="noopener noreferrer">↗</a>
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong data-i18n="rf_c4_l">XLM Stellar Asset Contract</strong></td>
+                  <td>
+                    <span class="rf-id-row">
+                      <code class="rf-code" id="rf-native-sac">CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC</code>
+                      <button type="button" class="copy-btn" data-copy-target="rf-native-sac" data-i18n="docs_copy">Copy</button>
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong data-i18n="rf_c5_l">Testnet USDC Stellar Asset Contract</strong></td>
+                  <td>
+                    <span class="rf-id-row">
+                      <code class="rf-code" id="rf-usdc-sac">CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA</code>
+                      <button type="button" class="copy-btn" data-copy-target="rf-usdc-sac" data-i18n="docs_copy">Copy</button>
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="docs-sub" data-i18n="rf_net_h">Network endpoints (direct, no relayer required)</h3>
+          <div class="docs-table-wrap">
+            <table>
+              <thead><tr><th data-i18n="rf_th_net">Network</th><th data-i18n="rf_th_endpoint">Endpoint</th></tr></thead>
+              <tbody>
+                <tr><td data-i18n="rf_net_1_k">Testnet Soroban RPC</td><td><code class="rf-inline">https://soroban-testnet.stellar.org</code></td></tr>
+                <tr><td data-i18n="rf_net_2_k">Testnet Horizon</td><td><code class="rf-inline">https://horizon-testnet.stellar.org</code></td></tr>
+                <tr><td data-i18n="rf_net_3_k">Mainnet Horizon</td><td><code class="rf-inline">https://horizon.stellar.org</code></td></tr>
+                <tr><td data-i18n="rf_net_4_k">Mainnet Soroban RPC</td><td><code class="rf-inline">https://mainnet.sorobanrpc.com</code></td></tr>
+                <tr><td data-i18n="rf_net_5_k">Testnet Friendbot (optional)</td><td><code class="rf-inline">https://friendbot.stellar.org</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="docs-sub" data-i18n="rf_ev_h">Contract event topics</h3>
+          <p data-i18n="rf_ev_p">The Activity feed decodes these #[contractevent] topics emitted by the Bell Wallet contract:</p>
+          <div class="docs-chips">
+            <code>shield</code><code>frozen</code><code>duress</code><code>sent</code><code>checked_in</code><code>exit_req</code><code>exit_done</code><code>subcard_paid</code><code>yield_moved</code><code>rec_prop</code><code>rec_exec</code><code>swapped</code><code>pending_send</code>
+          </div>
+
+          <h3 class="docs-sub" data-i18n="rf_fn_h">Feature to entry-point map</h3>
+          <div class="docs-table-wrap">
+            <table>
+              <thead><tr><th data-i18n="rf_th_feat">Feature</th><th data-i18n="rf_th_entry">Contract entry points</th></tr></thead>
+              <tbody>
+                <tr><td data-i18n="rf_fn_swap_k">Vault Swap</td><td><code class="rf-inline">set_swap_router</code> · <code class="rf-inline">swap_vault</code> · router: <code class="rf-inline">quote_exact_in</code>, <code class="rf-inline">swap_exact_in</code></td></tr>
+                <tr><td data-i18n="rf_fn_undo_k">Undo Send</td><td><code class="rf-inline">set_undo_delay</code> · <code class="rf-inline">pending_send</code> · <code class="rf-inline">cancel_pending_send</code> · <code class="rf-inline">execute_pending_send</code></td></tr>
+                <tr><td data-i18n="rf_fn_duress_k">Duress &amp; Panic</td><td><code class="rf-inline">panic_freeze</code> · <code class="rf-inline">unfreeze_pq</code> · <code class="rf-inline">set_duress_key</code> · <code class="rf-inline">duress_lock_by_key</code> · <code class="rf-inline">duress_lock</code></td></tr>
+                <tr><td data-i18n="rf_fn_legacy_k">Bell Legacy</td><td><code class="rf-inline">set_heir_root</code> · <code class="rf-inline">claim</code> · <code class="rf-inline">withdraw_drip</code> · <code class="rf-inline">extend_heir</code> · <code class="rf-inline">abort_inheritance</code></td></tr>
+                <tr><td data-i18n="rf_fn_agent_k">Agent Sub-Card</td><td><code class="rf-inline">set_subcard</code> · <code class="rf-inline">subcard_pay</code> · <code class="rf-inline">revoke_subcard</code> · <code class="rf-inline">get_subcard</code></td></tr>
+                <tr><td data-i18n="rf_fn_caps_k">Caps &amp; Contacts</td><td><code class="rf-inline">set_asset_limit</code> · <code class="rf-inline">set_untrusted_limit</code> · <code class="rf-inline">set_trusted_contact</code> · <code class="rf-inline">is_trusted</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 13 FAQ -->
+        <section class="docs-sec" id="faq">
+          <div class="docs-sec-head"><span class="docs-sec-num">13</span><h2 data-i18n="faq_h2">FAQ &amp; Troubleshooting</h2></div>
+          <p class="docs-lead-p" data-i18n="faq_lead">Common questions and quick fixes for the issues most often seen after upgrading.</p>
+
+          <div class="docs-faq">
+            <details class="faq-item" open>
+              <summary data-i18n="faq1_q">What is the difference between Standard (G…) and Quantum Vault (C…)?</summary>
+              <p data-i18n="faq1_a">Standard (G…) is a plain SEP-0005 Stellar account that works on Mainnet and Testnet today for CEX deposits, dApps, and Horizon Swaps. Quantum Vault (C…) is an optional Soroban smart contract on Protocol 30 adding ML-DSA-44 signatures, per-asset caps, Vault Swap, Undo Send, and inheritance.</p>
+            </details>
+            <details class="faq-item">
+              <summary data-i18n="faq2_q">Does my 12-word phrase recover both Standard and Quantum Vault?</summary>
+              <p data-i18n="faq2_a">Yes. Your 12-word BIP-39 phrase derives the Standard Ed25519 key, your ML-DSA-44 seed, and a deterministic vault salt. Restoring the phrase rediscovers both accounts without copying any contract ID.</p>
+            </details>
+            <details class="faq-item">
+              <summary data-i18n="faq3_q">Why does Vault Swap show "No swap router connected"?</summary>
+              <p data-i18n="faq3_a">Quantum Vaults created before v4.5.0 do not support set_swap_router. Click the Legacy Vault Upgrade prompt to deploy a fresh v4.5 vault at vaultIndex + 1 — your old vault and funds stay untouched. On a v4.5+ vault, simply tap Connect Swap Router.</p>
+            </details>
+            <details class="faq-item">
+              <summary data-i18n="faq4_q">Why would a Vault Swap have no quote or fail?</summary>
+              <p data-i18n="faq4_a">A quote needs liquidity in BellSwapRouter and enough vault balance for the input asset. In v4.5.1 the Testnet router is seeded with 100 XLM and 20 USDC. Also check that the vault is not frozen or in Duress lock, that the amount fits your per-asset daily cap, and that a Passkey is linked if the vault requires swap 2FA.</p>
+            </details>
+            <details class="faq-item">
+              <summary data-i18n="faq5_q">Why did a new transaction not appear in Activity?</summary>
+              <p data-i18n="faq5_a">v4.5.1 fixed two causes: getEvents now scans recent-first ledger windows and parses Horizon asset_balance_changes, and both Extension and Web App persist up to 25 session transactions immediately after submit. If an RPC call was transiently slow, tap Refresh.</p>
+            </details>
+            <details class="faq-item">
+              <summary data-i18n="faq6_q">How do I update the Extension without losing my wallet data?</summary>
+              <p data-i18n="faq6_a">Unzip bell-wallet-extension-v4.5.1-cws.zip directly over your existing unpacked extension folder, then click Reload on chrome://extensions. Overwriting in place keeps the Extension ID and your encrypted vault. Re-download v4.5.1 before scanning a new passkey QR link so the origin and registration checks match.</p>
+            </details>
+            <details class="faq-item">
+              <summary data-i18n="faq7_q">What is the difference between Duress PIN and Panic Freeze?</summary>
+              <p data-i18n="faq7_a">Duress PIN gives plausible deniability: entering it opens a harmless decoy wallet with zero real secrets while a separate zero-privilege Duress Key can lock the real vault on-chain. Panic Freeze is an immediate on-chain lock that blocks every outflow until unlocked with ML-DSA-44.</p>
+            </details>
+            <details class="faq-item">
+              <summary data-i18n="faq8_q">How does Cold-PQ Mode protect me if my browser is compromised?</summary>
+              <p data-i18n="faq8_a">Cold-PQ Mode removes the ML-DSA-44 secret key and 12-word seed from Chrome after you back up your phrase or .bellkey.json. Any attacker with the hot Standard key is still trapped inside the on-chain daily caps and the 24h fast-exit floor.</p>
+            </details>
+            <details class="faq-item">
+              <summary data-i18n="faq9_q">Is there a native mobile app?</summary>
+              <p data-i18n="faq9_a">The Capacitor native wrapper is currently frozen while shared native plugins are developed. Use the Chrome/Brave/Edge Extension on desktop and link your phone biometrics through the 0-Gas Passkey Bridge.</p>
+            </details>
+            <details class="faq-item">
+              <summary data-i18n="faq10_q">Where can I verify the contracts and audit?</summary>
+              <p data-i18n="faq10_a">Open the Stellar Expert links in section 12 for live Testnet contracts, read docs/SECURITY_AUDIT.md and docs/PRIVACY.md on GitHub, and inspect the SEP-55 reproducible Wasm build provenance under GitHub Actions.</p>
+            </details>
+          </div>
+        </section>
+
+        <!-- 14 CHANGELOG -->
+        <section class="docs-sec" id="changelog">
+          <div class="docs-sec-head"><span class="docs-sec-num">14</span><h2 data-i18n="cl_h2">Changelog</h2></div>
+          <p class="docs-lead-p" data-i18n="cl_lead">Recent milestones. Full notes and downloadable extension packages are on GitHub Releases.</p>
+
+          <div class="docs-timeline">
+            <article class="cl-item">
+              <div class="cl-meta"><span class="cl-ver">v4.5.1</span><span class="cl-date">2026-12-28</span></div>
+              <div class="cl-body">
+                <h3 data-i18n="cl_451_t">Vault Swap Router Upgrade &amp; Live Activity Hotfix</h3>
+                <p data-i18n="cl_451_p">Detects legacy vaults (isV45VaultStatus) and upgrades them non-destructively to v4.5; seeds Testnet BellSwapRouter with 100 XLM / 20 USDC; fixes Activity with recent-first getEvents windows, asset_balance_changes parsing, and immediate session transaction persistence. Extension zips rebuilt at v4.5.1.</p>
+              </div>
+            </article>
+            <article class="cl-item">
+              <div class="cl-meta"><span class="cl-ver">v4.5.0</span><span class="cl-date">2026-12-28</span></div>
+              <div class="cl-body">
+                <h3 data-i18n="cl_450_t">Vault Swap, Bell Legacy, Undo Send, Duress/Travel &amp; Agent Wallet</h3>
+                <p data-i18n="cl_450_p">Introduced the BellSwapRouter constant-product AMM and atomic swap_vault, on-chain Undo Send PendingSend, zero-privilege Duress Key and Travel Mode, the standalone Heir Claim Portal with encrypted ClaimKits, and bell-agent-mcp for x402/MCP AI agents.</p>
+              </div>
+            </article>
+            <article class="cl-item">
+              <div class="cl-meta"><span class="cl-ver">v4.4.0</span><span class="cl-date">2026-12-26</span></div>
+              <div class="cl-body">
+                <h3 data-i18n="cl_440_t">Passkey QR Fix, 2FA Hardening &amp; Standard ↔ Vault Switch</h3>
+                <p data-i18n="cl_440_p">Fixed passkey approval and QR links, hardened on-chain passkey 2FA, added the Home view Standard ↔ Quantum Vault segmented switch, and cleaned up the Activity experience.</p>
+              </div>
+            </article>
+            <article class="cl-item">
+              <div class="cl-meta"><span class="cl-ver">v4.1.0</span><span class="cl-date">2026-12-25</span></div>
+              <div class="cl-body">
+                <h3 data-i18n="cl_410_t">Quantum Vault v4 Architecture &amp; Aurora UI</h3>
+                <p data-i18n="cl_410_p">Shipped the hardened v4.0.1 security patch on-chain, deterministic v4 vault salt, 24h fast-exit floor, per-asset caps, session isolation, Cold-PQ mode, and the redesigned homepage and Web App.</p>
+              </div>
+            </article>
+          </div>
+
+          <p class="docs-card-actions">
+            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/releases" target="_blank" rel="noreferrer" data-i18n="cl_btn">All GitHub Releases ↗</a>
+            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/issues" target="_blank" rel="noreferrer" data-i18n="cl_issue_btn">Report an Issue ↗</a>
+          </p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div class="foot-brand">
+        <img src="../assets/icon-32.png" alt="" width="20" height="20">
+        <span><strong data-i18n="ft_ver">Bell Wallet v4.5.1</strong> · <span data-i18n="foot_tag">The Guarded Stellar Wallet — Standard on Mainnet &amp; Protocol 30 Quantum Vault</span></span>
+      </div>
+      <div class="foot-links">
+        <a href="../" data-i18n="nav_home">Homepage</a>
+        <a href="../claim.html" data-i18n="ft_claim">Claim Portal</a>
+        <a href="./" data-i18n="ft_docs">Docs</a>
+        <a href="../privacy.html" data-i18n="ft_priv">Privacy</a>
+        <a href="https://github.com/JustinX2016/bell-wallet/releases" target="_blank" rel="noreferrer" data-i18n="ft_releases">Releases</a>
+        <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <button type="button" id="docs-to-top" class="docs-to-top hidden" aria-label="Back to top" data-i18n-aria="docs_top_aria">↑</button>
+
+  <script type="module" src="./docs.js?v=4.5.2"></script>
+</body>
+</html>

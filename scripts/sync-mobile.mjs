@@ -43,6 +43,7 @@ html = html
   .replaceAll('src="../vendor/', 'src="./vendor/')
   .replaceAll('src="../wallet.js', 'src="./wallet.js')
   .replaceAll('href="../"', 'href="https://bell.astroteam.site/wallet/"')
+  .replaceAll('href="../docs/"', 'href="https://bell.astroteam.site/wallet/docs/"')
   .replaceAll('href="/"', 'href="https://bell.astroteam.site/"');
 writeFileSync(path.join(wwwDir, "index.html"), html, "utf8");
 

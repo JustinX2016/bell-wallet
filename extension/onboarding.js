@@ -174,7 +174,12 @@ async function persistAccountAndSession(account, passcode, extraAccounts = []) {
       passcode,
     );
   }
-  await chrome.runtime.sendMessage({ type: "EXT_SET_SESSION", wallet: account, accounts: mergedAccounts });
+  await chrome.runtime.sendMessage({
+    type: "EXT_SET_SESSION",
+    wallet: account,
+    accounts: mergedAccounts,
+    ...(passcode ? { sessionPasscode: passcode } : {}),
+  });
 }
 
 function statusBytesToHex(raw) {
@@ -540,6 +545,42 @@ el("btn-ob-backup").addEventListener("click", async () => {
   a.href = URL.createObjectURL(blob);
   a.download = `bell-wallet-${tag}.bellkey.json`;
   a.click();
+});
+
+// Open Extension / Close Tab actions on animated Welcome screen
+el("btn-ob-open-ext")?.addEventListener("click", async () => {
+  try {
+    if (typeof chrome !== "undefined" && chrome.action && typeof chrome.action.openPopup === "function") {
+      await chrome.action.openPopup();
+      return;
+    }
+  } catch { /* Chrome requires active window / popup support; fallback below */ }
+  const popupUrl = (typeof chrome !== "undefined" && chrome.runtime?.getURL)
+    ? chrome.runtime.getURL("popup.html")
+    : "popup.html";
+  try {
+    if (typeof chrome !== "undefined" && chrome.windows?.create) {
+      await chrome.windows.create({ url: popupUrl, type: "popup", width: 400, height: 640, focused: true });
+      window.close();
+      return;
+    }
+  } catch { /* fallback to navigating current tab */ }
+  window.location.href = popupUrl;
+});
+
+el("btn-ob-close")?.addEventListener("click", () => {
+  try {
+    window.close();
+  } catch {}
+  setTimeout(() => {
+    const hint = el("ob-close-hint");
+    if (hint) {
+      hint.textContent = getExtLang() === "vi"
+        ? "Bạn có thể đóng tab này và bấm biểu tượng Bell Wallet trên thanh công cụ Chrome."
+        : "You can safely close this tab and click the Bell Wallet icon in your Chrome toolbar.";
+      hint.classList.remove("hidden");
+    }
+  }, 150);
 });
 
 // Boot i18n (English Default)

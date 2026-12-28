@@ -235,6 +235,10 @@ function showView(name) {
   if (vp) vp.scrollTop = 0;
   const dockRoot = name.startsWith("set-") ? "settings" : (["send", "recv"].includes(name) ? "home" : name);
   document.querySelectorAll(".dock-btn").forEach((b) => b.classList.toggle("active", b.dataset.dock === dockRoot));
+  const hideDockForSettings = name === "settings";
+  el("bottom-dock")?.classList.toggle("hidden", hideDockForSettings);
+  el("settings-close-bar")?.classList.toggle("hidden", !hideDockForSettings);
+  document.querySelector(".bottom-fade")?.classList.toggle("hidden", hideDockForSettings);
   if (name === "activity") refreshActivity();
   if (name === "swap") refreshSwapQuote();
   if (name === "set-dapps") renderDapps();
@@ -299,7 +303,7 @@ function applyAccount(acc) {
   }
 }
 
-async function syncBackgroundSession() {
+async function syncBackgroundSession(explicitPasscode = "") {
   const wallet = activeAccountObj();
   if (wallet) state.accounts = mergeVaultAccounts(state.accounts, [wallet]);
   // v4.1.1: never broadcast an empty ownerSecret — a secret-stripped payload must not look like
@@ -309,7 +313,13 @@ async function syncBackgroundSession() {
     : a);
   const payloadWallet = wallet ? scrub(wallet) : wallet;
   const payloadAccounts = Array.isArray(state.accounts) ? state.accounts.map(scrub) : state.accounts;
-  await chrome.runtime.sendMessage({ type: "EXT_SET_SESSION", wallet: payloadWallet, accounts: payloadAccounts });
+  const passToCache = explicitPasscode || sessionPasscode || "";
+  await chrome.runtime.sendMessage({
+    type: "EXT_SET_SESSION",
+    wallet: payloadWallet,
+    accounts: payloadAccounts,
+    ...(passToCache.length >= 6 ? { sessionPasscode: passToCache } : {}),
+  });
   if (wallet) {
     try {
       const meta = state.accounts.map((a) => ({
@@ -347,15 +357,19 @@ function isStellarSecret(v) {
 }
 
 async function hydrateOwnerSecretSilently() {
-  if (isStellarSecret(state.ownerSecret)) return true;
+  if (isStellarSecret(state.ownerSecret) && sessionPasscode) return true;
   if (!state.ownerPub) return false;
   try {
     const res = await chrome.runtime.sendMessage({ type: "EXT_GET_SESSION_SECRET" });
     const secret = String(res?.secret || "");
-    if (res?.ok && isStellarSecret(secret)) {
+    const pass = String(res?.passcode || "");
+    if (res?.ok && isStellarSecret(secret) && !isStellarSecret(state.ownerSecret)) {
       state.ownerSecret = secret;
-      return true;
     }
+    if (res?.ok && pass.length >= 6 && !sessionPasscode) {
+      sessionPasscode = pass;
+    }
+    return isStellarSecret(state.ownerSecret) || Boolean(sessionPasscode);
   } catch { /* worker cold or message failed — fall back to the local encrypted vault */ }
   return false;
 }
@@ -394,6 +408,7 @@ async function ownerKeypair(passcode = "") {
   }
   state.ownerSecret = account.ownerSecret;
   state.ownerPub = state.ownerPub || account.ownerPub || "";
+  syncBackgroundSession(pass).catch(() => {});
   return finish(state.ownerSecret);
 }
 
@@ -514,6 +529,17 @@ function renderNetworkPill() {
   if (lbl) lbl.textContent = net.label;
   const txaNet = el("txa-net");
   if (txaNet) txaNet.textContent = net.label;
+  const banner = el("home-net-banner");
+  const bannerTxt = el("home-net-banner-txt");
+  if (banner && bannerTxt) {
+    banner.classList.toggle("is-mainnet", net.id === "mainnet");
+    banner.classList.toggle("is-testnet", net.id !== "mainnet");
+    bannerTxt.replaceChildren();
+    bannerTxt.append(
+      document.createTextNode(activityIsVi() ? "Bạn đang trên " : "You are on "),
+      Object.assign(document.createElement("strong"), { textContent: net.label }),
+    );
+  }
 }
 
 function updateButtons() {
@@ -1362,6 +1388,7 @@ async function authorizeTx({
   rows = [],
   danger = false,
   requirePasscode = false,
+  forcePasscode = false,
   skipLocalPasskey = false,
   policyTitle = "Transaction Review",
   policyDesc = "",
@@ -1369,13 +1396,19 @@ async function authorizeTx({
 } = {}) {
   const hasVault = await hasPinVault();
   state.hasPinVault = hasVault;
+  // Silently hydrate unlocked session credentials from service-worker RAM before deciding whether to re-prompt.
+  if (hasVault && !forcePasscode && !sessionPasscode) {
+    await hydrateOwnerSecretSilently();
+  }
+  const hasUnlockedSession = Boolean(sessionPasscode);
   const effectivePolicy = state.txAuthPolicy || "review";
   const wantLocalPasskey = Boolean(effectivePolicy === "passkey" && !skipLocalPasskey && state.passkeyCredId);
   const needPasscode = Boolean(
     hasVault && (
-      requirePasscode
-      || effectivePolicy === "passcode"
-      || (effectivePolicy === "passkey" && !skipLocalPasskey && !state.passkeyCredId)
+      forcePasscode
+      || (effectivePolicy === "passcode" && !hasUnlockedSession)
+      || (requirePasscode && !hasUnlockedSession)
+      || (effectivePolicy === "passkey" && !skipLocalPasskey && !state.passkeyCredId && !hasUnlockedSession)
     ),
   );
   const resolvedPolicyDesc = policyDesc || (
@@ -1455,6 +1488,7 @@ async function authorizeTx({
           return;
         }
         sessionPasscode = entered;
+        syncBackgroundSession(entered).catch(() => {});
         cleanup();
         resolve(entered);
         return;
@@ -2165,6 +2199,39 @@ function activityRowIcon(ev) {
   return ["M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"];
 }
 
+function tokenIconPath(asset) {
+  const sym = String(asset || "").trim().toUpperCase();
+  if (sym === "XLM" || sym === "NATIVE") return "assets/tokens/xlm.svg";
+  if (sym === "USDC") return "assets/tokens/usdc.svg";
+  return "";
+}
+
+function buildActivityAvatar(ev) {
+  const wrap = document.createElement("div");
+  wrap.className = `act-avatar is-${ev.direction}${ev.kind === "swap" ? " is-swap" : ""}${ev.source === "vault" ? " is-vault" : ""}${ev.ok ? "" : " is-err"}`;
+
+  const iconSrc = (ev.kind === "swap") ? "" : tokenIconPath(ev.asset);
+  if (iconSrc) {
+    const img = document.createElement("img");
+    img.className = "act-tok-img";
+    img.src = iconSrc;
+    img.alt = String(ev.asset || "");
+    wrap.appendChild(img);
+  } else if (ev.kind === "swap") {
+    wrap.appendChild(makeSvg(["M7 16V4", "M7 4L3.5 7.5", "M7 4l3.5 3.5", "M17 8v12", "M17 20l-3.5-3.5", "M17 20l3.5-3.5"], 17));
+  } else if (ev.source === "vault") {
+    wrap.appendChild(makeSvg(["M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"], 16));
+  } else {
+    wrap.appendChild(makeSvg(activityRowIcon(ev), 16));
+  }
+
+  const statusDot = document.createElement("span");
+  statusDot.className = `act-status ${ev.ok ? "ok" : "err"}`;
+  statusDot.appendChild(makeSvg(ev.ok ? ["M5 12.5l4.5 4.5L19 7.5"] : ["M6 6l12 12", "M18 6L6 18"], 9));
+  wrap.appendChild(statusDot);
+  return wrap;
+}
+
 function activityRowNode(ev, net) {
   const li = document.createElement("li");
   li.className = `act-item is-${ev.direction}${ev.ok ? "" : " is-err"}`;
@@ -2174,9 +2241,7 @@ function activityRowNode(ev, net) {
 
   const left = document.createElement("div");
   left.className = "act-left";
-  const badge = document.createElement("div");
-  badge.className = `act-badge ${ev.ok ? "ok" : "err"}`;
-  badge.appendChild(makeSvg(activityRowIcon(ev), 14));
+  const badge = buildActivityAvatar(ev);
 
   const meta = document.createElement("div");
   meta.className = "act-meta";
@@ -2184,20 +2249,24 @@ function activityRowNode(ev, net) {
   title.textContent = ev.title;
   const sub = document.createElement("small");
   const bits = [];
-  if (ev.counterparty) bits.push(ev.counterparty);
+  if (ev.counterparty) {
+    const dirPrefix = ev.kind === "receive" ? (activityIsVi() ? "Từ: " : "From: ") : ev.kind === "send" ? (activityIsVi() ? "Đến: " : "To: ") : "";
+    bits.push(`${dirPrefix}${ev.counterparty}`);
+  }
   const time = activityTimeLabel(ev.ts);
   if (time) bits.push(time);
   if (!bits.length) bits.push(ev.source === "vault" ? "Quantum Vault" : "Standard");
   sub.textContent = bits.join(" · ");
-    // Explorer link stays, but as a quiet 6+4-char fragment instead of a 64-char paragraph.
+  // Quiet explorer arrow link keeps the subtitle line crisp with zero truncated hash clutter.
   const hashLink = document.createElement("a");
-  hashLink.className = "act-hash mono";
+  hashLink.className = "act-hash-ext";
   hashLink.href = `${net.explorer}/tx/${encodeURIComponent(ev.hash)}`;
   hashLink.target = "_blank";
   hashLink.rel = "noreferrer";
   hashLink.title = ev.hash;
-  hashLink.textContent = `${ev.hash.slice(0, 6)}…${ev.hash.slice(-4)}`;
-  sub.append(document.createTextNode(" · "), hashLink);
+  hashLink.setAttribute("aria-label", "View on Stellar Expert");
+  hashLink.textContent = "↗";
+  sub.append(document.createTextNode(" "), hashLink);
   meta.append(title, sub);
 
   left.append(badge, meta);
@@ -2594,8 +2663,20 @@ function setSwapSource(kind) {
 function syncSwapMetaUi() {
   const from = el("swap-from")?.value || "XLM";
   const to = el("swap-to")?.value || "USDC";
-  if (el("swap-from-dot")) el("swap-from-dot").className = `swap-tok-dot ${from.toLowerCase()}`;
-  if (el("swap-to-dot")) el("swap-to-dot").className = `swap-tok-dot ${to.toLowerCase()}`;
+  if (el("swap-from-dot")) {
+    el("swap-from-dot").className = `swap-tok-dot ${from.toLowerCase()}`;
+    if (el("swap-from-dot").tagName === "IMG") {
+      el("swap-from-dot").src = tokenIconPath(from) || "assets/tokens/xlm.svg";
+      el("swap-from-dot").alt = from;
+    }
+  }
+  if (el("swap-to-dot")) {
+    el("swap-to-dot").className = `swap-tok-dot ${to.toLowerCase()}`;
+    if (el("swap-to-dot").tagName === "IMG") {
+      el("swap-to-dot").src = tokenIconPath(to) || "assets/tokens/usdc.svg";
+      el("swap-to-dot").alt = to;
+    }
+  }
 
   const chkBal = from === "USDC" ? Number(state.checking.usdc || 0) : Number(state.checking.xlm || 0);
   const vltBal = activeNet().supportsQuantumVault && state.status
@@ -3112,6 +3193,9 @@ el("btn-vault-manage").addEventListener("click", () => showView("set-shield"));
 document.querySelectorAll("[data-dock]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.dock)));
 document.querySelectorAll("[data-nav]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.nav)));
 el("menu-open-full").addEventListener("click", () => chrome.tabs.create({ url: FULL_APP_URL }));
+el("btn-settings-close")?.addEventListener("click", () => showView("home"));
+el("btn-settings-lock")?.addEventListener("click", lockWallet);
+el("home-net-banner")?.addEventListener("click", () => el("btn-net-toggle")?.click());
 el("btn-copy-pub").addEventListener("click", async () => {
   if (!state.ownerPub) return;
   await navigator.clipboard.writeText(state.ownerPub);
@@ -4126,6 +4210,7 @@ el("btn-rec-reveal").addEventListener("click", () => guard(async () => {
       ["Auto-Hide", "30 seconds"],
     ],
     requirePasscode: true,
+    forcePasscode: true,
     okLabel: "Decrypt & Reveal",
   });
   const { account } = await unlockAccountSecretFromVault(passcode);
@@ -4223,6 +4308,7 @@ el("btn-save-pin").addEventListener("click", () => guard(async () => {
   const active = fullAccounts.find((a) => getAccountKey(a) === state.activeAccountKey) || activeAccountObj();
   await savePinVault({ accounts: fullAccounts, activeWalletId: active.walletId || "", activeAccountKey: getAccountKey(active), ...active }, p);
   sessionPasscode = p;
+  syncBackgroundSession(p).catch(() => {});
   el("pin-main").value = "";
   el("pin-confirm").value = "";
   toast("✓ Updated Browser Passcode (AES-256-GCM)!");
@@ -4239,6 +4325,7 @@ el("menu-export").addEventListener("click", () => guard(async () => {
       ["Format", ".bellkey.json v4 (AES-256-GCM)"],
     ],
     requirePasscode: true,
+    forcePasscode: true,
     okLabel: "Continue to Export",
   });
   const exportPass = await openModal({
@@ -4322,6 +4409,7 @@ el("btn-unlock-go").addEventListener("click", () => guard(async () => {
     const chosen = snap.accounts.find((a) => getAccountKey(a) === snap.activeAccountKey || (snap.activeWalletId && a.walletId === snap.activeWalletId))
       || snap.accounts[0];
     applyAccount(chosen);
+    await syncBackgroundSession(pin);
     await refreshAll();
     showView("home");
     await resumeCompletedBackgroundPasskey();
@@ -4424,6 +4512,7 @@ el("btn-refresh-act").addEventListener("click", refreshActivity);
 document.querySelectorAll(".lang-opt").forEach((b) => b.addEventListener("click", () => {
   const code = setExtLang(b.dataset.lang);
   document.querySelectorAll(".lang-opt").forEach((x) => x.classList.toggle("primary", x.dataset.lang === code));
+  renderNetworkPill();
   if (state.ownerPub) renderHomeBuckets();
 }));
 el("pref-autolock").addEventListener("change", async () => {
@@ -4452,7 +4541,7 @@ async function boot() {
   if (loc.bellActivityFilter === "vault") state.activityScope = "vault";
   state.txAuthPolicy = ["review", "passcode", "passkey"].includes(loc.bellTxAuthPolicy)
     ? loc.bellTxAuthPolicy
-    : (state.hasPinVault ? "passcode" : "review");
+    : "review";
   // v4.2 preferences: swap source + activity filter survive a popup close (same local-storage
   // pattern as autoLockMinutes / bellNetwork). A persisted "vault" source is dropped only when it
   // is blocked at load time — nothing silently changes source in the middle of a flow.
@@ -4472,6 +4561,7 @@ async function boot() {
   }
   if (sess.activeWallet) {
     applyAccount(sess.activeWallet);
+    await hydrateOwnerSecretSilently();
     if (!loc.bellTxAuthPolicy && state.passkeyCredId) state.txAuthPolicy = "passkey";
     if (el("pref-tx-auth")) el("pref-tx-auth").value = state.txAuthPolicy;
     await refreshAll();

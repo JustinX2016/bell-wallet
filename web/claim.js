@@ -1,8 +1,8 @@
 // Bell Legacy v4.5.1 — Standalone Heir Claim Portal (Zero CDN, Zero innerHTML, Zero native dialogs)
 // Supports plaintext (bell-claimkit-v1 / bell-vault-claimkit-v1 / bell-wallet-claimkit-v2)
 // and encrypted (bell-claimkit-enc-v1) .claimkit.json bundles for both Bell Wallet & Bell Vault.
-import { WALLET_CONFIG } from "./config.js?v=4.5.1";
-import { decryptClaimKit } from "./crypto-ux.js?v=4.5.1";
+import { WALLET_CONFIG } from "./config.js?v=4.5.2";
+import { decryptClaimKit } from "./crypto-ux.js?v=4.5.2";
 import {
   ASSET_PRIMARY,
   ASSET_XLM,
@@ -14,7 +14,7 @@ import {
   sha256,
   toHex,
   u32be,
-} from "./soroban-client.js?v=4.5.1";
+} from "./soroban-client.js?v=4.5.2";
 
 const LANG_KEY = "bell_wallet_lang";
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
@@ -27,76 +27,96 @@ const CK_I18N = {
   vi: {
     page_title: "Bell Legacy — Cổng Nhận Thừa Kế",
     ck_nav_home: "Trang chủ",
-    ck_nav_app: "Web App",
-    ck_badge: "CỔNG THỪA KẾ",
-    ck_eyebrow: "BELL LEGACY · KHÔI PHỤC MERKLE KHÔNG CẦN NIỀM TIN",
-    ck_h1: "Cổng Nhận Thừa Kế",
-    ck_sub: "Tải file .claimkit.json (thường hoặc mã hóa bằng mật khẩu) để kiểm chứng bằng chứng Merkle trực tiếp trên Stellar, thu hồi yield nếu cần và nhận thừa kế.",
-    ck_back_app: "Mở Wallet App",
+    ck_nav_docs: "Tài liệu",
+    ck_nav_ext: "Extension",
+    ck_ext_wait: "Chưa cài Extension",
+    ck_ext_on: "Extension đã sẵn sàng",
+    ck_eyebrow: "BELL LEGACY · CỔNG NHẬN THỪA KẾ",
+    ck_h1: "Nhận tài sản thừa kế",
+    ck_sub: "Thả file .claimkit.json, kết nối Bell Wallet Extension và xác minh bằng chứng Merkle trực tiếp trên hợp đồng Stellar — hoàn toàn cục bộ trên trình duyệt.",
+    ck_st1: "Tải ClaimKit",
+    ck_st2: "Kết nối Extension",
+    ck_st3: "Xác minh & Nhận",
     ck_s1_h: "1 · Tải ClaimKit (.claimkit.json)",
     ck_s1_chip: "OFFLINE",
-    ck_s1_p: "Hỗ trợ Bell Wallet v2, Bell Vault v1 và gói mã hóa bell-claimkit-enc-v1. File không bao giờ rời khỏi trình duyệt.",
+    ck_s1_p: "Hỗ trợ gói thường và gói mã hóa mật khẩu (bell-claimkit-enc-v1). File không bao giờ rời khỏi thiết bị của bạn.",
     ck_drop_t: "Thả file .claimkit.json vào đây",
     ck_drop_s: "hoặc bấm để chọn tệp từ thiết bị",
-    ck_pass_lbl: "Mật khẩu ClaimKit (AES-256-GCM · KDF v2)",
+    ck_pass_lbl: "Mật khẩu ClaimKit (AES-256-GCM)",
+    ck_pass_ph: "Nhập mật khẩu (tối thiểu 6 ký tự)",
     ck_btn_decrypt: "Giải mã ClaimKit",
     ck_heir_sel_lbl: "Chọn người thừa kế",
-    ck_s2_h: "2 · Xác minh bằng chứng & Hợp đồng",
-    ck_lbl_vault: "Hợp đồng Vault / Wallet",
-    ck_lbl_proof: "Trạng thái bằng chứng Merkle",
+    ck_s2_h: "2 · Kết nối ví của bạn",
+    ck_badge_notconn: "CHƯA KẾT NỐI",
+    ck_badge_conn: "ĐÃ KẾT NỐI",
+    ck_s2_p: "Kết nối Bell Wallet Extension để xác minh địa chỉ thừa kế và ký giao dịch an toàn không cần nhập khóa bí mật.",
+    ck_ext_card_t: "Bell Wallet Extension",
+    ck_ext_card_s: "Khuyên dùng · Kết nối & ký 1 chạm",
+    ck_btn_ext: "Kết nối Extension",
+    ck_btn_install: "Tải Extension (.zip)",
+    ck_adv_sk: "Tùy chọn khẩn cấp: Nhập khóa bí mật người thừa kế (S… chỉ giữ trong RAM)",
+    ck_sk_lbl: "Khóa bí mật trực tiếp (S… — tự xóa khi đóng trang)",
+    ck_sk_warn: "Không có khóa nào được lưu hay gửi tới máy chủ.",
+    ck_s3_h: "3 · Xác minh & nhận thừa kế",
+    ck_lbl_vault: "Hợp đồng Vault",
+    ck_lbl_proof: "Bằng chứng Merkle",
     ck_lbl_balances: "Số dư trong két",
-    ck_lbl_share: "Phần thừa kế của bạn",
+    ck_lbl_share: "Phần của bạn",
     ck_vest_lbl: "Tiến độ giải ngân (Drip Vesting)",
-    ck_s3_h: "3 · Kết nối khóa người thừa kế",
-    ck_s3_p: "Kết nối qua Bell Wallet Extension, hoặc nhập trực tiếp secret key (S…) của người thừa kế trong bộ nhớ tạm. Khóa không bao giờ được lưu hay gửi đi.",
-    ck_btn_ext: "Kết nối Bell Wallet Extension",
-    ck_sk_lbl: "Khóa bí mật người thừa kế (S… — chỉ giữ trong RAM)",
-    ck_sk_warn: "Tự động xóa khi đóng hoặc tải lại trang.",
-    ck_s4_h: "4 · Thực thi khôi phục",
-    ck_s4_p: "Nếu vẫn còn vốn trong Yield Pool khi sang giai đoạn Claimable, hãy thu hồi yield trước khi nhận thừa kế.",
     ck_yield_warn_t: "Đang có vốn trong Yield Pool",
-    ck_yield_warn_p: "Hãy thu hồi yield về két trước (hàm permissionless).",
-    ck_btn_unwind: "1. Thu hồi Yield Pool",
-    ck_btn_claim: "Nhận thừa kế (claim)",
-    ck_btn_drip: "Rút phần đã vest (drip)",
+    ck_yield_warn_p: "Thu hồi yield về két trước khi bấm nhận thừa kế.",
+    ck_btn_unwind: "Thu hồi Yield Pool",
+    ck_btn_claim: "Nhận thừa kế",
+    ck_btn_drip: "Rút phần đã vest",
     ck_btn_ttl: "Gia hạn TTL (0 Gas)",
+    ck_log_sum: "Nhật ký hoạt động & mã giao dịch",
   },
   en: {
     page_title: "Bell Legacy — Heir Claim Portal",
     ck_nav_home: "Homepage",
-    ck_nav_app: "Web App",
-    ck_badge: "HEIR CLAIM PORTAL",
-    ck_eyebrow: "BELL LEGACY · ZERO-TRUST MERKLE RECOVERY",
-    ck_h1: "Heir Claim Portal",
-    ck_sub: "Load a plaintext or passphrase-encrypted .claimkit.json to verify your Merkle proof against the live Stellar contract, unwind deployed yield if needed, and claim your inheritance.",
-    ck_back_app: "Open Wallet App",
+    ck_nav_docs: "Docs",
+    ck_nav_ext: "Extension",
+    ck_ext_wait: "No Extension",
+    ck_ext_on: "Extension Ready",
+    ck_eyebrow: "BELL LEGACY · HEIR CLAIM PORTAL",
+    ck_h1: "Claim your inheritance",
+    ck_sub: "Drop your .claimkit.json file, connect your Bell Wallet Extension, and verify your Merkle proof directly against the Stellar contract — 100% locally in your browser.",
+    ck_st1: "Load ClaimKit",
+    ck_st2: "Connect Extension",
+    ck_st3: "Verify & Claim",
     ck_s1_h: "1 · Load ClaimKit (.claimkit.json)",
     ck_s1_chip: "OFFLINE",
-    ck_s1_p: "Supports Bell Wallet v2, Bell Vault v1, and passphrase-encrypted bell-claimkit-enc-v1 bundles. Files never leave your browser.",
+    ck_s1_p: "Supports plaintext and passphrase-encrypted bundles (bell-claimkit-enc-v1). Your file never leaves this device.",
     ck_drop_t: "Drop .claimkit.json here",
     ck_drop_s: "or click to choose a file from your device",
-    ck_pass_lbl: "ClaimKit Passphrase (AES-256-GCM · KDF v2)",
+    ck_pass_lbl: "ClaimKit Passphrase (AES-256-GCM)",
+    ck_pass_ph: "Enter passphrase (min 6 chars)",
     ck_btn_decrypt: "Decrypt ClaimKit",
     ck_heir_sel_lbl: "Select Heir Entry",
-    ck_s2_h: "2 · Live Proof & Contract Status",
-    ck_lbl_vault: "Vault / Wallet Contract",
-    ck_lbl_proof: "Merkle Proof Status",
+    ck_s2_h: "2 · Connect your wallet",
+    ck_badge_notconn: "NOT CONNECTED",
+    ck_badge_conn: "CONNECTED",
+    ck_s2_p: "Connect Bell Wallet Extension to verify your heir address and sign transactions safely without typing private keys.",
+    ck_ext_card_t: "Bell Wallet Extension",
+    ck_ext_card_s: "Recommended · One-click address & signing",
+    ck_btn_ext: "Connect Extension",
+    ck_btn_install: "Download (.zip)",
+    ck_adv_sk: "Emergency option: Use heir secret key (S…) in RAM only",
+    ck_sk_lbl: "Direct Heir Secret (S… — cleared on page close)",
+    ck_sk_warn: "No keys are stored or sent to any server.",
+    ck_s3_h: "3 · Verify & claim",
+    ck_lbl_vault: "Vault Contract",
+    ck_lbl_proof: "Merkle Proof",
     ck_lbl_balances: "Vault Balances",
-    ck_lbl_share: "Your Heir Share",
+    ck_lbl_share: "Your Share",
     ck_vest_lbl: "Vesting / Drip Progress",
-    ck_s3_h: "3 · Connect Heir Signer",
-    ck_s3_p: "Connect via Bell Wallet Extension, or enter the heir's Stellar secret key (S…) directly in transient browser memory. Keys are never stored or transmitted.",
-    ck_btn_ext: "Connect Bell Wallet Extension",
-    ck_sk_lbl: "Emergency Direct Heir Secret (S… — memory only)",
-    ck_sk_warn: "Cleared automatically when you close or reload this page.",
-    ck_s4_h: "4 · Execute Recovery Actions",
-    ck_s4_p: "If deployed yield is still active when the contract enters Claimable phase, unwind it first before claiming.",
     ck_yield_warn_t: "Yield Pool Funds Deployed",
-    ck_yield_warn_p: "Unwind deployed yield back into the vault first (permissionless recall).",
-    ck_btn_unwind: "1. Unwind Yield Pool",
+    ck_yield_warn_p: "Unwind deployed yield back into the vault first before claiming.",
+    ck_btn_unwind: "Unwind Yield Pool",
     ck_btn_claim: "Claim Inheritance",
     ck_btn_drip: "Withdraw Vested Drip",
     ck_btn_ttl: "Extend Heir TTL (0 Gas)",
+    ck_log_sum: "Activity log & transaction hashes",
   },
 };
 
@@ -177,6 +197,11 @@ function applyLanguage(lang) {
     const v = dict[n.dataset.i18n];
     if (v) n.textContent = v;
   });
+  document.querySelectorAll("[data-i18n-ph]").forEach((n) => {
+    const v = dict[n.dataset.i18nPh];
+    if (v) n.placeholder = v;
+  });
+  syncExtensionUi();
 }
 
 function activeEntry() {
@@ -290,12 +315,87 @@ function updateActionButtons() {
   if (btnTtl) btnTtl.disabled = state.busy || !hasVault || !entry;
 
   const note = el("ck-signer-note");
-  if (note && entry && signerPub) {
-    note.textContent = signerMatches
-      ? `Signer matches heir ${entry.heir.slice(0, 8)}…${entry.heir.slice(-6)}`
-      : `Signer ${signerPub.slice(0, 8)}… does NOT match heir ${entry.heir.slice(0, 8)}…`;
-    note.className = signerMatches ? "muted sub-note is-ok" : "muted sub-note is-err";
+  if (note) {
+    if (entry && signerPub) {
+      note.textContent = signerMatches
+        ? (state.lang === "vi" ? `Khóa khớp với người thừa kế ${entry.heir.slice(0, 8)}…${entry.heir.slice(-6)}` : `Signer matches heir ${entry.heir.slice(0, 8)}…${entry.heir.slice(-6)}`)
+        : (state.lang === "vi" ? `Ví ${signerPub.slice(0, 8)}… không khớp người thừa kế ${entry.heir.slice(0, 8)}…` : `Signer ${signerPub.slice(0, 8)}… does NOT match heir ${entry.heir.slice(0, 8)}…`);
+      note.className = signerMatches ? "ck-signer-status is-ok" : "ck-signer-status is-err";
+    } else if (signerPub) {
+      note.textContent = state.lang === "vi"
+        ? `Đã kết nối ví ${signerPub.slice(0, 8)}…${signerPub.slice(-6)}`
+        : `Connected wallet ${signerPub.slice(0, 8)}…${signerPub.slice(-6)}`;
+      note.className = "ck-signer-status is-ok";
+    } else {
+      note.textContent = CK_I18N[state.lang].ck_sk_warn;
+      note.className = "ck-signer-status";
+    }
   }
+  syncStepperUi();
+  syncExtensionUi();
+}
+
+function syncStepperUi() {
+  const s1Done = Boolean(state.kit);
+  const s2Done = Boolean(currentSignerPub());
+  const s3Done = Boolean(state.proofValid && s2Done);
+  const setChip = (id, active, done) => {
+    const node = el(id);
+    if (!node) return;
+    node.classList.toggle("is-active", Boolean(active && !done));
+    node.classList.toggle("is-done", Boolean(done));
+  };
+  setChip("ck-st-1", !s1Done, s1Done);
+  setChip("ck-st-2", s1Done && !s2Done, s2Done);
+  setChip("ck-st-3", s1Done && s2Done, s3Done);
+}
+
+function syncExtensionUi() {
+  const detected = Boolean(window.bellWallet?.isBellWallet);
+  const connected = Boolean(state.extPubKey);
+  const dict = CK_I18N[state.lang] || CK_I18N.en;
+  const topPill = el("ck-ext-top-pill");
+  const topTxt = el("ck-ext-top-txt");
+  if (topPill && topTxt) {
+    topPill.classList.toggle("is-online", detected || connected);
+    topTxt.textContent = connected
+      ? `${state.extPubKey.slice(0, 5)}…${state.extPubKey.slice(-4)}`
+      : detected
+        ? dict.ck_ext_on
+        : dict.ck_ext_wait;
+  }
+  const extCard = el("ck-ext-card");
+  const extTitle = el("ck-ext-title");
+  const extSub = el("ck-ext-sub");
+  const btnConn = el("btn-ck-connect-ext");
+  const btnInst = el("btn-ck-install-ext");
+  const badge = el("ck-signer-badge");
+  if (extCard) extCard.classList.toggle("is-connected", connected || Boolean(state.heirSecretMem));
+  if (badge) {
+    const hasSigner = Boolean(currentSignerPub());
+    badge.textContent = hasSigner ? dict.ck_badge_conn : dict.ck_badge_notconn;
+    badge.className = hasSigner ? "ck-chip ok" : "ck-chip";
+  }
+  if (extTitle && extSub) {
+    if (connected) {
+      extTitle.textContent = state.lang === "vi" ? "Đã kết nối Bell Wallet" : "Bell Wallet Connected";
+      extSub.textContent = `${state.extPubKey.slice(0, 10)}…${state.extPubKey.slice(-8)}`;
+    } else if (detected) {
+      extTitle.textContent = `Bell Wallet v${window.bellWallet.version || "4.5.1"}`;
+      extSub.textContent = dict.ck_ext_card_s;
+    } else {
+      extTitle.textContent = dict.ck_ext_card_t;
+      extSub.textContent = state.lang === "vi"
+        ? "Chưa phát hiện Extension trên trình duyệt — tải .zip hoặc nhập khóa S… bên dưới."
+        : "Extension not detected — install .zip or use emergency secret key (S…) below.";
+    }
+  }
+  if (btnConn) {
+    btnConn.textContent = connected
+      ? (state.lang === "vi" ? "Đổi ví" : "Switch Wallet")
+      : dict.ck_btn_ext;
+  }
+  if (btnInst) btnInst.classList.toggle("hidden", detected || connected);
 }
 
 function normalizeHeirState(rec) {
@@ -378,7 +478,7 @@ async function verifyAndRefresh() {
     const phaseName = PHASES[phaseIdx] || `Phase ${phaseIdx}`;
     if (phaseEl) {
       phaseEl.textContent = st.duress ? "DURESS" : st.frozen ? "FROZEN" : phaseName;
-      phaseEl.className = st.frozen || st.duress ? "badge frozen" : phaseIdx >= PHASE_CLAIMABLE ? "badge ok" : "badge shield";
+      phaseEl.className = st.frozen || st.duress ? "ck-chip frozen" : phaseIdx >= PHASE_CLAIMABLE ? "ck-chip ok" : "ck-chip shield";
     }
     if (balEl) {
       balEl.textContent = `XLM: ${fmtXlm(st.balance_xlm)} · USDC: ${fmtXlm(st.balance_primary ?? st.balance ?? 0)} · Yield: ${fmtXlm(st.yield_deployed ?? 0)}`;
@@ -412,7 +512,7 @@ async function verifyAndRefresh() {
     }
   } catch (err) {
     logLine(`✗ RPC status() error: ${err.message}`);
-    if (phaseEl) { phaseEl.textContent = "RPC ERR"; phaseEl.className = "badge frozen"; }
+    if (phaseEl) { phaseEl.textContent = "RPC ERR"; phaseEl.className = "ck-chip frozen"; }
   }
   updateActionButtons();
 }
@@ -442,6 +542,14 @@ function populateKit(kit) {
       sel.appendChild(opt);
     });
     selWrap.hidden = heirs.length <= 1;
+  }
+  if (el("ck-drop-title")) {
+    el("ck-drop-title").textContent = state.lang === "vi"
+      ? `✓ Đã nạp ${heirs.length} người thừa kế`
+      : `✓ Loaded ${heirs.length} heir ${heirs.length === 1 ? "entry" : "entries"}`;
+  }
+  if (el("ck-drop-sub")) {
+    el("ck-drop-sub").textContent = state.lang === "vi" ? "Bấm để đổi tệp .claimkit.json khác" : "Click to choose a different .claimkit.json file";
   }
   logLine(`Loaded ClaimKit (${kit.format || "v1"}) with ${heirs.length} heir entry(ies).`);
   verifyAndRefresh();
@@ -634,6 +742,7 @@ window.addEventListener("beforeunload", wipeTransientSecrets);
 
 // Boot
 applyLanguage(state.lang);
+window.addEventListener("bellWallet#initialized", () => { syncExtensionUi(); updateActionButtons(); });
 const initParams = new URLSearchParams(location.search);
 const paramVault = (initParams.get("vault") || "").trim();
 if (/^C[A-Z2-7]{55}$/.test(paramVault)) {

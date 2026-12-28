@@ -174,6 +174,8 @@ export const EXT_I18N = {
     set_export_p: "Encrypted .bellkey.json — portable across devices.",
     menu_lang: "Language",
     menu_autolock: "Auto-Lock",
+    menu_lock_wallet: "Lock Wallet",
+    btn_close: "Close",
     // Settings Subviews
     btn_new_acc: "+ New Setup",
     btn_imp_acc: "Import Key",
@@ -293,6 +295,12 @@ export const EXT_I18N = {
     ob_pin_tip: "Tip: Open Chrome's Extensions menu in the toolbar and pin Bell Wallet for 1-click access on any Stellar dApp.",
     ob_dl_backup: "Download Encrypted Backup (.bellkey.json)",
     ob_finish: "Open Bell Web Portal ↗",
+    ob_welcome_tag: "ALL SET · BELL WALLET",
+    ob_welcome_h: "Welcome to Bell Wallet",
+    ob_welcome_p: "Your self-custodial Stellar wallet is encrypted and ready to use on Mainnet & Testnet.",
+    ob_open_ext: "Open Extension",
+    ob_close_tab: "Close",
+    ob_details_sum: "View account details & Testnet faucet",
   },
   vi: {
     lang_label: "Ngôn ngữ",
@@ -458,6 +466,8 @@ export const EXT_I18N = {
     set_export_p: "File .bellkey.json mã hóa — dùng được trên mọi thiết bị.",
     menu_lang: "Ngôn ngữ",
     menu_autolock: "Tự khóa",
+    menu_lock_wallet: "Khóa ví",
+    btn_close: "Đóng",
     btn_new_acc: "+ Tạo ví mới",
     btn_imp_acc: "Nhập file khóa",
     pk_h: "Passkey & Di động",
@@ -575,6 +585,12 @@ export const EXT_I18N = {
     ob_pin_tip: "Mẹo: Mở mục Tiện ích mở rộng trên thanh công cụ Chrome và ghim Bell Wallet để truy cập nhanh trên mọi dApp Stellar.",
     ob_dl_backup: "Tải file sao lưu mã hóa (.bellkey.json)",
     ob_finish: "Mở Cổng Web Bell ↗",
+    ob_welcome_tag: "HOÀN TẤT · BELL WALLET",
+    ob_welcome_h: "Chào mừng đến với Bell Wallet",
+    ob_welcome_p: "Ví Stellar tự quản của bạn đã được mã hóa cục bộ và sẵn sàng trên Mainnet & Testnet.",
+    ob_open_ext: "Mở Extension",
+    ob_close_tab: "Đóng",
+    ob_details_sum: "Xem thông tin ví & Faucet Testnet",
   },
 };
 

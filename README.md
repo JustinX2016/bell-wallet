@@ -4,12 +4,12 @@
 
 - **Product Homepage**: https://bell.astroteam.site/wallet/
 - **Chrome / Brave / Edge Extension (`v4.5.1` MV3 — Flagship Surface)**: [`extension/`](./extension) · [Download `v4.5.1` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.5.1-cws.zip)
-- **Web App & Pro Vault Portal (Offline PWA)**: https://bell.astroteam.site/wallet/app/
+- **Heir Claim Portal (Bell Legacy)**: https://bell.astroteam.site/wallet/claim.html
 - **Bell Legacy Heir Claim Portal**: https://bell.astroteam.site/wallet/claim.html
 - **Bell Agent Wallet (`x402` / MCP Sub-Card Toolkit)**: [`packages/bell-agent-mcp/`](./packages/bell-agent-mcp)
 - **0-Gas Passkey Signer Bridge (FIDO2 P-256 + WebCrypto PoP)**: https://bell.astroteam.site/wallet/p.html
 - **Mobile Native (`mobile/`)**: *Frozen / Coming Soon — use the Chrome Extension MV3 or Offline Web PWA while shared native plugins are developed.*
-- **Documentation**: [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) · [`docs/PRIVACY.md`](./docs/PRIVACY.md) · [`docs/CHROME_WEB_STORE_LISTING.md`](./docs/CHROME_WEB_STORE_LISTING.md) · [`docs/DORAHACKS_SUBMISSION.md`](./docs/DORAHACKS_SUBMISSION.md)
+- **Documentation**: https://bell.astroteam.site/wallet/docs/ · [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) · [`docs/PRIVACY.md`](./docs/PRIVACY.md) · [`docs/CHROME_WEB_STORE_LISTING.md`](./docs/CHROME_WEB_STORE_LISTING.md) · [`docs/DORAHACKS_SUBMISSION.md`](./docs/DORAHACKS_SUBMISSION.md)
 - **SEP-55 Provenance & CI**: [`release.yml`](./.github/workflows/release.yml) · [`build-apps.yml`](./.github/workflows/build-apps.yml)
 
 ---

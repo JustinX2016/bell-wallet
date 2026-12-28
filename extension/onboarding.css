@@ -395,3 +395,181 @@ input:focus, textarea:focus {
   .ob-card { padding: 24px 18px; }
   .grid2 { grid-template-columns: 1fr; }
 }
+
+/* ==========================================================================
+   v4.5.2 — Unified Inter Typography, Bell Aurora Palette & Animated Welcome
+   ========================================================================== */
+html, body {
+  --font-display: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background:
+    radial-gradient(920px 440px at 50% 106%, rgba(20, 102, 255, 0.24), transparent 64%),
+    radial-gradient(640px 320px at 50% -110px, rgba(20, 102, 255, 0.16), transparent 66%),
+    #06090f;
+}
+h1, h2, h3, h4, button, label, .brand {
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.ob-card {
+  background: rgba(11, 17, 30, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Animated Welcome Celebration Stage */
+.ob-welcome {
+  text-align: center;
+  padding: 10px 0 2px;
+}
+.ob-hero-stage {
+  position: relative;
+  width: 144px;
+  height: 144px;
+  margin: 4px auto 20px;
+  display: grid;
+  place-items: center;
+}
+.ob-ring {
+  position: absolute;
+  inset: 16px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(43, 119, 255, 0.42);
+  opacity: 0;
+  pointer-events: none;
+  animation: obRingPulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.ob-ring-2 {
+  inset: 0;
+  border-color: rgba(111, 211, 160, 0.28);
+  animation-delay: 0.9s;
+}
+@keyframes obRingPulse {
+  0% { transform: scale(0.72); opacity: 0.72; }
+  70% { opacity: 0.2; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+.ob-emblem {
+  position: relative;
+  z-index: 2;
+  width: 84px;
+  height: 84px;
+  border-radius: 26px;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 32% 18%, rgba(43, 119, 255, 0.4), rgba(11, 17, 30, 0.96) 72%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 18px 42px rgba(20, 102, 255, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  animation: obEmblemPop 680ms cubic-bezier(0.16, 1.32, 0.38, 1) both, obFloat 4.2s ease-in-out 700ms infinite;
+}
+.ob-emblem-img {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  display: block;
+}
+@keyframes obEmblemPop {
+  0% { opacity: 0; transform: scale(0.55) rotate(-8deg); }
+  65% { opacity: 1; transform: scale(1.06) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes obFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+.ob-check-pop {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #10b981;
+  color: #06130e;
+  border: 3px solid #0b111e;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.45);
+  animation: obCheckIn 520ms cubic-bezier(0.16, 1.4, 0.36, 1) 280ms both;
+}
+.ob-check-pop .ico {
+  stroke-width: 2.8;
+}
+@keyframes obCheckIn {
+  0% { opacity: 0; transform: scale(0.2); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.ob-spark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #60a5fa;
+  box-shadow: 0 0 10px rgba(96, 165, 250, 0.9);
+  opacity: 0;
+  animation: obSparkle 2.4s ease-in-out infinite;
+}
+.ob-spark-1 { top: 18px; left: 26px; animation-delay: 0.2s; }
+.ob-spark-2 { top: 24px; right: 18px; width: 5px; height: 5px; background: #6fd3a0; animation-delay: 0.8s; }
+.ob-spark-3 { bottom: 24px; left: 16px; width: 4px; height: 4px; background: #93c5fd; animation-delay: 1.4s; }
+.ob-spark-4 { bottom: 14px; right: 44px; width: 5px; height: 5px; background: #60a5fa; animation-delay: 1.9s; }
+@keyframes obSparkle {
+  0%, 100% { opacity: 0; transform: scale(0.4) translateY(4px); }
+  50% { opacity: 0.95; transform: scale(1.15) translateY(-4px); }
+}
+
+.ob-w-tag {
+  margin-bottom: 10px;
+  animation: obFadeUp 460ms var(--ease) 180ms both;
+}
+.ob-w-title {
+  font-size: 28px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.035em !important;
+  margin: 0 0 10px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #c7d7f4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: obFadeUp 500ms var(--ease) 260ms both;
+}
+.ob-w-sub {
+  max-width: 360px;
+  margin: 0 auto 24px !important;
+  animation: obFadeUp 520ms var(--ease) 340ms both;
+}
+.ob-w-actions {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+  animation: obFadeUp 540ms var(--ease) 420ms both;
+}
+.ob-w-btn {
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ob-close-hint {
+  margin: -6px 0 12px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.ob-w-details {
+  text-align: left;
+  margin-bottom: 10px;
+  animation: obFadeUp 560ms var(--ease) 500ms both;
+}
+.ob-w-details summary {
+  text-align: center;
+}
+.ob-w-tip {
+  text-align: left;
+  animation: obFadeUp 580ms var(--ease) 560ms both;
+}
+@keyframes obFadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}

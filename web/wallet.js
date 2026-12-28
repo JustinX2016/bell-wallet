@@ -1,5 +1,5 @@
 import { ml_dsa44 } from "./vendor/pq-bundle.js";
-import { WALLET_CONFIG } from "./config.js?v=4.5.1";
+import { WALLET_CONFIG } from "./config.js?v=4.5.2";
 import {
   decryptPayload,
   encryptClaimKit,
@@ -16,7 +16,7 @@ import {
   shamirSplit2of3,
   toHex,
   unlockPinVault,
-} from "./crypto-ux.js?v=4.5.1";
+} from "./crypto-ux.js?v=4.5.2";
 import {
   ACT_PASSKEY_SWAP,
   ACT_SET_DURESS_KEY,
@@ -31,7 +31,7 @@ import {
   getHorizonBalances,
   getVaultSwapQuote,
   isV45VaultStatus,
-} from "./soroban-client.js?v=4.5.1";
+} from "./soroban-client.js?v=4.5.2";
 
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
 const CONTEXT_BYTES = new TextEncoder().encode("bell-wallet-v2");

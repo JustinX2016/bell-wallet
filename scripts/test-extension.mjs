@@ -85,6 +85,7 @@ const htmlTargets = [
   path.join(extDir, "onboarding.html"),
   path.join(extDir, "approve.html"),
   path.join(webDir, "index.html"),
+  path.join(webDir, "docs", "index.html"),
   path.join(webDir, "privacy.html"),
   path.join(webDir, "p.html"),
   path.join(webDir, "claim.html"),
@@ -106,6 +107,7 @@ const jsTargets = [
   path.join(extDir, "ext-i18n.js"),
   path.join(extDir, "approve.js"),
   path.join(webDir, "landing.js"),
+  path.join(webDir, "docs", "docs.js"),
   path.join(webDir, "passkey-bridge.js"),
   path.join(webDir, "claim.js"),
   path.join(webDir, "wallet.js"),
@@ -179,7 +181,7 @@ for (const f of jsTargets) {
   const claimJs = readFileSync(path.join(webDir, "claim.js"), "utf8");
   assert.ok(!/\.innerHTML\s*=/.test(claimJs), "web/claim.js must have zero .innerHTML assignments");
   assert.ok(existsSync(path.join(webDir, "tokens.css")), "missing shared web/tokens.css");
-  for (const cssFile of ["landing.css", "styles.css"]) {
+  for (const cssFile of ["landing.css", "styles.css", "claim.css", "docs/docs.css"]) {
     assert.ok(!/:root\s*\{/.test(readFileSync(path.join(webDir, cssFile), "utf8")), `duplicate :root found in web/${cssFile}`);
   }
   for (const cssFile of ["popup.css", "onboarding.css"]) {
@@ -239,6 +241,7 @@ function assertI18nParity(htmlPath, jsPath, label) {
 assertI18nParity(path.join(webDir, "index.html"), path.join(webDir, "landing.js"), "HOMEPAGE");
 assertI18nParity(path.join(webDir, "app", "index.html"), path.join(webDir, "app", "i18n.js"), "WEB_APP");
 assertI18nParity(path.join(webDir, "claim.html"), path.join(webDir, "claim.js"), "CLAIM_PORTAL");
+assertI18nParity(path.join(webDir, "docs", "index.html"), path.join(webDir, "docs", "docs.js"), "DOCS");
 // Extension i18n parity check (EN default -> VI)
 {
   const html = readFileSync(path.join(extDir, "popup.html"), "utf8") + "\n" + readFileSync(path.join(extDir, "onboarding.html"), "utf8");

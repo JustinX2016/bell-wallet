@@ -64,6 +64,12 @@
       </div>
 
       <div id="home-active" class="hidden">
+        <!-- Slim Adena-style Network Strip (clickable to switch Testnet/Mainnet) -->
+        <button type="button" id="home-net-banner" class="net-banner is-testnet stagger-1" title="Switch Stellar Network">
+          <span class="net-banner-dot" aria-hidden="true"></span>
+          <span id="home-net-banner-txt">You are on <strong>Testnet</strong></span>
+        </button>
+
         <!-- Unified Net Worth Hero -->
         <div class="hero-bal stagger-1">
           <div class="hero-badges">
@@ -151,8 +157,11 @@
             <div class="bucket-assets">
               <div class="bucket-asset-row">
                 <div class="tok-left">
-                  <span class="tok-dot xlm"></span>
-                  <span class="tok-name">XLM</span>
+                  <span class="tok-ico-wrap"><img class="tok-img" src="assets/tokens/xlm.svg" alt="XLM"></span>
+                  <div class="tok-meta">
+                    <span class="tok-name">Stellar Lumens</span>
+                    <span class="tok-sym">XLM</span>
+                  </div>
                 </div>
                 <div class="tok-right">
                   <strong id="chk-xlm" class="tabular">0.00</strong>
@@ -161,8 +170,11 @@
               </div>
               <div class="bucket-asset-row">
                 <div class="tok-left">
-                  <span class="tok-dot usdc"></span>
-                  <span class="tok-name">USDC</span>
+                  <span class="tok-ico-wrap"><img class="tok-img" src="assets/tokens/usdc.svg" alt="USDC"></span>
+                  <div class="tok-meta">
+                    <span class="tok-name">USD Coin</span>
+                    <span class="tok-sym">USDC</span>
+                  </div>
                 </div>
                 <div class="tok-right">
                   <strong id="chk-usdc" class="tabular">0.00</strong>
@@ -218,8 +230,11 @@
               <div class="bucket-assets">
                 <div class="bucket-asset-row">
                   <div class="tok-left">
-                    <span class="tok-dot xlm"></span>
-                    <span class="tok-name">XLM</span>
+                    <span class="tok-ico-wrap has-vault-badge"><img class="tok-img" src="assets/tokens/xlm.svg" alt="XLM"><span class="tok-vault-badge" aria-hidden="true"></span></span>
+                    <div class="tok-meta">
+                      <span class="tok-name">Stellar Lumens</span>
+                      <span class="tok-sym">XLM · Vault</span>
+                    </div>
                   </div>
                   <div class="tok-right">
                     <strong id="vlt-xlm" class="tabular">0.00</strong>
@@ -228,8 +243,11 @@
                 </div>
                 <div class="bucket-asset-row">
                   <div class="tok-left">
-                    <span class="tok-dot usdc"></span>
-                    <span class="tok-name">USDC</span>
+                    <span class="tok-ico-wrap has-vault-badge"><img class="tok-img" src="assets/tokens/usdc.svg" alt="USDC"><span class="tok-vault-badge" aria-hidden="true"></span></span>
+                    <div class="tok-meta">
+                      <span class="tok-name">USD Coin</span>
+                      <span class="tok-sym">USDC · Vault</span>
+                    </div>
                   </div>
                   <div class="tok-right">
                     <strong id="vlt-usdc" class="tabular">0.00</strong>
@@ -286,11 +304,11 @@
           <label data-i18n="send_asset_lbl">Asset</label>
           <div class="seg-grid2" role="group" aria-label="Asset">
             <button type="button" id="send-asset-xlm" class="asset-pill active" data-send-asset="XLM">
-              <span class="tok-dot xlm"></span>
+              <img class="tok-img-sm" src="assets/tokens/xlm.svg" alt="XLM">
               <span>XLM</span>
             </button>
             <button type="button" id="send-asset-usdc" class="asset-pill" data-send-asset="USDC">
-              <span class="tok-dot usdc"></span>
+              <img class="tok-img-sm" src="assets/tokens/usdc.svg" alt="USDC">
               <span>USDC</span>
             </button>
           </div>
@@ -418,7 +436,7 @@
           <div class="swap-box-main">
             <input id="swap-amt" class="swap-amount-input tabular" type="number" step="0.5" min="0.1" value="10" aria-label="Swap amount">
             <div class="swap-token-pill">
-              <span id="swap-from-dot" class="swap-tok-dot xlm"></span>
+              <img id="swap-from-dot" class="swap-tok-dot xlm" src="assets/tokens/xlm.svg" alt="XLM">
               <select id="swap-from" class="swap-select" aria-label="Pay asset">
                 <option value="XLM">XLM</option>
                 <option value="USDC">USDC</option>
@@ -447,7 +465,7 @@
           <div class="swap-box-main">
             <div id="swap-out-num" class="swap-out-val tabular">—</div>
             <div class="swap-token-pill">
-              <span id="swap-to-dot" class="swap-tok-dot usdc"></span>
+              <img id="swap-to-dot" class="swap-tok-dot usdc" src="assets/tokens/usdc.svg" alt="USDC">
               <select id="swap-to" class="swap-select" aria-label="Receive asset">
                 <option value="USDC" selected>USDC</option>
                 <option value="XLM">XLM</option>
@@ -489,23 +507,29 @@
       <button type="button" id="btn-swap-exec" class="btn primary pill-btn full stagger-3" disabled data-i18n="btn_exec_swap">Swap Now (1 TX)</button>
     </section>
 
-    <!-- 3. ACTIVITY VIEW (Direct Horizon + Soroban RPC Events for Checking + Vault) -->
+    <!-- 3. ACTIVITY VIEW (Adena-inspired clean day-grouped rounded rows with token icons) -->
     <section id="v-activity" class="view">
       <div class="view-head stagger-1">
-        <h2 class="view-title" data-i18n="act_h">Activity</h2>
-        <button type="button" id="btn-refresh-act" class="mini-pill" data-i18n="btn_refresh_act">Refresh</button>
+        <div>
+          <h2 class="view-title" data-i18n="act_h">Activity</h2>
+          <p id="act-sub" class="muted view-sub" data-i18n="act_sub">On-chain history from Horizon &amp; Soroban RPC.</p>
+        </div>
+        <button type="button" id="btn-refresh-act" class="icon-btn refresh-round-btn" title="Refresh" aria-label="Refresh">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 11-2.64-6.36M21 4v5h-5"/></svg>
+        </button>
       </div>
-      <p id="act-sub" class="muted view-sub stagger-1" data-i18n="act_sub">On-chain history from Horizon &amp; Soroban RPC.</p>
-      <div id="activity-filter" class="act-filter stagger-1" role="group" aria-label="Filter activity">
-        <button type="button" class="act-chip is-active" data-filter="all" aria-pressed="true" data-i18n="act_filter_all">All</button>
-        <button type="button" class="act-chip" data-filter="in" aria-pressed="false" data-i18n="act_filter_in">In</button>
-        <button type="button" class="act-chip" data-filter="out" aria-pressed="false" data-i18n="act_filter_out">Out</button>
-      </div>
-      <!-- v4.4.0: wallet scope (Standard G… vs Quantum Vault C…) -->
-      <div id="activity-scope" class="act-scope stagger-1" role="group" aria-label="Activity wallet scope">
-        <button type="button" class="act-chip is-active" data-scope="all" aria-pressed="true" data-i18n="act_scope_all">All wallets</button>
-        <button type="button" class="act-chip" data-scope="standard" aria-pressed="false" data-i18n="bucket_checking">Standard</button>
-        <button type="button" class="act-chip" data-scope="vault" aria-pressed="false" data-i18n="bucket_vault">Vault</button>
+      <div class="act-controls stagger-1">
+        <div id="activity-filter" class="act-filter" role="group" aria-label="Filter activity">
+          <button type="button" class="act-chip is-active" data-filter="all" aria-pressed="true" data-i18n="act_filter_all">All</button>
+          <button type="button" class="act-chip" data-filter="in" aria-pressed="false" data-i18n="act_filter_in">In</button>
+          <button type="button" class="act-chip" data-filter="out" aria-pressed="false" data-i18n="act_filter_out">Out</button>
+        </div>
+        <!-- v4.4.0: wallet scope (Standard G… vs Quantum Vault C…) -->
+        <div id="activity-scope" class="act-scope" role="group" aria-label="Activity wallet scope">
+          <button type="button" class="act-chip is-active" data-scope="all" aria-pressed="true" data-i18n="act_scope_all">All wallets</button>
+          <button type="button" class="act-chip" data-scope="standard" aria-pressed="false" data-i18n="bucket_checking">Standard</button>
+          <button type="button" class="act-chip" data-scope="vault" aria-pressed="false" data-i18n="bucket_vault">Vault</button>
+        </div>
       </div>
       <ul id="activity-list" class="act-list stagger-2"></ul>
       <div id="activity-empty" class="empty-state hidden" role="status">
@@ -517,81 +541,73 @@
       </div>
     </section>
 
-    <!-- 4. SETTINGS MENU (v4.2: compact grouped one-line rows; destructive actions sit last inside their sub-views) -->
+    <!-- 4. SETTINGS MENU (Adena-inspired clean individual pill rows + bottom Close button) -->
     <section id="v-settings" class="view">
       <div class="view-head stagger-1">
         <h2 class="view-title" data-i18n="set_h">Settings</h2>
       </div>
 
-      <span class="menu-group-lbl" data-i18n="sec_security">Security</span>
-      <div class="menu-group stagger-1">
-        <button type="button" class="menu-row" data-nav="set-passcode">
+      <div class="menu-pills stagger-1">
+        <button type="button" class="menu-pill" id="btn-settings-lock">
           <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_passcode">Browser Passcode</strong></div>
+          <div class="menu-copy"><strong data-i18n="menu_lock_wallet">Lock Wallet</strong></div>
+        </button>
+        <div class="menu-divider" aria-hidden="true"></div>
+
+        <button type="button" class="menu-pill" data-nav="set-shield">
+          <span class="menu-ico is-accent"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_shield">Quantum Shield &amp; Limits</strong></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
-        <button type="button" class="menu-row" data-nav="set-recovery">
-          <span class="menu-ico is-warn-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 11-7.8 7.8 5.5 5.5 0 017.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_recovery">Recovery Phrase</strong></div>
+        <button type="button" class="menu-pill" data-nav="set-agents">
+          <span class="menu-ico is-ok-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_agents">Agent Sub-Cards (x402)</strong></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
-        <button type="button" class="menu-row" data-nav="set-passkey">
+        <button type="button" class="menu-pill" data-nav="set-dapps">
+          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_dapps">Connected Websites</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <button type="button" class="menu-pill" data-nav="set-accounts">
+          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0114 0"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_switch_acc">Accounts</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <button type="button" class="menu-pill" data-nav="set-contacts">
+          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_contacts">Address Book</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <button type="button" class="menu-pill" data-nav="set-legacy">
+          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_legacy">Bell Legacy (Heirs)</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <button type="button" class="menu-pill" data-nav="set-passkey">
           <span class="menu-ico is-ok-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg></span>
           <div class="menu-copy"><strong data-i18n="menu_passkey">Passkey</strong></div>
           <span id="set-pk-badge" class="row-badge">Optional</span>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
-        <button type="button" class="menu-row" data-nav="set-safety">
+        <button type="button" class="menu-pill" data-nav="set-passcode">
+          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_passcode">Browser Passcode</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <button type="button" class="menu-pill" data-nav="set-recovery">
+          <span class="menu-ico is-warn-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 11-7.8 7.8 5.5 5.5 0 017.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span>
+          <div class="menu-copy"><strong data-i18n="menu_recovery">Recovery Phrase</strong></div>
+          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+        <button type="button" class="menu-pill" data-nav="set-safety">
           <span class="menu-ico is-warn-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4m0 4h.01"/></svg></span>
           <div class="menu-copy"><strong data-i18n="menu_safety">Safety &amp; Travel Mode</strong></div>
           <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
       </div>
 
-      <span class="menu-group-lbl" data-i18n="sec_vault">Vault</span>
-      <div class="menu-group stagger-2">
-        <button type="button" class="menu-row" data-nav="set-shield">
-          <span class="menu-ico is-accent"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_shield">Quantum Shield &amp; Limits</strong></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-        <button type="button" class="menu-row" data-nav="set-legacy">
-          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_legacy">Bell Legacy (Heirs)</strong></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-        <button type="button" class="menu-row" data-nav="set-agents">
-          <span class="menu-ico is-ok-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 12h4m4 0h2"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_agents">Agent Sub-Cards (x402)</strong></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-      </div>
-
-      <span class="menu-group-lbl" data-i18n="sec_accounts">Account</span>
-      <div class="menu-group stagger-2">
-        <button type="button" class="menu-row" data-nav="set-accounts">
-          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0114 0"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_switch_acc">Accounts</strong></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-      </div>
-
-      <span class="menu-group-lbl" data-i18n="sec_network">Network</span>
-      <div class="menu-group stagger-3">
-        <button type="button" class="menu-row" data-nav="set-contacts">
-          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_contacts">Address Book</strong></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-        <button type="button" class="menu-row" data-nav="set-dapps">
-          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_dapps">Connected Websites</strong></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-      </div>
-
-      <span class="menu-group-lbl" data-i18n="sec_advanced">Advanced</span>
-      <div class="menu-group stagger-3">
+      <div class="menu-group stagger-2 menu-prefs-box">
         <div class="pref-row">
           <strong data-i18n="menu_lang">Language</strong>
           <div class="seg-toggle">
@@ -608,12 +624,13 @@
             <option value="60">60 min</option>
           </select>
         </div>
-        <button type="button" class="menu-row" id="menu-open-full">
-          <span class="menu-ico"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h5"/></svg></span>
-          <div class="menu-copy"><strong data-i18n="menu_full_app">Full Web Portal</strong></div>
-          <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
       </div>
+
+      <button type="button" class="menu-pill menu-about-pill stagger-3" id="menu-open-full">
+        <span class="menu-ico is-brand-ico"><img src="assets/icon-32.png" alt="Bell" width="18" height="18"></span>
+        <div class="menu-copy"><strong data-i18n="menu_full_app">Full Web Portal</strong></div>
+        <svg class="ico ico-sm menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
     </section>
 
     <!-- SETTINGS SUB-VIEW: PASSKEY & MOBILE AUTH (Optional 0-Gas Convenience ONLY) -->
@@ -1073,6 +1090,11 @@
       <span data-i18n="dock_settings">Settings</span>
     </button>
   </nav>
+
+  <!-- PINNED SETTINGS CLOSE BAR (Adena-style fixed bottom button, never overlaps rows) -->
+  <div id="settings-close-bar" class="settings-close-bar hidden">
+    <button type="button" id="btn-settings-close" class="btn secondary pill-btn full settings-close-btn" data-i18n="btn_close">Close</button>
+  </div>
 
   <!-- INLINE PASSWORD / INPUT MODAL (Zero window.prompt) -->
   <div id="ext-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
