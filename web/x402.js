@@ -177,7 +177,7 @@ async function probeUrl() {
     el("x4-probe-out").textContent = JSON.stringify({
       url,
       error: err?.message || "Network or CORS error",
-      tip: "Start local demo via `node packages/bell-agent-mcp/src/cli.mjs serve-demo` or click Load Demo 402 Invoice.",
+      tip: "Start local demo via `npx -y -p bell-agent-mcp bell-agent serve-demo` or click Load Demo 402 Invoice.",
     }, null, 2);
     setStatus("x4-probe-status", lang === "vi" ? "Không thể kết nối (CORS hoặc chưa chạy server)." : "Could not reach URL (CORS or server offline).", "is-err");
   }
@@ -268,8 +268,8 @@ function renderMcpConfig() {
         transport: "stdio",
         mcpServers: {
           "bell-agent-wallet": {
-            command: "node",
-            args: ["packages/bell-agent-mcp/src/cli.mjs"],
+            command: "npx",
+            args: ["-y", "bell-agent-mcp"],
             env: {
               BELL_WALLET_ID: walletId,
               BELL_ESCROW_ID: DEFAULT_ESCROW_ID,

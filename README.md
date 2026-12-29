@@ -131,15 +131,15 @@ Defensive hardening from a 4-agent adversarial audit (contracts, key storage & W
 - **Bell Legacy Heir Claim Portal (`web/claim.html` + `bell-claimkit-enc-v1`)**: Standalone zero-CDN, zero-`innerHTML` portal supporting plaintext and AES-256-GCM passphrase-encrypted ClaimKits (AAD-bound to `walletId` + Merkle `root`), live proof verification, permissionless yield unwind, and vested drip claims.
 - **Bell Agent Wallet (`packages/bell-agent-mcp/`)**: Zero-dependency MCP stdio server (`2024-11-05` & `2025-03-26`), autonomous HTTP `402` (`x402`) client settling via scoped on-chain `subcard_pay`, merchant verification middleware with atomic TOCTOU lock & HTTP `409` anti-replay, and developer CLI (`bell-agent`).
 
-### Bell Agent Wallet Quickstart (`packages/bell-agent-mcp/`)
+### Bell Agent Wallet Quickstart (`bell-agent-mcp@1.1.0` on npm)
 
 ```bash
 # Generate safe MCP client config (Claude Desktop / Cursor / Antigravity)
-node packages/bell-agent-mcp/src/cli.mjs mcp-config --client claude-desktop
+npx -y -p bell-agent-mcp bell-agent mcp-config --client claude-desktop
 
 # Probe live v4.7.0 Quantum Vault status
 $env:BELL_WALLET_ID='CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS'
-node packages/bell-agent-mcp/src/cli.mjs status
+npx -y -p bell-agent-mcp bell-agent status
 
 # Run MCP + x402 unit tests (9/9 PASS)
 node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs

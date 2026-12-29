@@ -738,11 +738,12 @@ contractId = predictContractId(ownerPub, salt, networkPassphrase)</code></pre>
 
           <div class="docs-code">
             <div class="docs-code-head"><span data-i18n="ag_code_h">Agent Wallet quickstart</span><button type="button" class="copy-btn" data-copy-target="ag-code" data-i18n="docs_copy">Copy</button></div>
-            <pre><code id="ag-code"># Print an MCP client config (Claude Desktop / Cursor / Antigravity)
-node packages/bell-agent-mcp/src/cli.mjs mcp-config --client claude-desktop
+            <pre><code id="ag-code"># Run MCP stdio server directly via npx (Claude Desktop / Cursor / Antigravity)
+npx -y bell-agent-mcp
 
-# Check live vault status
-node packages/bell-agent-mcp/src/cli.mjs status
+# Generate MCP client config & check live vault status
+npx -y -p bell-agent-mcp bell-agent mcp-config --client claude-desktop
+npx -y -p bell-agent-mcp bell-agent status
 
 # Run the MCP + x402 unit test suite
 node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs</code></pre>

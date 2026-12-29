@@ -18,7 +18,7 @@ Scoped **AI Agent Sub-Card** toolkit for **Bell Wallet** on Stellar Protocol 30 
 Generate a safe template (never leaks real secrets):
 
 ```bash
-node packages/bell-agent-mcp/src/cli.mjs mcp-config --client claude-desktop
+npx -y -p bell-agent-mcp bell-agent mcp-config --client claude-desktop
 ```
 
 Paste into your MCP client config:
@@ -27,8 +27,8 @@ Paste into your MCP client config:
 {
   "mcpServers": {
     "bell-agent-wallet": {
-      "command": "node",
-      "args": ["packages/bell-agent-mcp/src/mcp-server.mjs"],
+      "command": "npx",
+      "args": ["-y", "bell-agent-mcp"],
       "env": {
         "BELL_WALLET_ID": "CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS",
         "BELL_AGENT_SECRET": "<S..._SCOPED_SUBCARD_HOLDER_KEY_ONLY>",
@@ -58,7 +58,7 @@ Optional environment variables:
 ### 3. Merchant 3-Line x402 Setup
 
 ```js
-import { createBellX402Middleware } from "./packages/bell-agent-mcp/src/x402-middleware.mjs";
+import { createBellX402Middleware } from "bell-agent-mcp/x402-middleware";
 
 const x402 = createBellX402Middleware({
   payTo: "G_MERCHANT_PUBLIC_KEY",
@@ -73,9 +73,9 @@ app.get("/api/x402/intel", x402, (req, res) => res.json({ ok: true, receipt: req
 ### 4. CLI & Tests
 
 ```bash
-node packages/bell-agent-mcp/src/cli.mjs status
-node packages/bell-agent-mcp/src/cli.mjs fetch https://bell.astroteam.site/api/x402/market-intel
-node packages/bell-agent-mcp/src/cli.mjs serve-demo --port 8799
+npx -y -p bell-agent-mcp bell-agent status
+npx -y -p bell-agent-mcp bell-agent fetch https://bell.astroteam.site/api/x402/market-intel
+npx -y -p bell-agent-mcp bell-agent serve-demo --port 8799
 node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs
 ```
 
