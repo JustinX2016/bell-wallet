@@ -1,8 +1,8 @@
-# Bell Wallet v4.6.0 - Privacy Policy (Chrome Web Store)
+# Bell Wallet v4.7.0 - Privacy Policy (Chrome Web Store)
 
-**Last Updated:** 2026-12-28  
+**Last Updated:** 2026-12-29  
 **Live URL:** https://bell.astroteam.site/wallet/privacy.html  
-**Applies to:** Bell Wallet Browser Extension (`v4.6.0`, Manifest V3 for Chrome / Brave / Edge), Bell Legacy Heir Claim Portal (`https://bell.astroteam.site/wallet/claim.html`), and 0-Gas Passkey Bridge (`https://bell.astroteam.site/wallet/p.html`).
+**Applies to:** Bell Wallet Browser Extension (`v4.7.0`, Manifest V3 for Chrome / Brave / Edge), Bell Legacy Heir Claim Portal (`https://bell.astroteam.site/wallet/claim.html`), and 0-Gas Passkey Bridge (`https://bell.astroteam.site/wallet/p.html`).
 
 ---
 

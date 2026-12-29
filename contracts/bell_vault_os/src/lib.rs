@@ -348,6 +348,11 @@ impl BellVaultOs {
         exec::module_unfreeze(&env, module);
     }
 
+    pub fn module_reset_pq(env: Env, module: Address) {
+        require_init(&env);
+        exec::module_reset_pq(&env, module);
+    }
+
     pub fn execute_pending(env: Env, action_id: u64) {
         require_init(&env);
         exec::execute_pending(&env, action_id);
@@ -459,15 +464,30 @@ impl CustomAccountInterface for BellVaultOs {
             }
         };
 
+        let has_pq_key = env.storage().instance().has(&DataKey::MldsaPk);
         let mods = read_modules(&env);
         let mut cumulative: Map<Address, i128> = Map::new(&env);
         for ctx in auth_contexts.iter() {
             if let Context::Contract(c) = ctx {
-                let (to_opt, amount) =
-                    match exec::parse_sep41_action(&env, &c.contract, &c.fn_name, &c.args) {
-                        Some((to, a)) if a > 0 => (to, a),
-                        _ => continue,
-                    };
+                let parsed = exec::parse_sep41_action(&env, &c.contract, &c.fn_name, &c.args);
+                // BLIND-01: Classical validators MUST NOT invoke installed module admin/lifecycle
+                // entrypoints or arbitrary non-SEP-41 contracts that bypass policy hooks & PQ Shield.
+                if auth_tier < AUTH_TIER_PQ {
+                    if find_module(&env, &c.contract).is_some() {
+                        return Err(VaultAuthError::PolicyDenied);
+                    }
+                    if parsed.is_none() {
+                        return Err(if has_pq_key {
+                            VaultAuthError::StepUpRequired
+                        } else {
+                            VaultAuthError::UnsupportedContext
+                        });
+                    }
+                }
+                let (to_opt, amount) = match parsed {
+                    Some((to, a)) if a > 0 => (to, a),
+                    _ => continue,
+                };
                 let prev = cumulative.get(c.contract.clone()).unwrap_or(0);
                 let next = prev.saturating_add(amount);
                 cumulative.set(c.contract.clone(), next);

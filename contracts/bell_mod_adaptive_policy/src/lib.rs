@@ -204,6 +204,9 @@ impl AdaptivePolicyModule {
             if !trusted && action.amount > cfg.soft_limit / 2 {
                 return PolicyVerdict::RequireDelay(cfg.cooldown_ledgers);
             }
+        } else if action.amount > cfg.soft_limit / 2 {
+            // H-05: Unknown/unparseable recipient is treated as untrusted (fail closed).
+            return PolicyVerdict::RequireDelay(cfg.cooldown_ledgers);
         }
         PolicyVerdict::Allow
     }

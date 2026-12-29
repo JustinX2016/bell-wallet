@@ -170,13 +170,22 @@ export function assessApprovalRisk({
       } else if (VALUE_SWAP_OPS.has(op.type)) {
         score += 20;
         reasons.push(`Trade/order operation: ${op.type} swaps or lists assets on the DEX.`);
-        plainSummary.push(`DEX trade/offer: ${op.type}.`);
+        if (op.type === "pathPaymentStrictSend") {
+          plainSummary.push(`Swaps ${op.sendAmount ?? "?"} ${op.sendAsset || "?"} → min ${op.destMin ?? "?"} ${op.destAsset || "?"}.`);
+        } else if (op.type === "pathPaymentStrictReceive") {
+          plainSummary.push(`Swaps up to ${op.sendMax ?? "?"} ${op.sendAsset || "?"} → ${op.destAmount ?? "?"} ${op.destAsset || "?"}.`);
+        } else if (op.type === "manageBuyOffer") {
+          plainSummary.push(`Buy offer: ${op.buyAmount ?? "?"} ${op.buying || "?"} @ ${op.price ?? "?"} ${op.selling || "?"}.`);
+        } else {
+          plainSummary.push(`Offer: ${op.amount ?? "?"} ${op.selling || "?"} → ${op.buying || "?"} @ ${op.price ?? "?"}.`);
+        }
       } else if (op.type === "payment" || op.type === "createAccount") {
         const assetName = op.asset || "XLM";
         plainSummary.push(`Sends ${op.amount ?? "?"} ${assetName} to ${shortId(op.destination)}.`);
         score += 10;
       } else if (op.type === "changeTrust") {
-        plainSummary.push(`Updates trustline for ${op.asset || "token"}.`);
+        const act = op.limit === "0" ? "Removes" : "Updates";
+        plainSummary.push(`${act} trustline for ${op.asset || "token"}${op.limit && op.limit !== "0" ? ` (limit ${op.limit})` : ""}.`);
         score += 10;
       } else if (op.type === "invokeHostFunction") {
         const target = op.contractId ? ` ${shortId(op.contractId)}` : "";

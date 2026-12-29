@@ -38,25 +38,88 @@ export const TX_HASH_RE = /^[0-9a-f]{64}$/i;
 export const DUMMY_READER_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const STROOPS_PER_UNIT = 10_000_000n;
 
+function parseIpv6Hextets(ip) {
+  let raw = String(ip || "").trim().toLowerCase().split("%")[0];
+  if (!raw) return null;
+  // Convert trailing dotted-quad IPv4 (e.g. ::ffff:127.0.0.1) to two hex hextets.
+  const lastColon = raw.lastIndexOf(":");
+  if (lastColon !== -1 && raw.includes(".")) {
+    const v4Part = raw.slice(lastColon + 1);
+    if (!net.isIPv4(v4Part)) return null;
+    const octets = v4Part.split(".").map(Number);
+    const h6 = ((octets[0] << 8) | octets[1]).toString(16);
+    const h7 = ((octets[2] << 8) | octets[3]).toString(16);
+    raw = `${raw.slice(0, lastColon + 1)}${h6}:${h7}`;
+  }
+  const halves = raw.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":").filter(Boolean) : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":").filter(Boolean) : [];
+  const missing = 8 - left.length - right.length;
+  if (halves.length === 1 && left.length !== 8) return null;
+  if (halves.length === 2 && missing < 0) return null;
+  const full = halves.length === 2 ? [...left, ...Array(missing).fill("0"), ...right] : left;
+  if (full.length !== 8) return null;
+  const out = [];
+  for (const part of full) {
+    if (!/^[0-9a-f]{1,4}$/.test(part)) return null;
+    out.push(parseInt(part, 16));
+  }
+  return out;
+}
+
 function isPrivateOrReservedIp(ip) {
   const clean = String(ip || "").trim().toLowerCase().split("%")[0];
   if (!clean) return true;
   if (net.isIPv4(clean)) {
     const parts = clean.split(".").map(Number);
-    const [a, b] = parts;
+    const [a, b, c] = parts;
     if (a === 0 || a === 10 || a === 127) return true;
     if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
+    if (a === 198 && b === 51 && c === 100) return true;
+    if (a === 203 && b === 0 && c === 113) return true;
     if (a === 100 && b >= 64 && b <= 127) return true;
     if (a >= 224) return true;
     return false;
   }
   if (net.isIPv6(clean)) {
-    if (clean === "::" || clean === "::1") return true;
-    if (clean.startsWith("fe80:") || clean.startsWith("fc") || clean.startsWith("fd") || clean.startsWith("ff")) return true;
-    const mapped = clean.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
-    if (mapped) return isPrivateOrReservedIp(mapped[1]);
+    const h = parseIpv6Hextets(clean);
+    if (!h) return true;
+    // ::/128 (unspecified) and ::1/128 (loopback)
+    const zeroFirst7 = h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0 && h[6] === 0;
+    if (zeroFirst7 && (h[7] === 0 || h[7] === 1)) return true;
+    // ::ffff:0:0/96 (IPv4-mapped IPv6, covers both hex ::ffff:7f00:1 and dotted ::ffff:127.0.0.1)
+    if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0xffff) {
+      const embeddedV4 = `${h[6] >> 8}.${h[6] & 0xff}.${h[7] >> 8}.${h[7] & 0xff}`;
+      return isPrivateOrReservedIp(embeddedV4);
+    }
+    // ::/96 (deprecated IPv4-compatible IPv6)
+    if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) return true;
+    // 64:ff9b::/96 and 64:ff9b:1::/48 (NAT64)
+    if (h[0] === 0x0064 && h[1] === 0xff9b) {
+      const nat64V4 = `${h[6] >> 8}.${h[6] & 0xff}.${h[7] >> 8}.${h[7] & 0xff}`;
+      if ((h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) || h[2] === 0x0001) {
+        return isPrivateOrReservedIp(nat64V4) || true;
+      }
+    }
+    // 100::/64 (discard prefix)
+    if (h[0] === 0x0100 && h[1] === 0 && h[2] === 0 && h[3] === 0) return true;
+    // 2001::/32 (Teredo) and 2001:db8::/32 (documentation)
+    if (h[0] === 0x2001 && (h[1] === 0x0000 || h[1] === 0x0db8)) return true;
+    // 2002::/16 (6to4 embedding IPv4)
+    if (h[0] === 0x2002) {
+      const embedded6to4 = `${h[1] >> 8}.${h[1] & 0xff}.${h[2] >> 8}.${h[2] & 0xff}`;
+      return isPrivateOrReservedIp(embedded6to4);
+    }
+    // fc00::/7 (ULA), fe80::/10 (link-local), fec0::/10 (site-local), ff00::/8 (multicast)
+    if ((h[0] & 0xfe00) === 0xfc00) return true;
+    if ((h[0] & 0xffc0) === 0xfe80) return true;
+    if ((h[0] & 0xffc0) === 0xfec0) return true;
+    if ((h[0] & 0xff00) === 0xff00) return true;
     return false;
   }
   return true;
@@ -936,6 +999,12 @@ export function createBellAgentClient(config, deps = {}) {
       network: invoice.network || `stellar-${config.network}`,
       walletId: config.walletId,
       scheme: invoice.scheme,
+    });
+
+    // H-01: Re-validate URL & DNS immediately before post-settlement retry (closes DNS rebinding window).
+    await assertSafePublicUrl(url, {
+      allowPrivateHosts: allowPrivateHosts || (isMockFetch && !String(url).includes("169.254.")),
+      requireHttps: Boolean(autoPay) && !allowInsecureHttp,
     });
 
     // Use a brand-new timeout signal after on-chain settlement, and block redirects so proof headers never leak.

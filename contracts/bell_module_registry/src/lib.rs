@@ -6,19 +6,44 @@ use bell_vault_sdk::{
     invoke_manifest, RegistryEntry, AUDIT_AUDITED, AUDIT_COMMUNITY, AUDIT_REVOKED, AUDIT_VERIFIED,
     CAP_ALL_KNOWN, TTL_EXTEND_TO, TTL_THRESHOLD, VAULT_OS_ABI_VERSION,
 };
-use soroban_sdk::{contract, contractevent, contractimpl, Address, Bytes, BytesN, Env, Symbol, Vec};
+use soroban_sdk::{
+    contract, contractevent, contractimpl, contracttype, Address, Bytes, BytesN, Env, Symbol, Vec,
+};
 
 const MAX_REGISTRY_ENTRIES: u32 = 256;
+const ADMIN_ROTATION_TIMELOCK: u32 = 17_280;
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingAdmin {
+    pub candidate: Address,
+    pub executable_at: u32,
+}
 
 #[allow(non_upper_case_globals, non_snake_case)]
 mod DataKey {
     use soroban_sdk::Address;
     pub const Admin: u32 = 1;
     pub const Index: u32 = 2;
+    pub const PendingAdmin: u32 = 3;
     #[inline(always)]
     pub fn Entry(module: Address) -> (u32, Address) {
         (1, module)
     }
+}
+
+#[contractevent(topics = ["adm_prop"], data_format = "vec")]
+#[derive(Clone)]
+pub struct AdminProposed {
+    pub candidate: Address,
+    pub executable_at: u32,
+}
+
+#[contractevent(topics = ["adm_rot"], data_format = "vec")]
+#[derive(Clone)]
+pub struct AdminRotated {
+    pub old_admin: Address,
+    pub new_admin: Address,
 }
 
 #[contractevent(topics = ["mod_reg"], data_format = "vec")]
@@ -80,6 +105,69 @@ impl BellModuleRegistry {
     pub fn extend(env: Env) {
         require_init(&env);
         bump(&env);
+    }
+
+    pub fn get_admin(env: Env) -> Address {
+        require_init(&env);
+        read_admin(&env)
+    }
+
+    pub fn get_pending_admin(env: Env) -> Option<PendingAdmin> {
+        require_init(&env);
+        env.storage().instance().get(&DataKey::PendingAdmin)
+    }
+
+    pub fn propose_admin(env: Env, new_admin: Address) -> u32 {
+        require_init(&env);
+        let cur = read_admin(&env);
+        cur.require_auth();
+        if new_admin == cur {
+            panic!("same_admin");
+        }
+        let executable_at = env.ledger().sequence().saturating_add(ADMIN_ROTATION_TIMELOCK);
+        env.storage().instance().set(
+            &DataKey::PendingAdmin,
+            &PendingAdmin {
+                candidate: new_admin.clone(),
+                executable_at,
+            },
+        );
+        bump(&env);
+        AdminProposed {
+            candidate: new_admin,
+            executable_at,
+        }
+        .publish(&env);
+        executable_at
+    }
+
+    pub fn cancel_admin_rotation(env: Env) {
+        require_init(&env);
+        read_admin(&env).require_auth();
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        bump(&env);
+    }
+
+    pub fn accept_admin(env: Env) {
+        require_init(&env);
+        let pending: PendingAdmin = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingAdmin)
+            .unwrap_or_else(|| panic!("no_pending_admin"));
+        pending.candidate.require_auth();
+        if env.ledger().sequence() < pending.executable_at {
+            panic!("timelock");
+        }
+        let old_admin = read_admin(&env);
+        env.storage().instance().set(&DataKey::Admin, &pending.candidate);
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        bump(&env);
+        AdminRotated {
+            old_admin,
+            new_admin: pending.candidate,
+        }
+        .publish(&env);
     }
 
     pub fn register_module(
@@ -336,5 +424,33 @@ mod test {
             &AUDIT_COMMUNITY,
             &Bytes::new(&env),
         );
+    }
+
+    #[test]
+    fn test_two_step_timelocked_admin_rotation() {
+        use soroban_sdk::testutils::Ledger;
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().with_mut(|li| li.sequence_number = 100);
+        let reg_id = env.register(BellModuleRegistry, ());
+        let client = BellModuleRegistryClient::new(&env, &reg_id);
+        let admin = Address::generate(&env);
+        let next = Address::generate(&env);
+        client.init(&admin);
+        assert_eq!(client.get_admin(), admin);
+
+        let exec_at = client.propose_admin(&next);
+        assert_eq!(exec_at, 100 + ADMIN_ROTATION_TIMELOCK);
+        assert_eq!(client.get_pending_admin().unwrap().candidate, next);
+        assert!(client.try_accept_admin().is_err());
+
+        client.cancel_admin_rotation();
+        assert!(client.get_pending_admin().is_none());
+
+        let exec_at2 = client.propose_admin(&next);
+        env.ledger().with_mut(|li| li.sequence_number = exec_at2);
+        client.accept_admin();
+        assert_eq!(client.get_admin(), next);
+        assert!(client.get_pending_admin().is_none());
     }
 }

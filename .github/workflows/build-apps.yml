@@ -7,14 +7,14 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-extension:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
       - name: Build & verify Chrome MV3 Extension v4.7.0
@@ -30,7 +30,7 @@ jobs:
           node --test packages/bell-vault-os-sdk/test/vault-os-sdk.test.mjs
           node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs
       - name: Upload Extension ZIP artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bell-wallet-extension
           path: dist/bell-wallet-extension-*.zip
@@ -39,8 +39,8 @@ jobs:
   rust-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Run Soroban workspace & starter template tests
         run: |
           cargo test --workspace
@@ -50,11 +50,11 @@ jobs:
     if: ${{ vars.ENABLE_LEGACY_MOBILE_CI == 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: "temurin"
           java-version: "17"
@@ -77,15 +77,15 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug assembleRelease bundleRelease --no-daemon
           KS_PATH="/tmp/bell-release.keystore"
-          KS_PASS="${ANDROID_KEYSTORE_PASS:-bellwallet2026}"
-          KS_ALIAS="${ANDROID_KEY_ALIAS:-bellwallet}"
+          : "${ANDROID_KEYSTORE_PASS:?ANDROID_KEYSTORE_PASS secret is required}"
+          KS_PASS="${ANDROID_KEYSTORE_PASS}"
+          : "${ANDROID_KEYSTORE_ALIAS:?ANDROID_KEYSTORE_ALIAS secret is required}"
+          KS_ALIAS="${ANDROID_KEYSTORE_ALIAS}"
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS_PATH"
           else
-            keytool -genkeypair -v -keystore "$KS_PATH" -alias "$KS_ALIAS" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$KS_PASS" -keypass "$KS_PASS" \
-              -dname "CN=Bell Wallet, OU=Post-Quantum Security, O=Bell Protocol, L=Global, C=US"
+            echo "ERROR: ANDROID_KEYSTORE_BASE64 secret is required for release signing" >&2
+            exit 1
           fi
           BUILD_TOOLS=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
           UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
@@ -104,7 +104,7 @@ jobs:
           cp mobile/android/app/build/outputs/bundle/release/app-release.aab "dist/bell-wallet-v${VER}-android-play.aab"
           ls -lh dist/
       - name: Upload Android APK & AAB artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bell-wallet-android-artifacts
           path: dist/bell-wallet-*
@@ -114,8 +114,8 @@ jobs:
     if: ${{ vars.ENABLE_LEGACY_MOBILE_CI == 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
       - name: Sync Bell Wallet web bundle & verify iOS Capacitor + CoreNFC/Camera/FaceID Info.plist
@@ -141,10 +141,12 @@ jobs:
   publish-release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build-extension, rust-tests]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: release-assets
           merge-multiple: true

@@ -50,7 +50,13 @@ pub fn parse_sep41_action(
         return None;
     };
     let _ = target;
-    let to = to_idx_opt.and_then(|idx| args.get(idx).and_then(|v| Address::try_from_val(env, &v).ok()));
+    let to = to_idx_opt.and_then(|idx| {
+        args.get(idx).and_then(|v| {
+            Address::try_from_val(env, &v)
+                .ok()
+                .or_else(|| soroban_sdk::MuxedAddress::try_from_val(env, &v).ok().map(|m| m.address()))
+        })
+    });
     let amt = args
         .get(amt_idx)
         .and_then(|v| i128::try_from_val(env, &v).ok())
@@ -491,6 +497,16 @@ pub fn module_unfreeze(env: &Env, module: Address) {
     .publish(env);
 }
 
+pub fn module_reset_pq(env: &Env, module: Address) {
+    module.require_auth();
+    let (_, m) = find_module(env, &module).unwrap_or_else(|| panic!("no_mod"));
+    if !m.enabled || (m.granted_caps & CAP_RECOVERY) == 0 {
+        panic!("no_cap");
+    }
+    env.storage().instance().remove(&DataKey::MldsaPk);
+    bump(env);
+}
+
 pub fn module_freeze(env: &Env, module: Address, reason_code: u32) {
     module.require_auth();
     let (_, m) = find_module(env, &module).unwrap_or_else(|| panic!("no_mod"));
@@ -522,12 +538,7 @@ pub fn execute_pending(env: &Env, action_id: u64) {
     if env.ledger().sequence() < p.execute_after {
         panic!("delay_wait");
     }
-    list.remove(idx);
-    write_pending_actions(env, &list);
     let me = env.current_contract_address();
-    enter_exec(env);
-    token::TokenClient::new(env, &p.token).transfer(&me, &p.recipient, &p.amount);
-    exit_exec(env);
     let post_action = ActionSummary {
         kind: ACTION_TRANSFER,
         target: p.token.clone(),
@@ -537,6 +548,32 @@ pub fn execute_pending(env: &Env, action_id: u64) {
         amount: p.amount,
         auth_tier: AUTH_TIER_OWNER,
     };
+    // M-03: Re-evaluate pre_check hooks on execution (ignoring RequireDelay since the cooldown
+    // already elapsed) so queued PendingActions cannot bypass rolling VelocityGuard caps.
+    let mods = read_modules(env);
+    for i in 0..mods.len() {
+        let m = mods.get(i).unwrap();
+        if !m.enabled || (m.granted_caps & CAP_PRE_EXEC_HOOK) == 0 {
+            continue;
+        }
+        enter_exec(env);
+        let verdict = invoke_pre_check(env, &m.addr, &me, &p.initiated_by, &post_action);
+        exit_exec(env);
+        match verdict {
+            PolicyVerdict::Allow | PolicyVerdict::RequireDelay(_) => {}
+            PolicyVerdict::Deny(_) => panic!("policy_deny"),
+            PolicyVerdict::RequireStepUp(req_tier) => {
+                if post_action.auth_tier < req_tier {
+                    panic!("step_up_required");
+                }
+            }
+        }
+    }
+    list.remove(idx);
+    write_pending_actions(env, &list);
+    enter_exec(env);
+    token::TokenClient::new(env, &p.token).transfer(&me, &p.recipient, &p.amount);
+    exit_exec(env);
     run_post_hooks(env, None, &p.initiated_by, &post_action);
     bump(env);
     ActionExecuted {

@@ -7,16 +7,18 @@ on:
       - "v*"
 
 permissions:
-  id-token: write
-  contents: write
-  attestations: write
+  contents: read
 
 jobs:
   attest:
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: stellar/stellar-cli@v30.0.1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: stellar/stellar-cli@f2a7b74175c34585f3b30a1abf42a2d41cbcc390 # v30.0.1
       - name: Add wasm32v1-none target
         run: rustup target add wasm32v1-none
       - name: Build all workspace contracts
@@ -24,17 +26,11 @@ jobs:
           stellar contract build --meta source_repo=github:${{ github.repository }}
           ls -la target/wasm32v1-none/release/*.wasm
           sha256sum target/wasm32v1-none/release/*.wasm > target/wasm32v1-none/release/SHA256SUMS.txt
-      - name: Attest bell_wallet.wasm
-        uses: actions/attest-build-provenance@v2
+      - name: Attest all workspace WASM artifacts
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
-          subject-name: bell_wallet.wasm
-          subject-path: target/wasm32v1-none/release/bell_wallet.wasm
-      - name: Attest bell_vault_os.wasm
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-name: bell_vault_os.wasm
-          subject-path: target/wasm32v1-none/release/bell_vault_os.wasm
-      - uses: actions/upload-artifact@v4
+          subject-path: "target/wasm32v1-none/release/*.wasm"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bell-wallet-wasms
           path: |

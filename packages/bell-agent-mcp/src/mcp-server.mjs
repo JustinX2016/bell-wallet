@@ -8,6 +8,8 @@ import readline from "node:readline";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  DEFAULT_MAINNET_RPC,
+  DEFAULT_TESTNET_RPC,
   buildMcpConfig,
   createBellAgentClient,
   loadAgentConfig,
@@ -263,19 +265,23 @@ export function createMcpHandler({ env = process.env, clientFactory, serverPath 
       }
 
       if (name === "bell_escrow_status") {
+        const netName = String(env.BELL_NETWORK || "testnet").toLowerCase();
+        const defaultRpc = netName === "mainnet" ? DEFAULT_MAINNET_RPC : DEFAULT_TESTNET_RPC;
         const rec = await readEscrowRecord(args.escrow_id, {
           ...(args.escrow_contract ? { escrowContract: String(args.escrow_contract) } : {}),
-          network: String(env.BELL_NETWORK || "testnet"),
-          rpcUrl: String(env.BELL_RPC_URL || "https://soroban-testnet.stellar.org"),
+          network: netName,
+          rpcUrl: String(env.BELL_RPC_URL || defaultRpc),
         });
         return toolJson({ ok: true, escrow: rec }, false, safeRedact);
       }
 
       if (name === "bell_merchant_reputation") {
+        const netName = String(env.BELL_NETWORK || "testnet").toLowerCase();
+        const defaultRpc = netName === "mainnet" ? DEFAULT_MAINNET_RPC : DEFAULT_TESTNET_RPC;
         const rep = await readMerchantBond(args.merchant, args.token, {
           ...(args.escrow_contract ? { escrowContract: String(args.escrow_contract) } : {}),
-          network: String(env.BELL_NETWORK || "testnet"),
-          rpcUrl: String(env.BELL_RPC_URL || "https://soroban-testnet.stellar.org"),
+          network: netName,
+          rpcUrl: String(env.BELL_RPC_URL || defaultRpc),
         });
         return toolJson({ ok: true, reputation: rep }, false, safeRedact);
       }

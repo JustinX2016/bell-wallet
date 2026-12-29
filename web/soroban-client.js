@@ -675,9 +675,13 @@ const tokenPriceCache = new Map();
 
 async function fetchTradeChange24h(baseParams, counterParams) {
   try {
+    const endTime = Date.now();
+    const startTime = endTime - 86_400_000;
     const qs = new URLSearchParams({
       ...baseParams,
       ...counterParams,
+      start_time: String(startTime),
+      end_time: String(endTime),
       resolution: "3600000",
       limit: "25",
       order: "desc",
@@ -687,12 +691,15 @@ async function fetchTradeChange24h(baseParams, counterParams) {
     });
     if (!r.ok) return null;
     const d = await r.json();
-    const recs = Array.isArray(d?._embedded?.records) ? d._embedded.records : [];
+    const recs = (Array.isArray(d?._embedded?.records) ? d._embedded.records : [])
+      .filter((c) => Number(c?.base_volume || 0) > 0);
     if (recs.length < 2) return null;
     const latest = Number(recs[0]?.close || recs[0]?.avg || 0);
     const oldest = Number(recs[recs.length - 1]?.open || recs[recs.length - 1]?.avg || 0);
-    if (!(latest > 0 && oldest > 0)) return null;
-    return Number((((latest - oldest) / oldest) * 100).toFixed(2));
+    if (!(Number.isFinite(latest) && Number.isFinite(oldest) && latest > 0 && oldest > 0)) return null;
+    const pct = Number((((latest - oldest) / oldest) * 100).toFixed(2));
+    if (!Number.isFinite(pct) || Math.abs(pct) > 500) return null;
+    return pct;
   } catch {
     return null;
   }
@@ -701,7 +708,7 @@ async function fetchTradeChange24h(baseParams, counterParams) {
 export async function fetchLiveXlmUsd() {
   if (priceCache.data && Date.now() - priceCache.ts < 30_000) return priceCache.data;
 
-  // 1. Direct Stellar Mainnet Horizon XLM/USDC orderbook + 24h hourly candles (zero external keys, in host_permissions)
+  // 1. Direct Stellar Mainnet Horizon XLM/USDC orderbook + 24h hourly candles (zero external keys, declared in host_permissions & CSP)
   try {
     const obUrl = `${NETWORKS.mainnet.horizon}/order_book?selling_asset_type=native&buying_asset_type=credit_alphanum4&buying_asset_code=USDC&buying_asset_issuer=${NETWORKS.mainnet.usdcIssuer}&limit=3`;
     const [obRes, chgRes] = await Promise.allSettled([
@@ -715,7 +722,7 @@ export async function fetchLiveXlmUsd() {
       const ob = await obRes.value.json();
       const bid = Number(ob?.bids?.[0]?.price || 0);
       const ask = Number(ob?.asks?.[0]?.price || 0);
-      if (bid > 0 && ask > 0) {
+      if (Number.isFinite(bid) && Number.isFinite(ask) && bid > 0 && ask > 0 && ask >= bid && ask / bid <= 1.05) {
         const xlmUsd = Number(((bid + ask) / 2).toFixed(5));
         const xlmChange24h = chgRes.status === "fulfilled" && Number.isFinite(chgRes.value) ? chgRes.value : null;
         const data = { ok: true, xlmUsd, usdcUsd: 1.0, xlmChange24h, usdcChange24h: 0, live: true, source: "Stellar Mainnet Horizon" };
@@ -725,70 +732,19 @@ export async function fetchLiveXlmUsd() {
     }
   } catch { /* fallback below */ }
 
-  // 2. Public CoinGecko API
-  try {
-    const r = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=stellar,usd-coin&vs_currencies=usd&include_24hr_change=true", {
-      signal: AbortSignal.timeout(4000),
-    });
-    if (r.ok) {
-      const d = await r.json();
-      const xlmUsd = Number(d?.stellar?.usd || 0);
-      const usdcUsd = Number(d?.["usd-coin"]?.usd || 1.0);
-      const xlmChg = Number(d?.stellar?.usd_24h_change);
-      if (xlmUsd > 0) {
-        const data = {
-          ok: true,
-          xlmUsd,
-          usdcUsd,
-          xlmChange24h: Number.isFinite(xlmChg) ? Number(xlmChg.toFixed(2)) : null,
-          usdcChange24h: 0,
-          live: true,
-          source: "CoinGecko",
-        };
-        priceCache = { ts: Date.now(), data };
-        return data;
-      }
-    }
-  } catch { /* fallback below */ }
-
-  // 3. Public Binance 24h Ticker
-  try {
-    const r = await fetch("https://api.binance.com/api/v3/ticker/24hr?symbol=XLMUSDT", {
-      signal: AbortSignal.timeout(4000),
-    });
-    if (r.ok) {
-      const d = await r.json();
-      const xlmUsd = Number(d?.lastPrice || d?.price || 0);
-      const chg = Number(d?.priceChangePercent);
-      if (xlmUsd > 0) {
-        const data = {
-          ok: true,
-          xlmUsd,
-          usdcUsd: 1.0,
-          xlmChange24h: Number.isFinite(chg) ? Number(chg.toFixed(2)) : null,
-          usdcChange24h: 0,
-          live: true,
-          source: "Binance",
-        };
-        priceCache = { ts: Date.now(), data };
-        return data;
-      }
-    }
-  } catch { /* fallback below */ }
-
-  // 4. Optional Relayer Oracle Fallback
+  // 2. Declared Relayer Oracle Fallback (https://bell.astroteam.site)
   try {
     const r = await fetch(RELAYER_ORACLE_FALLBACK, { signal: AbortSignal.timeout(4000) });
     if (r.ok) {
       const d = await r.json();
       const xlmUsd = Number(d?.xlmUsd || 0);
-      if (xlmUsd > 0) {
+      if (Number.isFinite(xlmUsd) && xlmUsd > 0) {
         const chg = Number(d?.xlmChange24h);
         const data = {
           ok: true,
           xlmUsd,
           usdcUsd: Number(d?.usdcUsd || 1.0),
-          xlmChange24h: Number.isFinite(chg) ? Number(chg.toFixed(2)) : null,
+          xlmChange24h: Number.isFinite(chg) && Math.abs(chg) <= 500 ? Number(chg.toFixed(2)) : null,
           usdcChange24h: 0,
           live: true,
           source: "Bell Oracle Fallback",
@@ -804,12 +760,12 @@ export async function fetchLiveXlmUsd() {
 
 /**
  * Fetches live USD spot prices and 24h changes for classic Stellar tokens using
- * real Mainnet Horizon Liquidity Pools. Only accepts assets backed by a pool with
- * TVL >= minPoolTvlUsd ($10,000 default) so spam or illiquid tokens never skew total balance.
+ * real Mainnet Horizon Liquidity Pools. Requires quote-side reserve depth >= minPoolTvlUsd
+ * ($10,000 real XLM/USDC quote liquidity) so low-liquidity or spam pools cannot skew balances.
  */
-export async function fetchLiquidTokenPrices(assets, xlmUsd, xlmChange24h = null, minPoolTvlUsd = 10_000) {
+export async function fetchLiquidTokenPrices(assets, xlmUsd, xlmChange24h = null, minQuoteUsd = 10_000, netId = "mainnet") {
   const out = {};
-  if (!Array.isArray(assets) || !(Number(xlmUsd) > 0)) return out;
+  if (netId !== "mainnet" || !Array.isArray(assets) || !(Number(xlmUsd) > 0)) return out;
   const mainUsdc = NETWORKS.mainnet.usdcIssuer;
   const now = Date.now();
   const candidates = [];
@@ -819,18 +775,19 @@ export async function fetchLiquidTokenPrices(assets, xlmUsd, xlmChange24h = null
     const code = String(a?.code || "").trim();
     const issuer = String(a?.issuer || "").trim();
     const bal = Number(a?.balance || 0);
-    if (!code || code === "XLM" || !(bal > 0)) continue;
+    if (!code || (code.toUpperCase() === "XLM" && !issuer) || !(bal > 0)) continue;
     if (code === "USDC" && issuer === mainUsdc) continue;
     if (!/^G[A-Z2-7]{55}$/.test(issuer)) continue;
     const key = `${code}:${issuer}`;
+    const cacheKey = `${netId}:${key}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const cached = tokenPriceCache.get(key);
+    const cached = tokenPriceCache.get(cacheKey);
     if (cached && now - cached.ts < 60_000) {
       out[key] = cached.val;
       continue;
     }
-    candidates.push({ code, issuer, key });
+    candidates.push({ code, issuer, key, cacheKey });
     if (candidates.length >= 8) break;
   }
 
@@ -843,13 +800,15 @@ export async function fetchLiquidTokenPrices(assets, xlmUsd, xlmChange24h = null
     const qRes = reserves.find((r) => r.asset === quoteSpec.asset);
     const assetAmt = Number(aRes?.amount || 0);
     const quoteAmt = Number(qRes?.amount || 0);
-    if (!(assetAmt > 0 && quoteAmt > 0)) return null;
-    const tvlUsd = quoteAmt * quoteSpec.usd * 2;
+    if (!(Number.isFinite(assetAmt) && Number.isFinite(quoteAmt) && assetAmt > 0 && quoteAmt > 0)) return null;
+    const quoteUsd = quoteAmt * quoteSpec.usd;
+    const tvlUsd = quoteUsd * 2;
     const usd = (quoteAmt / assetAmt) * quoteSpec.usd;
-    return { tvlUsd, usd, pair: quoteSpec.pair, quoteSpec };
+    if (!Number.isFinite(usd) || !(usd > 0)) return null;
+    return { quoteUsd, tvlUsd, usd, pair: quoteSpec.pair, quoteSpec };
   };
 
-  await Promise.allSettled(candidates.map(async ({ code, issuer, key }) => {
+  await Promise.allSettled(candidates.map(async ({ code, issuer, key, cacheKey }) => {
     const baseType = code.length <= 4 ? "credit_alphanum4" : "credit_alphanum12";
     const assetStr = `${code}:${issuer}`;
     const quotes = [
@@ -866,12 +825,12 @@ export async function fetchLiquidTokenPrices(assets, xlmUsd, xlmChange24h = null
       const recs = Array.isArray(res.value.d?._embedded?.records) ? res.value.d._embedded.records : [];
       for (const pool of recs) {
         const parsed = parsePool(pool, code, issuer, res.value.q);
-        if (parsed && (!best || parsed.tvlUsd > best.tvlUsd)) best = parsed;
+        if (parsed && (!best || parsed.quoteUsd > best.quoteUsd)) best = parsed;
       }
     }
-    if (!best || best.tvlUsd < minPoolTvlUsd || !(best.usd > 0)) {
-      const val = { priced: false, tvlUsd: best?.tvlUsd || 0 };
-      tokenPriceCache.set(key, { ts: Date.now(), val });
+    if (!best || best.quoteUsd < minQuoteUsd || !(best.usd > 0)) {
+      const val = { priced: false, tvlUsd: best?.tvlUsd || 0, quoteUsd: best?.quoteUsd || 0 };
+      tokenPriceCache.set(cacheKey, { ts: Date.now(), val });
       out[key] = val;
       return;
     }
@@ -887,8 +846,8 @@ export async function fetchLiquidTokenPrices(assets, xlmUsd, xlmChange24h = null
     } else if (Number.isFinite(xlmChange24h)) {
       change24h = Number(xlmChange24h);
     }
-    const val = { priced: true, usd: best.usd, change24h, tvlUsd: best.tvlUsd, pair: best.pair };
-    tokenPriceCache.set(key, { ts: Date.now(), val });
+    const val = { priced: true, usd: best.usd, change24h, tvlUsd: best.tvlUsd, quoteUsd: best.quoteUsd, pair: best.pair };
+    tokenPriceCache.set(cacheKey, { ts: Date.now(), val });
     out[key] = val;
   }));
 

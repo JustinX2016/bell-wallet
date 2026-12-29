@@ -196,7 +196,8 @@ impl GasSponsorModule {
         ps.set(&skey, &stats);
         ps.extend_ttl(&skey, TTL_THRESHOLD, TTL_EXTEND_TO);
 
-        let ret: u64 = env.invoke_contract(
+        // M-04: Return pending action ID cleanly if policy delays sponsorship reimbursement.
+        let _ret: u64 = env.invoke_contract(
             &vault,
             &Symbol::new(&env, "module_transfer"),
             vec![
@@ -207,9 +208,6 @@ impl GasSponsorModule {
                 fee_amount.into_val(&env),
             ],
         );
-        if ret != 0 {
-            panic!("sponsor_delayed");
-        }
         GasReimbursed {
             vault,
             relayer,

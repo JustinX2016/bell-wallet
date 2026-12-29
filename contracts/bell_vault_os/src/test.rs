@@ -1036,6 +1036,17 @@ fn test_agent_escrow_v2_merchant_bond_slashing_and_dual_consensus() {
     set_seq(&env, 230);
     esc.settle(&id2);
     assert_eq!(esc.get_escrow(&id2).unwrap().status, STATUS_SETTLED);
+    // Unbonded escrow MUST NOT mutate global merchant reputation (anti-griefing).
+    assert_eq!(esc.get_merchant_bond(&merchant, &tok).unwrap().settled_count, 0);
+
+    // C-01: Mutating agent auditor to None after bonded_instant creation CANNOT let vault slash!
+    esc.stake_bond(&merchant, &tok, &300);
+    esc.set_consensus_threshold(&vault_id, &agent, &0);
+    let id3 = esc.propose_bonded_payment(&vault_id, &agent, &tok, &merchant, &100, &memo, &true);
+    esc.set_agent(&vault_id, &agent, &400, &30, &None, &vec![&env, merchant.clone()], &true);
+    assert!(esc.try_dispute(&id3, &vault_id).is_err());
+    set_seq(&env, 270);
+    esc.settle(&id3);
     assert_eq!(esc.get_merchant_bond(&merchant, &tok).unwrap().settled_count, 1);
 }
 
@@ -1192,36 +1203,57 @@ fn test_social_recovery_quorum_timelock_freeze_and_cancel() {
     assert!(!sr.is_recovery_ready(&vault_id, &p1));
 
     // Duplicate approval rejected
-    assert!(sr.try_approve_recovery(&vault_id, &p1, &g1, &new_owner).is_err());
+    assert!(sr.try_approve_recovery(&vault_id, &p1, &g1, &new_owner, &Some(digest.clone())).is_err());
 
     // Wrong new_owner binding rejected
-    assert!(sr.try_approve_recovery(&vault_id, &p1, &g2, &g3).is_err());
+    assert!(sr.try_approve_recovery(&vault_id, &p1, &g2, &g3, &Some(digest.clone())).is_err());
+
+    // H-04: Wrong expected_digest binding rejected
+    assert!(sr.try_approve_recovery(&vault_id, &p1, &g2, &new_owner, &None).is_err());
 
     // Second guardian reaches quorum 2/3, still blocked by timelock
-    assert_eq!(sr.approve_recovery(&vault_id, &p1, &g2, &new_owner), 2);
+    assert_eq!(sr.approve_recovery(&vault_id, &p1, &g2, &new_owner, &Some(digest.clone())), 2);
     assert!(!sr.is_recovery_ready(&vault_id, &p1));
 
     // Advance past timelock -> ready!
     set_seq(&env, 1_020);
     assert!(sr.is_recovery_ready(&vault_id, &p1));
 
+    // H-04: Rogue guardian creates a newer proposal #1b; proposal_id-addressed sig_data stays immune to DoS.
+    let _spam = sr.propose_recovery(&vault_id, &g3, &g3, &None);
+    let mut marker_with_id = Bytes::from_slice(&env, VALIDATOR_MARKER);
+    marker_with_id.extend_from_slice(&p1.to_be_bytes());
+
     let empty_ctx: Vec<Context> = vec![&env];
     let marker = Bytes::from_slice(&env, VALIDATOR_MARKER);
+    // Legacy marker without proposal_id now sees spam proposal and fails.
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultAuthError>(
+            &vault_id,
+            &digest,
+            VaultAuthSig::Validator(sr_id.clone(), marker.clone()).into_val(&env),
+            &empty_ctx,
+        ),
+        Err(Ok(VaultAuthError::ValidatorRejected))
+    );
+    // Proposal-ID-addressed marker still passes!
     env.try_invoke_contract_check_auth::<VaultAuthError>(
         &vault_id,
         &digest,
-        VaultAuthSig::Validator(sr_id.clone(), marker.clone()).into_val(&env),
+        VaultAuthSig::Validator(sr_id.clone(), marker_with_id).into_val(&env),
         &empty_ctx,
     )
     .unwrap();
 
     // Owner cancels proposal #1 -> validate_auth now rejects
     sr.cancel_recovery(&vault_id, &p1);
+    let mut cancelled_marker = Bytes::from_slice(&env, VALIDATOR_MARKER);
+    cancelled_marker.extend_from_slice(&p1.to_be_bytes());
     assert_eq!(
         env.try_invoke_contract_check_auth::<VaultAuthError>(
             &vault_id,
             &digest,
-            VaultAuthSig::Validator(sr_id.clone(), marker).into_val(&env),
+            VaultAuthSig::Validator(sr_id.clone(), cancelled_marker).into_val(&env),
             &empty_ctx,
         ),
         Err(Ok(VaultAuthError::ValidatorRejected))
@@ -1229,7 +1261,7 @@ fn test_social_recovery_quorum_timelock_freeze_and_cancel() {
 
     // Proposal #2 cancelled by owner blocks finalize_recovery
     let p2 = sr.propose_recovery(&vault_id, &g2, &new_owner, &None);
-    sr.approve_recovery(&vault_id, &p2, &g3, &new_owner);
+    sr.approve_recovery(&vault_id, &p2, &g3, &new_owner, &None);
     sr.cancel_recovery(&vault_id, &p2);
     set_seq(&env, 1_045);
     assert!(!sr.is_recovery_ready(&vault_id, &p2));
@@ -1239,7 +1271,7 @@ fn test_social_recovery_quorum_timelock_freeze_and_cancel() {
     sr.guardian_freeze(&vault_id, &g1, &99);
     assert!(vault.status().frozen);
     let p3 = sr.propose_recovery(&vault_id, &g1, &new_owner, &None);
-    sr.approve_recovery(&vault_id, &p3, &g2, &new_owner);
+    sr.approve_recovery(&vault_id, &p3, &g2, &new_owner, &None);
     set_seq(&env, 1_070);
     assert_eq!(sr.finalize_recovery(&vault_id, &p3), new_owner);
     assert!(!vault.status().frozen);
@@ -1346,4 +1378,84 @@ fn test_wave1_security_regressions() {
         &two_ctx,
     );
     assert_eq!(chk, Err(Ok(VaultAuthError::ReservedBalance)));
+}
+
+#[test]
+fn test_p0a_blind01_validator_cannot_call_module_or_non_sep41() {
+    let env = Env::default();
+    env.mock_all_auths();
+    set_seq(&env, 1_000);
+
+    let owner = Address::generate(&env);
+    let g1 = Address::generate(&env);
+    let g2 = Address::generate(&env);
+    let ext_contract = Address::generate(&env);
+    let (pk_bytes, sk) = gen_mldsa(42);
+    let pk = BytesN::from_array(&env, &pk_bytes);
+
+    let vault_id = env.register(BellVaultOs, ());
+    let vault = BellVaultOsClient::new(&env, &vault_id);
+    vault.init(&owner, &Some(pk), &None, &false);
+
+    let sr_id = env.register(SocialRecoveryModule, ());
+    let sr = SocialRecoveryModuleClient::new(&env, &sr_id);
+    let mut cfg = Bytes::new(&env);
+    cfg.extend_from_slice(&1u32.to_be_bytes());
+    cfg.extend_from_slice(&10u32.to_be_bytes());
+    cfg.extend_from_slice(&[2u8]);
+    cfg.append(&strkey_bytes(&g1));
+    cfg.append(&strkey_bytes(&g2));
+    let sr_caps = CAP_VALIDATE_AUTH | bell_vault_sdk::CAP_RECOVERY;
+    let mut ip = strkey_bytes(&sr_id);
+    ip.extend_from_slice(&sr_caps.to_be_bytes());
+    ip.append(&cfg);
+    let isig = sign_action(&env, &vault_id, &sk, ACT_INSTALL_MOD, 0, &ip);
+    vault.install_module(&sr_id, &sr_caps, &cfg, &Some(isig));
+
+    let digest = BytesN::from_array(&env, &[0xABu8; 32]);
+    let p1 = sr.propose_recovery(&vault_id, &g1, &g2, &Some(digest.clone()));
+    set_seq(&env, 1_015);
+    let mut sig = Bytes::from_slice(&env, VALIDATOR_MARKER);
+    sig.extend_from_slice(&p1.to_be_bytes());
+
+    // Calling an installed module admin entrypoint via classical Validator MUST be PolicyDenied.
+    let mod_ctx = vec![
+        &env,
+        Context::Contract(ContractContext {
+            contract: sr_id.clone(),
+            fn_name: Symbol::new(&env, "on_uninstall"),
+            args: vec![&env, vault_id.clone().into_val(&env)],
+        }),
+    ];
+    let r_mod = env.try_invoke_contract_check_auth::<VaultAuthError>(
+        &vault_id,
+        &digest,
+        VaultAuthSig::Validator(sr_id.clone(), sig.clone()).into_val(&env),
+        &mod_ctx,
+    );
+    assert_eq!(r_mod, Err(Ok(VaultAuthError::PolicyDenied)));
+
+    // Calling an arbitrary non-SEP-41 contract on a PQ-armed vault via Validator MUST require StepUp.
+    let ext_ctx = vec![
+        &env,
+        Context::Contract(ContractContext {
+            contract: ext_contract,
+            fn_name: Symbol::new(&env, "withdraw"),
+            args: vec![&env, 999i128.into_val(&env)],
+        }),
+    ];
+    let r_ext = env.try_invoke_contract_check_auth::<VaultAuthError>(
+        &vault_id,
+        &digest,
+        VaultAuthSig::Validator(sr_id.clone(), sig).into_val(&env),
+        &ext_ctx,
+    );
+    assert_eq!(r_ext, Err(Ok(VaultAuthError::StepUpRequired)));
+
+    // Finalizing owner recovery on a PQ vault clears stale MldsaPk (H-04).
+    let p_rot = sr.propose_recovery(&vault_id, &g1, &g2, &None);
+    set_seq(&env, 1_030);
+    sr.finalize_recovery(&vault_id, &p_rot);
+    assert_eq!(vault.status().owner, g2);
+    assert!(!vault.status().pq_enabled);
 }

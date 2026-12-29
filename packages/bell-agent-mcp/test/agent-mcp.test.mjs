@@ -958,3 +958,58 @@ test("ATP v2 tools: bell_escrow_status & bell_merchant_reputation exposed and st
   assert.equal(esc.bondedInstant, true);
   assert.equal(esc.amount, "2.00");
 });
+
+test("P0-C: IPv6 hex-normalized SSRF bypasses blocked & x402 invoice HMAC binding", async () => {
+  const { assertSafePublicUrl } = await import("../src/soroban-subcard.mjs");
+  const blockedUrls = [
+    "http://[::ffff:127.0.0.1]/",
+    "http://[::ffff:169.254.169.254]/latest/meta-data/",
+    "http://[fe81::1]/",
+    "http://[64:ff9b::127.0.0.1]/",
+    "http://[::1]/",
+    "http://[fc00::1]/",
+    "http://198.18.0.1/",
+    "http://192.0.2.1/",
+  ];
+  for (const u of blockedUrls) {
+    await assert.rejects(() => assertSafePublicUrl(u), /SSRF_BLOCK/, `Expected SSRF_BLOCK for ${u}`);
+  }
+
+  // Invoice HMAC binding + replay protection
+  const merchant = Keypair.random().publicKey();
+  const tx1 = makeFakeTxHash("1");
+  const tx2 = makeFakeTxHash("2");
+  const guard = createBellX402Middleware({
+    payTo: merchant,
+    amountStroops: 10_000_000n,
+    requireInvoiceBinding: true,
+    verifyPayment: async (h) => ({ ok: true, status: "SUCCESS", ledger: 100, paidStroops: 10_000_000n, hasSubcardEvent: true, txHash: h }),
+  });
+  const srv = http.createServer(async (req, res) => {
+    await guard(req, res, () => {
+      res.statusCode = 200;
+      res.end(JSON.stringify({ ok: true }));
+    });
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${srv.address().port}/paid`;
+  try {
+    // 1) Initial 402 mints signed invoiceId
+    const r402 = await fetch(url);
+    assert.equal(r402.status, 402);
+    const j402 = await r402.json();
+    const inv = j402.accepts[0].invoiceId;
+    assert.ok(inv && inv.split(".").length === 3, "402 must emit signed invoiceId");
+    // 2) Missing invoice rejected when requireInvoiceBinding=true
+    const rNoInv = await fetch(url, { headers: { "X-Payment-Tx": tx1 } });
+    assert.equal(rNoInv.status, 402);
+    // 3) Valid invoice + payment succeeds
+    const rOk = await fetch(url, { headers: { "X-Payment-Tx": tx1, "X-Payment-Invoice": inv } });
+    assert.equal(rOk.status, 200);
+    // 4) Reusing the same invoiceId with a different tx is rejected
+    const rReuse = await fetch(url, { headers: { "X-Payment-Tx": tx2, "X-Payment-Invoice": inv } });
+    assert.equal(rReuse.status, 402);
+  } finally {
+    srv.close();
+  }
+});

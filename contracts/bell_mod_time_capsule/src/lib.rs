@@ -259,7 +259,9 @@ impl TimeCapsuleModule {
 
         let me = env.current_contract_address();
         let fn_mt = Symbol::new(&env, "module_transfer");
-        let ret: u64 = env.invoke_contract(
+        // M-04: Return claimable even when queued by AdaptivePolicy/VelocityGuard (ret > 0)
+        // so deceased-owner inheritance claims are never permanently bricked.
+        let _pending_id: u64 = env.invoke_contract(
             &vault,
             &fn_mt,
             vec![
@@ -270,9 +272,6 @@ impl TimeCapsuleModule {
                 claimable.into_val(&env),
             ],
         );
-        if ret != 0 {
-            panic!("capsule_delayed");
-        }
 
         CapsuleClaimed {
             vault,

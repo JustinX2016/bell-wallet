@@ -1,6 +1,7 @@
 // Bell Agent Wallet — Reusable Merchant-Side HTTP 402 (x402) Middleware
 // Compatible with Node `http.createServer` and Express / Connect (`(req, res, next)`).
 
+import crypto from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Networks, rpc } from "@stellar/stellar-sdk";
@@ -110,7 +111,11 @@ export function createBellX402Middleware(options = {}) {
     (networkPassphrase === Networks.PUBLIC ? "stellar-mainnet" : "stellar-testnet");
   const rpcUrl = options.rpcUrl || DEFAULT_TESTNET_RPC;
   const realm = String(options.realm || "bell-wallet-x402").replace(/["\\\r\n\x00-\x1f]/g, "").slice(0, 80) || "bell-wallet-x402";
-  const maxAgeLedgers = Number(options.maxAgeLedgers || 0);
+  // H-02: Safe non-zero default ledger recency window (120 ledgers ~ 10 min) stops redeeming ancient public txs.
+  const maxAgeLedgers = options.maxAgeLedgers === undefined ? 120 : Number(options.maxAgeLedgers);
+  const invoiceSecret = options.invoiceSecret ? String(options.invoiceSecret) : crypto.randomBytes(32).toString("hex");
+  const requireInvoiceBinding = Boolean(options.requireInvoiceBinding);
+  const usedInvoices = new Set();
   if (!options.verifyPayment && options.requireSubcard && !options.allowAnyWalletId && (!allowedWalletIds || allowedWalletIds.length === 0)) {
     throw new Error("allowedWalletIds is required when requireSubcard is true (prevents spoofed subcard_paid events from arbitrary contracts)");
   }
@@ -154,12 +159,42 @@ export function createBellX402Middleware(options = {}) {
     }
   }
 
+  function mintInvoice(resource) {
+    const nonce = crypto.randomBytes(12).toString("hex");
+    const exp = Math.floor(Date.now() / 1000) + maxTimeoutSeconds;
+    const payload = `${resource}|${payTo}|${requiredStroops.toString()}|${asset}|${exp}|${nonce}`;
+    const mac = crypto.createHmac("sha256", invoiceSecret).update(payload).digest("hex").slice(0, 32);
+    return `${nonce}.${exp}.${mac}`;
+  }
+
+  function verifyInvoice(invoiceId, resource) {
+    if (!invoiceId || typeof invoiceId !== "string") return { ok: false, error: "Missing X-Payment-Invoice" };
+    const parts = invoiceId.split(".");
+    if (parts.length !== 3) return { ok: false, error: "Malformed X-Payment-Invoice" };
+    const [nonce, expStr, mac] = parts;
+    const exp = Number(expStr);
+    if (!/^[0-9a-f]{24}$/.test(nonce) || !Number.isFinite(exp) || !/^[0-9a-f]{32}$/.test(mac)) {
+      return { ok: false, error: "Malformed X-Payment-Invoice fields" };
+    }
+    if (Math.floor(Date.now() / 1000) > exp) return { ok: false, error: "Invoice expired" };
+    if (usedInvoices.has(invoiceId)) return { ok: false, error: "Invoice already redeemed" };
+    const payload = `${resource}|${payTo}|${requiredStroops.toString()}|${asset}|${exp}|${nonce}`;
+    const expected = crypto.createHmac("sha256", invoiceSecret).update(payload).digest("hex").slice(0, 32);
+    const a = Buffer.from(mac, "hex");
+    const b = Buffer.from(expected, "hex");
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return { ok: false, error: "Invalid X-Payment-Invoice signature" };
+    }
+    return { ok: true };
+  }
+
   function emit402(req, res, customError) {
     const resource = req.url ? req.url.split("?")[0] : "/";
+    const invoiceId = mintInvoice(resource);
     const amountDisplay = `${stroopsToDecimal(requiredStroops)} ${asset}`;
     res.setHeader(
       "www-authenticate",
-      `x402 realm="${realm}", network="${network}", payTo="${payTo}", amount="${requiredStroops.toString()}", asset="${asset}"`,
+      `x402 realm="${realm}", network="${network}", payTo="${payTo}", amount="${requiredStroops.toString()}", asset="${asset}", invoice="${invoiceId}"`,
     );
     return sendJson(res, 402, {
       ok: false,
@@ -178,6 +213,7 @@ export function createBellX402Middleware(options = {}) {
           amountDisplay,
           payTo,
           resource,
+          invoiceId,
           description,
           maxTimeoutSeconds,
         },
@@ -227,6 +263,18 @@ export function createBellX402Middleware(options = {}) {
         error: "Invalid payment transaction hash (expected 64-character hex txHash)",
       });
       return false;
+    }
+
+    const resource = req.url ? req.url.split("?")[0] : "/";
+    const invoiceHeader = typeof req.headers?.["x-payment-invoice"] === "string"
+      ? req.headers["x-payment-invoice"].trim()
+      : "";
+    if (requireInvoiceBinding || invoiceHeader) {
+      const invChk = verifyInvoice(invoiceHeader, resource);
+      if (!invChk.ok) {
+        emit402(req, res, invChk.error);
+        return false;
+      }
     }
 
     // Anti-replay guard (atomic check-and-lock before await closes TOCTOU race)
@@ -314,6 +362,7 @@ export function createBellX402Middleware(options = {}) {
     // Mark redeemed permanently before handing off to route handler
     inFlight.delete(txHash);
     usedTxs.add(txHash);
+    if (invoiceHeader) usedInvoices.add(invoiceHeader);
     persistUsed();
 
     const receipt = {

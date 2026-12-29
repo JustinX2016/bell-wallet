@@ -5,8 +5,8 @@
 #![cfg_attr(not(test), no_std)]
 
 use bell_vault_sdk::{
-    ActionSummary, ModuleManifest, PolicyVerdict, ACTION_TRANSFER, CAP_PRE_EXEC_HOOK,
-    MODULE_KIND_POLICY_HOOK, TTL_EXTEND_TO, TTL_THRESHOLD, VAULT_OS_ABI_VERSION,
+    ActionSummary, ModuleManifest, PolicyVerdict, CAP_PRE_EXEC_HOOK, MODULE_KIND_POLICY_HOOK,
+    TTL_EXTEND_TO, TTL_THRESHOLD, VAULT_OS_ABI_VERSION,
 };
 use soroban_sdk::{contract, contractimpl, Address, Bytes, Env, Symbol};
 
@@ -82,13 +82,17 @@ impl StarterPolicyModule {
         _caller: Address,
         action: ActionSummary,
     ) -> PolicyVerdict {
-        if action.kind != ACTION_TRANSFER {
+        // Enforce policy on ALL value-moving actions (ACTION_TRANSFER, ACTION_AUTH_TRANSFER,
+        // and SEP-41 ACTION_CALL). Fail closed if config is missing or archived.
+        if action.amount <= 0 && action.token.is_none() {
             return PolicyVerdict::Allow;
         }
-        if let Some(max_amount) = env.storage().persistent().get::<_, i128>(&DataKey::MaxAmount(vault)) {
-            if action.amount > max_amount {
-                return PolicyVerdict::Deny(1);
-            }
+        let max_amount = match env.storage().persistent().get::<_, i128>(&DataKey::MaxAmount(vault)) {
+            Some(v) => v,
+            None => return PolicyVerdict::Deny(1),
+        };
+        if action.amount > max_amount {
+            return PolicyVerdict::Deny(1);
         }
         PolicyVerdict::Allow
     }
@@ -97,6 +101,7 @@ impl StarterPolicyModule {
 #[cfg(test)]
 mod test {
     use super::*;
+    use bell_vault_sdk::{ACTION_AUTH_TRANSFER, ACTION_CALL, ACTION_TRANSFER};
     use soroban_sdk::testutils::Address as _;
 
     #[test]
@@ -123,7 +128,14 @@ mod test {
             auth_tier: 2,
         };
         assert_eq!(client.pre_check(&vault, &caller, &ok_action), PolicyVerdict::Allow);
-        let over = ActionSummary { amount: 501, ..ok_action };
+        let over = ActionSummary { amount: 501, ..ok_action.clone() };
         assert_eq!(client.pre_check(&vault, &caller, &over), PolicyVerdict::Deny(1));
+        let auth_over = ActionSummary { kind: ACTION_AUTH_TRANSFER, amount: 501, ..ok_action.clone() };
+        assert_eq!(client.pre_check(&vault, &caller, &auth_over), PolicyVerdict::Deny(1));
+        let call_over = ActionSummary { kind: ACTION_CALL, amount: 501, ..ok_action };
+        assert_eq!(client.pre_check(&vault, &caller, &call_over), PolicyVerdict::Deny(1));
+        // Missing config fails closed
+        let uninit = Address::generate(&env);
+        assert_eq!(client.pre_check(&uninit, &caller, &auth_over), PolicyVerdict::Deny(1));
     }
 }

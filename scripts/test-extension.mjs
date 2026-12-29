@@ -658,7 +658,20 @@ console.log(`CRYPTO_KDF_V5_OK kdf=${encV5.kdf}`);
   assert.ok(scFull.includes("export async function fetchLiquidTokenPrices("), "soroban-client.js must export fetchLiquidTokenPrices");
   const popupJsSrc = readFileSync(path.join(extDir, "popup.js"), "utf8");
   assert.ok(!popupJsSrc.includes("1 XLM ≈ $"), "popup.js must not display noisy XLM/USDC breakdown line under hero USD balance");
-  console.log("V470_REGRESSION_OK isV45VaultStatus=OK directActivity=OK activityIsNoise=OK");
+  // P0-B security regression checks
+  const approveJsSrc = readFileSync(path.join(extDir, "approve.js"), "utf8");
+  assert.ok(approveJsSrc.includes('unlocked.mode !== "normal"'), "approve.js must block duress PIN from falling back to RAM signing key (HIGH-01)");
+  assert.ok(approveJsSrc.includes("if (depth > 8) throw new Error"), "approve.js must reject auth entry nesting > 8 instead of truncating (HIGH-04)");
+  assert.ok(approveJsSrc.includes("o.startingBalance !== undefined"), "approve.js must decode createAccount startingBalance (HIGH-04)");
+  assert.ok(approveJsSrc.includes("o.sendAmount !== undefined"), "approve.js must decode pathPaymentStrictSend sendAmount (HIGH-04)");
+  const vaultOsJsSrc = readFileSync(path.join(extDir, "modules", "vault-os.js"), "utf8");
+  assert.ok(vaultOsJsSrc.includes('"set_module_spend_cap"') && !vaultOsJsSrc.includes('"set_module_cap"'), "vault-os.js must call set_module_spend_cap");
+  assert.ok(!scFull.includes("api.coingecko.com") && !scFull.includes("api.binance.com"), "soroban-client.js must not contact undisclosed third-party price APIs (MED-03)");
+  assert.ok(popupJsSrc.includes("function isVerifiedToken("), "popup.js must bind token verification to issuer allowlist (HIGH-03)");
+  assert.ok(popupJsSrc.includes('|| effectivePolicy === "passcode"'), "popup.js authorizeTx must enforce passcode policy regardless of unlocked session (HIGH-02)");
+  const cwsDoc = readFileSync(path.join(root, "docs", "CHROME_WEB_STORE_LISTING.md"), "utf8");
+  assert.ok(cwsDoc.includes(`v${manifest.version}`) && cwsDoc.includes(`bell-wallet-extension-v${manifest.version}-cws.zip`), "CHROME_WEB_STORE_LISTING.md must match manifest.json version");
+  console.log("V470_REGRESSION_OK isV45VaultStatus=OK directActivity=OK activityIsNoise=OK p0b_guards=OK");
 }
 
 // 8. Verify Chrome Web Store Store Assets (PNG IHDR dimensions + 24-bit RGB no-alpha) & Documentation

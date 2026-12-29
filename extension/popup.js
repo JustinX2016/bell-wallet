@@ -260,7 +260,7 @@ function renderSafeQr(container, text) {
 }
 
 function showView(name) {
-  if (state.decoyMode && ["set-recovery", "set-legacy", "set-agents", "set-plugins", "set-shield", "set-safety", "set-accounts", "set-passkey", "set-passcode", "set-pin", "set-dapps", "send", "swap"].includes(name)) {
+  if (state.decoyMode && ["set-recovery", "set-legacy", "set-agents", "set-plugins", "set-shield", "set-safety", "set-accounts", "set-passkey", "set-passcode", "set-pin", "set-dapps", "send", "swap", "add-token"].includes(name)) {
     name = "home";
   }
   if (name !== "set-recovery") hideRecoverySecrets();
@@ -763,9 +763,11 @@ function renderHomeBuckets() {
   }
   prev24hUsd += shownUsdc * state.usdcUsd;
 
-  if (!viewVault) {
+  if (!viewVault && net.id === "mainnet") {
     const prices = state.tokenPrices || {};
     for (const tok of getExtraStandardTokens()) {
+      // MED-02 / HIGH-03: Only include verified official issuers in Hero USD Net Worth totals.
+      if (!isVerifiedToken(tok.code, tok.issuer, net)) continue;
       const p = prices[`${tok.code}:${tok.issuer}`];
       if (!p?.priced || !(p.usd > 0)) continue;
       const val = Number(tok.balance || 0) * p.usd;
@@ -1053,8 +1055,9 @@ async function refreshAll() {
     state.checking = balRes.value;
     try {
       const extras = getExtraStandardTokens();
-      if (extras.length) {
-        state.tokenPrices = await fetchLiquidTokenPrices(extras, state.xlmUsd, state.xlmChange24h);
+      // MED-03: Only query Mainnet Horizon liquidity pools when on Mainnet (never leak Testnet asset lists).
+      if (net.id === "mainnet" && extras.length) {
+        state.tokenPrices = await fetchLiquidTokenPrices(extras, state.xlmUsd, state.xlmChange24h, 10_000, net.id);
       } else {
         state.tokenPrices = {};
       }
@@ -1107,10 +1110,12 @@ function syncSendSelectorsUi() {
     vltBtn.classList.toggle("active", state.sendFrom === "vault");
   }
 
-  // Vault supports only XLM & official USDC today; reset custom assets when switching to Vault.
-  if (state.sendFrom === "vault" && state.sendAsset !== "XLM" && state.sendAsset !== "USDC") {
-    state.sendAsset = "XLM";
-    state.sendAssetIssuer = "";
+  // Vault supports only XLM & official USDC today; always clear custom sendAssetIssuer when switching to Vault.
+  if (state.sendFrom === "vault") {
+    if (state.sendAsset !== "XLM" && state.sendAsset !== "USDC") {
+      state.sendAsset = "XLM";
+    }
+    state.sendAssetIssuer = state.sendAsset === "USDC" ? net.usdcIssuer : "";
   }
 
   const list = el("send-asset-list");
@@ -1124,7 +1129,7 @@ function syncSendSelectorsUi() {
         b.className = "asset-pill is-extra-asset";
         b.dataset.sendAsset = tok.code;
         b.dataset.sendIssuer = tok.issuer;
-        b.append(makeTokenAvatar(tok.code, true), Object.assign(document.createElement("span"), { textContent: tok.code }));
+        b.append(makeTokenAvatar(tok.code, true, false, tok.issuer), Object.assign(document.createElement("span"), { textContent: isVerifiedToken(tok.code, tok.issuer, net) ? tok.code : `${tok.code} (Unverified)` }));
         b.addEventListener("click", () => {
           state.sendAsset = tok.code;
           state.sendAssetIssuer = tok.issuer;
@@ -1526,7 +1531,7 @@ async function authorizeTx({
   const needPasscode = Boolean(
     hasVault && (
       forcePasscode
-      || (effectivePolicy === "passcode" && !hasUnlockedSession)
+      || effectivePolicy === "passcode"
       || (requirePasscode && !hasUnlockedSession)
       || (effectivePolicy === "passkey" && !skipLocalPasskey && !state.passkeyCredId && !hasUnlockedSession)
     ),
@@ -2349,10 +2354,15 @@ function activityRowIcon(ev) {
   return ["M12 3l7 4v5c0 5-3.5 8.5-7 9.5-3.5-1-7-4.5-7-9.5V7l7-4z"];
 }
 
-function tokenIconPath(asset) {
+function tokenIconPath(asset, issuer = "", net = null) {
   const sym = String(asset || "").trim().toUpperCase();
-  if (sym === "XLM" || sym === "NATIVE") return "assets/tokens/xlm.svg";
-  if (sym === "USDC") return "assets/tokens/usdc.svg";
+  const iss = String(issuer || "").trim();
+  if (sym === "XLM" && !iss) return "assets/tokens/xlm.svg";
+  if (sym === "NATIVE" && !iss) return "assets/tokens/xlm.svg";
+  if (sym === "USDC") {
+    const resolvedNet = net || activeNet();
+    if (!iss || iss === resolvedNet.usdcIssuer) return "assets/tokens/usdc.svg";
+  }
   return "";
 }
 
@@ -2360,7 +2370,7 @@ function buildActivityAvatar(ev) {
   const wrap = document.createElement("div");
   wrap.className = `act-avatar is-${ev.direction}${ev.kind === "swap" ? " is-swap" : ""}${ev.source === "vault" ? " is-vault" : ""}${ev.ok ? "" : " is-err"}`;
 
-  const iconSrc = (ev.kind === "swap") ? "" : tokenIconPath(ev.asset);
+  const iconSrc = (ev.kind === "swap") ? "" : tokenIconPath(ev.asset, ev.assetIssuer || "");
   if (iconSrc) {
     const img = document.createElement("img");
     img.className = "act-tok-img";
@@ -3289,10 +3299,17 @@ el("btn-qr-quick").addEventListener("click", () => { if (state.ownerPub) showVie
 el("btn-net-toggle").addEventListener("click", () => guard(async () => {
   const next = state.networkId === "testnet" ? "mainnet" : "testnet";
   state.networkId = next;
+  state.sendAsset = "XLM";
+  state.sendAssetIssuer = "";
+  state.selectedToken = null;
   await chrome.runtime.sendMessage({ type: "EXT_SET_NETWORK", network: next });
   renderNetworkPill();
+  if (el("v-token")?.classList.contains("active") || el("v-add-token")?.classList.contains("active")) {
+    showView("home");
+  }
   toast(`Switched to Stellar ${activeNet().label}`);
   await refreshAll();
+  syncSendSelectorsUi();
   if (el("v-swap").classList.contains("active")) refreshSwapQuote();
   if (el("v-activity").classList.contains("active")) refreshActivity();
 }));
@@ -3413,7 +3430,17 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
   const net = activeNet();
   const S = sdk();
   const label = resolveLabelForAddress(to);
-  const kind = state.sendRoute.kind;
+  // MED-04: Recompute sendRoute after federation resolution so user*domain.com -> C... uses the right flow.
+  updatePreflight();
+  const kind = to.startsWith("C") && state.sendFrom === "checking" && to !== state.walletId
+    ? "checking_sac"
+    : (to.startsWith("C") && to === state.walletId && state.sendFrom === "checking"
+      ? "checking_deposit_vault"
+      : state.sendRoute.kind);
+  const activeIssuer = asset === "XLM" ? "" : (state.sendAssetIssuer || (asset === "USDC" ? net.usdcIssuer : ""));
+  const issuerLabel = asset !== "XLM"
+    ? `${shortAddr(activeIssuer)}${isVerifiedToken(asset, activeIssuer, net) ? "" : " [Unverified]"}`
+    : "";
 
   if (kind === "checking") {
     await authorizeTx({
@@ -3423,12 +3450,12 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
         ["From", `Standard (${shortAddr(state.ownerPub)})`],
         ["Recipient", label ? `${label} (${shortAddr(to)})` : shortAddr(to)],
         ["Amount", `${amtNum.toFixed(2)} ${asset}`],
+        ...(issuerLabel ? [["Issuer", issuerLabel]] : []),
         ["Network Fee", "~0.00001 XLM"],
       ],
       requirePasscode: false,
       okLabel: `Send ${amtNum.toFixed(2)} ${asset}`,
     });
-    const activeIssuer = asset === "XLM" ? "" : (state.sendAssetIssuer || (asset === "USDC" ? net.usdcIssuer : ""));
     if (asset !== "XLM" && !/^G[A-Z2-7]{55}$/.test(activeIssuer)) {
       throw new Error(`Missing issuer address for ${asset}.`);
     }
@@ -3476,6 +3503,7 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
         ["From", `Standard (${shortAddr(state.ownerPub)})`],
         ["To Contract", shortAddr(to)],
         ["Amount", `${amtNum.toFixed(2)} ${asset}`],
+        ...(issuerLabel ? [["Issuer", issuerLabel]] : []),
       ],
       requirePasscode: false,
       okLabel: `Transfer ${amtNum.toFixed(2)} ${asset}`,
@@ -3617,6 +3645,7 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
         ["Signature", "NIST FIPS 204 ML-DSA-44 (2,420 B)"],
       ],
       requirePasscode: true,
+      forcePasscode: true,
       policyTitle: "Post-Quantum Over-Cap Authorization",
       okLabel: "Sign ML-DSA-44 & Send",
     });
@@ -3902,6 +3931,7 @@ async function linkMobilePasskeyFlow(openHybridImmediately) {
       ["Method", openHybridImmediately ? "Bluetooth / This PC (Survives Close)" : "Mobile Camera QR"],
     ],
     requirePasscode: true,
+    forcePasscode: true,
     okLabel: openHybridImmediately ? "Authorize & Open Tab" : "Authorize & Show QR",
   });
   const chHex = toHex(crypto.getRandomValues(new Uint8Array(32)));
@@ -3933,6 +3963,7 @@ el("btn-pk-policy-toggle")?.addEventListener("click", () => guard(async () => {
       ["Escape Hatches", "ML-DSA-44 & 2-of-3 recovery stay open"],
     ],
     requirePasscode: true,
+    forcePasscode: true,
     okLabel: nextPolicy === PASSKEY_POLICY_REQUIRED_2FA ? "Enable Required 2FA" : "Switch to Optional",
   });
   const kp = await ownerKeypair(passcode);
@@ -4020,6 +4051,7 @@ el("btn-enable-shield").addEventListener("click", () => guard(async () => {
       ["Exit Cooldown", "24h (17,280 ledgers)"],
     ],
     requirePasscode: true,
+    forcePasscode: true,
     okLabel: "Enable Quantum Shield",
   });
 
@@ -4482,7 +4514,8 @@ el("btn-save-pin").addEventListener("click", () => guard(async () => {
   let preservedDuressArmed;
   let prevPin = "";
   if (await hasPinVault()) {
-    const oldPass = sessionPasscode || await openModal({
+    // HIGH-02: Always require typing the current master passcode before changing it.
+    const oldPass = await openModal({
       title: "Current Passcode Required",
       desc: "Verify your current Browser Passcode before changing it so all recovery phrases stay intact.",
       label1: "Current Passcode",
@@ -4651,6 +4684,11 @@ async function lockWallet() {
   state.hasPqKey = false;
   state.status = null;
   state.checking = { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, assets: [] };
+  state.tokenPrices = {};
+  state.activityEvents = [];
+  state.activityState = "idle";
+  state.selectedToken = null;
+  el("chk-extra-assets")?.replaceChildren();
   state.sessionTxs = [];
   syncDecoyUiChrome();
   await chrome.runtime.sendMessage({ type: "EXT_LOCK_SESSION" });
@@ -4811,6 +4849,7 @@ function syncDecoyUiChrome() {
     document.querySelectorAll(`[data-nav="${nav}"]`).forEach((n) => n.classList.toggle("hidden", hide));
   }
   el("menu-export")?.classList.toggle("hidden", hide);
+  el("btn-add-token")?.classList.toggle("hidden", hide);
   el("btn-acc-pill")?.toggleAttribute("disabled", hide);
 }
 
@@ -4873,6 +4912,10 @@ async function applyDecoySession(decoy) {
   state.agentSubcards = [];
   state.sessionTxs = [];
   state.activityEvents = [];
+  state.activityState = "idle";
+  state.tokenPrices = {};
+  state.selectedToken = null;
+  el("chk-extra-assets")?.replaceChildren();
   state.trustedCache.clear();
   state.checking = { exists: true, xlm: Number(decoy?.decoyBalanceXlm ?? 12.5), usdc: 0, hasUsdcTrust: false, assets: [] };
   renderHomeBuckets();
@@ -6719,8 +6762,19 @@ const TOKEN_PRESETS = Object.freeze({
   ],
 });
 
-function knownTokenName(code) {
+function isVerifiedToken(code, issuer = "", net = null) {
   const c = String(code || "").trim();
+  const iss = String(issuer || "").trim();
+  const resolvedNet = net || activeNet();
+  if (c === "XLM" && !iss) return true;
+  if (c === "USDC" && iss && iss === resolvedNet.usdcIssuer) return true;
+  const presets = TOKEN_PRESETS[resolvedNet.id === "mainnet" ? "mainnet" : "testnet"] || [];
+  return presets.some((p) => p.code === c && p.issuer && p.issuer === iss);
+}
+
+function knownTokenName(code, issuer = "", net = null) {
+  const c = String(code || "").trim();
+  if (!isVerifiedToken(c, issuer, net)) return c;
   return KNOWN_TOKEN_NAMES[c] || KNOWN_TOKEN_NAMES[c.toUpperCase()] || c;
 }
 
@@ -6738,8 +6792,8 @@ function splitTokenBalance(v) {
   return { intPart: txt.slice(0, dot), decPart: txt.slice(dot) };
 }
 
-function makeTokenAvatar(code, small = false, large = false) {
-  const src = tokenIconPath(code);
+function makeTokenAvatar(code, small = false, large = false, issuer = "") {
+  const src = tokenIconPath(code, issuer);
   if (src) {
     const img = document.createElement("img");
     img.src = src;
@@ -6762,7 +6816,7 @@ function getExtraStandardTokens() {
   for (const a of list) {
     const code = String(a?.code || "").trim();
     const issuer = String(a?.issuer || "").trim();
-    if (!code || code === "XLM") continue;
+    if (!code || (code === "XLM" && !issuer)) continue;
     if (code === "USDC" && issuer === net.usdcIssuer) continue;
     const key = `${code}:${issuer}`;
     if (seen.has(key)) continue;
@@ -6775,9 +6829,11 @@ function getExtraStandardTokens() {
 function renderExtraStandardAssets() {
   const host = el("chk-extra-assets");
   if (!host) return;
+  const net = activeNet();
   const extras = getExtraStandardTokens();
   host.replaceChildren();
   for (const tok of extras) {
+    const verified = isVerifiedToken(tok.code, tok.issuer, net);
     const row = document.createElement("div");
     row.className = "bucket-asset-row is-clickable";
     row.setAttribute("role", "button");
@@ -6789,15 +6845,15 @@ function renderExtraStandardAssets() {
     left.className = "tok-left";
     const icoWrap = document.createElement("span");
     icoWrap.className = "tok-ico-wrap";
-    icoWrap.appendChild(makeTokenAvatar(tok.code, false, false));
+    icoWrap.appendChild(makeTokenAvatar(tok.code, false, false, tok.issuer));
     const meta = document.createElement("div");
     meta.className = "tok-meta";
     const nm = document.createElement("span");
     nm.className = "tok-name";
-    nm.textContent = knownTokenName(tok.code);
+    nm.textContent = knownTokenName(tok.code, tok.issuer, net);
     const sym = document.createElement("span");
     sym.className = "tok-sym";
-    sym.textContent = tok.code;
+    sym.textContent = verified ? tok.code : `${tok.code} (Unverified)`;
     meta.append(nm, sym);
     left.append(icoWrap, meta);
 
@@ -6808,10 +6864,10 @@ function renderExtraStandardAssets() {
     amt.textContent = formatTokenAmt(tok.balance);
     const sub = document.createElement("small");
     sub.className = "tabular";
-    const px = state.tokenPrices?.[`${tok.code}:${tok.issuer}`];
+    const px = verified ? state.tokenPrices?.[`${tok.code}:${tok.issuer}`] : null;
     sub.textContent = px?.priced && px.usd > 0
       ? `$${(Number(tok.balance || 0) * px.usd).toFixed(2)}`
-      : (tok.issuer ? shortAddr(tok.issuer) : "Classic");
+      : (tok.issuer ? `${verified ? "" : "Unverified "}${shortAddr(tok.issuer)}` : "Classic");
     right.append(amt, sub);
 
     row.append(left, right);
@@ -6857,15 +6913,21 @@ function renderTokenActivity() {
   if (!ul) return;
   const { bucket, code, issuer } = state.selectedToken || { bucket: "checking", code: "XLM", issuer: "" };
   const targetCode = String(code || "").toUpperCase();
+  const safeWordRe = new RegExp(`(^|[^A-Z0-9])${targetCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^A-Z0-9]|$)`);
+  const isCoreUsdc = targetCode === "USDC" && (!issuer || issuer === activeNet().usdcIssuer);
   const events = Array.isArray(state.activityEvents) ? state.activityEvents : [];
   const filtered = events.filter((ev) => {
     if (!ev) return false;
+    if (bucket === "vault" && ev.source !== "vault") return false;
+    if (bucket !== "vault" && ev.source === "vault") return false;
     const evAsset = String(ev.asset || "").toUpperCase();
-    const swapInMatches = ev.swapFrom && String(ev.swapFrom).toUpperCase().includes(targetCode);
-    const matchesAsset = evAsset === targetCode || Boolean(swapInMatches);
+    const swapInMatches = Boolean(ev.swapFrom && safeWordRe.test(String(ev.swapFrom).toUpperCase()));
+    const matchesAsset = evAsset === targetCode || swapInMatches;
     if (!matchesAsset) return false;
-    if (evAsset === targetCode && issuer && ev.assetIssuer && ev.assetIssuer !== issuer) return false;
-    if (bucket === "vault") return ev.source === "vault";
+    if (evAsset === targetCode && issuer) {
+      if (ev.assetIssuer) return ev.assetIssuer === issuer;
+      if (!isCoreUsdc) return false;
+    }
     return true;
   });
 
@@ -6892,7 +6954,7 @@ function renderTokenDetail() {
   const isVault = bucket === "vault";
   const isCore = code === "XLM" || (code === "USDC" && (!issuer || issuer === net.usdcIssuer));
 
-  if (el("tok-det-name")) el("tok-det-name").textContent = knownTokenName(code);
+  if (el("tok-det-name")) el("tok-det-name").textContent = knownTokenName(code, issuer, net);
   const badge = el("tok-det-bucket");
   if (badge) {
     badge.textContent = isVault ? "Quantum Vault" : "Standard";
@@ -6901,7 +6963,7 @@ function renderTokenDetail() {
 
   const icoWrap = el("tok-det-ico-wrap");
   if (icoWrap) {
-    icoWrap.replaceChildren(makeTokenAvatar(code, false, true));
+    icoWrap.replaceChildren(makeTokenAvatar(code, false, true, issuer));
     if (isVault) {
       const vb = document.createElement("span");
       vb.className = "tok-vault-badge";
@@ -7080,12 +7142,24 @@ el("btn-add-tok-submit")?.addEventListener("click", () => guard(async () => {
   }
   const net = activeNet();
   const S = sdk();
+  if (!S.StrKey.isValidEd25519PublicKey(issuer)) {
+    throw new Error("Invalid Stellar Issuer checksum (G…, 56 chars).");
+  }
+  if (issuer === state.ownerPub) {
+    throw new Error("Cannot add a trustline to your own issuing account.");
+  }
+  const existingAssets = Array.isArray(state.checking?.assets) ? state.checking.assets : [];
+  if (existingAssets.some((a) => String(a?.code || "") === code && String(a?.issuer || "") === issuer)) {
+    throw new Error(`${code} trustline is already enabled on this account.`);
+  }
+  const verified = isVerifiedToken(code, issuer, net);
   await authorizeTx({
-    badge: "ENABLE TRUSTLINE",
+    badge: verified ? "ENABLE TRUSTLINE" : "UNVERIFIED TRUSTLINE",
     title: `Add ${code} Trustline`,
+    danger: !verified,
     rows: [
       ["Account", `Standard (${shortAddr(state.ownerPub)})`],
-      ["Asset", code],
+      ["Asset", verified ? code : `${code} [Unverified Issuer]`],
       ["Issuer", shortAddr(issuer)],
       ["Reserve", "+0.50 XLM base reserve"],
     ],

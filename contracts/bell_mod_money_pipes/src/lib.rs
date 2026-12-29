@@ -259,7 +259,8 @@ impl MoneyPipesModule {
 
         let me = env.current_contract_address();
         let fn_mt = Symbol::new(&env, "module_transfer");
-        let ret: u64 = env.invoke_contract(
+        // M-04: Allow queued PendingAction execution instead of panicking when policy delays fire.
+        let _ret: u64 = env.invoke_contract(
             &vault,
             &fn_mt,
             vec![
@@ -270,12 +271,9 @@ impl MoneyPipesModule {
                 rule.amount.into_val(&env),
             ],
         );
-        if ret != 0 {
-            panic!("pipe_delayed");
-        }
 
         if rule.keeper_tip > 0 && keeper != vault {
-            let tip_ret: u64 = env.invoke_contract(
+            let _tip_ret: u64 = env.invoke_contract(
                 &vault,
                 &fn_mt,
                 vec![
@@ -286,9 +284,6 @@ impl MoneyPipesModule {
                     rule.keeper_tip.into_val(&env),
                 ],
             );
-            if tip_ret != 0 {
-                panic!("tip_delayed");
-            }
         }
 
         PipeExecuted {

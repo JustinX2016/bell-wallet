@@ -321,3 +321,11 @@ pub fn invoke_module_unfreeze(env: &Env, vault: &Address, module: &Address) {
         vec![env, module.into_val(env)],
     );
 }
+
+pub fn invoke_module_reset_pq(env: &Env, vault: &Address, module: &Address) {
+    env.invoke_contract::<()>(
+        vault,
+        &Symbol::new(env, "module_reset_pq"),
+        vec![env, module.into_val(env)],
+    );
+}

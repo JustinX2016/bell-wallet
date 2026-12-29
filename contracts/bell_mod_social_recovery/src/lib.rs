@@ -5,9 +5,10 @@
 #![cfg_attr(not(test), no_std)]
 
 use bell_vault_sdk::{
-    invoke_module_freeze, invoke_module_rotate_owner, invoke_module_unfreeze, ModuleManifest,
-    CAP_EMERGENCY_FREEZE, CAP_RECOVERY, CAP_VALIDATE_AUTH, MODULE_KIND_GUARDIAN,
-    MODULE_KIND_VALIDATOR, TTL_EXTEND_TO, TTL_THRESHOLD, VAULT_OS_ABI_VERSION,
+    invoke_module_freeze, invoke_module_reset_pq, invoke_module_rotate_owner,
+    invoke_module_unfreeze, ModuleManifest, CAP_EMERGENCY_FREEZE, CAP_RECOVERY, CAP_VALIDATE_AUTH,
+    MODULE_KIND_GUARDIAN, MODULE_KIND_VALIDATOR, TTL_EXTEND_TO, TTL_THRESHOLD,
+    VAULT_OS_ABI_VERSION,
 };
 use soroban_sdk::{
     contract, contractevent, contractimpl, contracttype, Address, Bytes, BytesN, Env, String,
@@ -81,6 +82,7 @@ pub struct RecoveryProposed {
     pub proposal_id: u64,
     pub guardian: Address,
     pub new_owner: Address,
+    pub has_digest: bool,
     pub executable_at: u32,
 }
 
@@ -306,6 +308,7 @@ impl SocialRecoveryModule {
         let mut approvals = Vec::new(&env);
         approvals.push_back(guardian.clone());
 
+        let has_digest = recovery_digest.is_some();
         let prop = RecoveryProposal {
             id: prop_id,
             new_owner: new_owner.clone(),
@@ -325,6 +328,7 @@ impl SocialRecoveryModule {
             proposal_id: prop_id,
             guardian,
             new_owner,
+            has_digest,
             executable_at,
         }
         .publish(&env);
@@ -338,6 +342,7 @@ impl SocialRecoveryModule {
         proposal_id: u64,
         guardian: Address,
         expected_new_owner: Address,
+        expected_digest: Option<BytesN<32>>,
     ) -> u32 {
         guardian.require_auth();
         let cfg = read_cfg(&env, &vault);
@@ -353,6 +358,10 @@ impl SocialRecoveryModule {
         }
         if prop.new_owner != expected_new_owner {
             panic!("owner_mismatch");
+        }
+        // H-04: Bind approved_digest so a rogue guardian cannot attach an arbitrary auth digest.
+        if prop.approved_digest != expected_digest {
+            panic!("digest_mismatch");
         }
         if contains_addr(&prop.approvals, &guardian) {
             panic!("already_approved");
@@ -388,8 +397,15 @@ impl SocialRecoveryModule {
     }
 
     /// Read-only validator check (never mutates state on unauthenticated calls).
+    /// Accepts `VALIDATOR_MARKER` (legacy, checks latest proposal) or
+    /// `VALIDATOR_MARKER || proposal_id_be_u64` (recommended, immune to single-guardian DoS).
     pub fn validate_auth(env: Env, vault: Address, digest: BytesN<32>, sig_data: Bytes) -> bool {
-        if sig_data != Bytes::from_slice(&env, VALIDATOR_MARKER) {
+        let marker_len = VALIDATOR_MARKER.len() as u32;
+        if sig_data.len() != marker_len && sig_data.len() != marker_len + 8 {
+            return false;
+        }
+        let prefix = sig_data.slice(0..marker_len);
+        if prefix != Bytes::from_slice(&env, VALIDATOR_MARKER) {
             return false;
         }
         let ps = env.storage().persistent();
@@ -398,11 +414,17 @@ impl SocialRecoveryModule {
             None => return false,
         };
         let gen = read_gen(&env, &vault);
-        let last_id = read_next_prop_id(&env, &vault);
-        if last_id == 0 {
+        let target_id = if sig_data.len() == marker_len + 8 {
+            let mut id_bytes = [0u8; 8];
+            sig_data.slice(marker_len..marker_len + 8).copy_into_slice(&mut id_bytes);
+            u64::from_be_bytes(id_bytes)
+        } else {
+            read_next_prop_id(&env, &vault)
+        };
+        if target_id == 0 {
             return false;
         }
-        let prop: RecoveryProposal = match ps.get(&DataKey::Proposal(vault, gen, last_id)) {
+        let prop: RecoveryProposal = match ps.get(&DataKey::Proposal(vault, gen, target_id)) {
             Some(p) => p,
             None => return false,
         };
@@ -428,6 +450,8 @@ impl SocialRecoveryModule {
         let me = env.current_contract_address();
         invoke_module_unfreeze(&env, &vault, &me);
         invoke_module_rotate_owner(&env, &vault, &me, &prop.new_owner);
+        // H-04: Clear stale ML-DSA-44 key so the recovered owner can immediately re-arm PQ Shield.
+        invoke_module_reset_pq(&env, &vault, &me);
 
         RecoveryFinalized {
             vault,

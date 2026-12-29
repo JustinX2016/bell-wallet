@@ -239,7 +239,7 @@ export async function setVaultOsModuleCap(S, ownerSecret, kernelId, moduleId, to
     S,
     kp,
     [c.call(
-      "set_module_cap",
+      "set_module_spend_cap",
       scAddr(moduleId, S),
       scAddr(tokenAddr, S),
       scI128(BigInt(perPeriodLimitStroops), S),
@@ -264,14 +264,21 @@ export async function depositVaultOs(S, fromSecret, kernelId, tokenContractId, a
   );
 }
 
-export async function approveSocialRecovery(S, guardianSecret, recoveryContractId, kernelId, proposalId, expectedNewOwner, netId = "testnet") {
+export async function approveSocialRecovery(S, guardianSecret, recoveryContractId, kernelId, proposalId, expectedNewOwner, expectedDigestOrNull = null, netId = "testnet") {
   const net = getNet(netId);
   const kp = S.Keypair.fromSecret(guardianSecret);
   const c = new S.Contract(recoveryContractId);
   return submitSorobanTx(
     S,
     kp,
-    [c.call("approve_recovery", scAddr(kernelId, S), scU64(S, proposalId), scAddr(kp.publicKey(), S), scAddr(expectedNewOwner, S))],
+    [c.call(
+      "approve_recovery",
+      scAddr(kernelId, S),
+      scU64(S, proposalId),
+      scAddr(kp.publicKey(), S),
+      scAddr(expectedNewOwner, S),
+      scOpt(S, expectedDigestOrNull ? scBytes(expectedDigestOrNull, S) : null),
+    )],
     "Approve Recovery",
     net,
   );

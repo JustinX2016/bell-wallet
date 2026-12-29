@@ -47,9 +47,30 @@ function describeTx(tx) {
         const out = { type: o.type, source: o.source || inner.source };
         if (o.destination) out.destination = String(o.destination);
         if (o.amount !== undefined) out.amount = String(o.amount);
+        if (o.startingBalance !== undefined) out.amount = String(o.startingBalance);
         const asset = describeAsset(o.asset);
         if (asset) out.asset = asset;
-        if (o.type === "setOptions") out.dangerous = "CHANGES SIGNERS / THRESHOLDS / MASTER WEIGHT";
+        if (o.sendAsset) out.sendAsset = describeAsset(o.sendAsset);
+        if (o.sendAmount !== undefined) out.sendAmount = String(o.sendAmount);
+        if (o.sendMax !== undefined) out.sendMax = String(o.sendMax);
+        if (o.destAsset) out.destAsset = describeAsset(o.destAsset);
+        if (o.destMin !== undefined) out.destMin = String(o.destMin);
+        if (o.destAmount !== undefined) out.destAmount = String(o.destAmount);
+        if (o.selling) out.selling = describeAsset(o.selling);
+        if (o.buying) out.buying = describeAsset(o.buying);
+        if (o.buyAmount !== undefined) out.buyAmount = String(o.buyAmount);
+        if (o.price !== undefined) out.price = typeof o.price === "object" && o.price !== null ? `${o.price.n}/${o.price.d}` : String(o.price);
+        if (o.offerId !== undefined) out.offerId = String(o.offerId);
+        if (o.line) out.asset = describeAsset(o.line);
+        if (o.limit !== undefined) out.limit = String(o.limit);
+        if (o.type === "setOptions") {
+          out.dangerous = "CHANGES SIGNERS / THRESHOLDS / MASTER WEIGHT";
+          if (o.masterWeight !== undefined) out.masterWeight = o.masterWeight;
+          if (o.lowThreshold !== undefined) out.lowThreshold = o.lowThreshold;
+          if (o.medThreshold !== undefined) out.medThreshold = o.medThreshold;
+          if (o.highThreshold !== undefined) out.highThreshold = o.highThreshold;
+          if (o.signer) out.signer = o.signer;
+        }
         if (o.type === "accountMerge") out.dangerous = "MERGES ACCOUNT — 100% OF FUNDS LEAVE";
         if (o.type === "clawback" || o.type === "clawbackClaimableBalance") out.dangerous = "CLAWS BACK ASSET BALANCE";
         if (String(o.type).startsWith("revoke")) out.dangerous = "REVOKES LEDGER SPONSORSHIP";
@@ -64,7 +85,7 @@ function describeTx(tx) {
             }
           } catch { /* non-invokeContract host fn */ }
         }
-        if (o.type === "changeTrust") out.note = "Adds/removes a trustline";
+        if (o.type === "changeTrust") out.note = o.limit === "0" ? "Removes a trustline" : "Adds/updates a trustline";
         if (o.type === "payment" || o.type === "createAccount") out.note = "Moves funds";
         return out;
       } catch { return { type: o.type }; }
@@ -278,6 +299,8 @@ function init() {
       el("btn-approve").textContent = "Sign TX";
       const hasSorobanOp = (preview.operations || []).some((o) => o.type === "invokeHostFunction");
       if (hasSorobanOp && wallet && !wallet.frozen) {
+        el("btn-approve").disabled = true;
+        el("btn-approve").textContent = "Simulating…";
         simulateSorobanPreview(decoded, xdrStr, preview).catch(() => {});
       }
     } else if (pending.method === "signAuthEntry") {
@@ -353,10 +376,24 @@ el("btn-approve").addEventListener("click", async () => {
       okBtn.disabled = true;
       try {
         const unlocked = await unlockPinVault(entered);
+        // HIGH-01: Duress PIN MUST lock session and reject dApp signing — NEVER fall back to RAM key!
+        if (!unlocked || unlocked.mode !== "normal") {
+          el("approve-pass").value = "";
+          if (unlocked?.mode === "duress") {
+            chrome.runtime.sendMessage({ type: "EXT_LOCK_SESSION" }, () => {
+              resolveAndClose({ approved: false, error: "User rejected request in Bell Wallet" });
+            });
+            return;
+          }
+          throw new Error("Unlock returned non-normal mode");
+        }
         const accounts = Array.isArray(unlocked.snapshot?.accounts) ? unlocked.snapshot.accounts : [];
         const targetKey = getAccountKey(wallet);
         decryptedAccount = accounts.find((a) => getAccountKey(a) === targetKey || (wallet.ownerPub && a.ownerPub === wallet.ownerPub))
           || unlocked.snapshot;
+        if (!decryptedAccount?.ownerSecret) {
+          throw new Error("Passcode verification did not yield a signing key.");
+        }
       } catch {
         okBtn.disabled = false;
         errEl.textContent = "Incorrect passcode — signature blocked.";
@@ -367,7 +404,7 @@ el("btn-approve").addEventListener("click", async () => {
     }
 
     let ownerSecret = decryptedAccount?.ownerSecret || "";
-    if (!ownerSecret) ownerSecret = await requestSigningSecret();
+    if (!ownerSecret && !needPasscode) ownerSecret = await requestSigningSecret();
     if (!ownerSecret) throw new Error("Signing secret unavailable — unlock Bell Wallet again.");
 
     if (pending.method === "signTransaction") {
@@ -467,7 +504,8 @@ function safeScValToJs(scVal) {
 }
 
 function decodeInvocationNode(inv, depth = 0) {
-  if (!inv || depth > 8) return null;
+  if (!inv) return null;
+  if (depth > 8) throw new Error("Soroban auth entry nesting exceeds safe limit (8)");
   const node = {};
   try {
     const fn = inv.function?.();
@@ -596,16 +634,20 @@ async function simulateSorobanPreview(decodedTx, txXdr, preview = null) {
         simResult: { error: `RPC unreachable: ${err?.message || "network error"}` },
       });
     }
+    el("btn-approve").disabled = false;
+    el("btn-approve").textContent = "Sign TX (Unverified)";
     return;
   }
 
   const sim = data?.result || {};
   if (sim.error || data?.error) {
     const msg = sim.error || data?.error?.message || "Simulation reverted";
-    st.textContent = "WARNING · Simulation Reverted (Do Not Blind-Sign)";
+    st.textContent = "BLOCKED · Simulation Reverted (Do Not Blind-Sign)";
     st.className = "is-danger";
-    el("guard-status").textContent = "WARNING · Transaction Fails Simulation";
+    el("guard-status").textContent = "BLOCKED · Transaction Fails Simulation";
     el("guard-status").className = "is-danger";
+    el("btn-approve").disabled = true;
+    el("btn-approve").textContent = "Simulation Failed";
     det.textContent = JSON.stringify({ calls, error: msg }, null, 2);
     if (preview) {
       renderRiskRadar({
@@ -657,6 +699,8 @@ async function simulateSorobanPreview(decodedTx, txXdr, preview = null) {
       simResult: { projectedTransfers: balanceChanges, hasUnexpectedOutflow },
     });
   }
+  el("btn-approve").disabled = false;
+  el("btn-approve").textContent = "Sign TX";
 }
 
 init();

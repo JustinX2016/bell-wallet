@@ -8,9 +8,9 @@
 #![cfg_attr(not(test), no_std)]
 
 use bell_vault_sdk::{
-    ActionSummary, ModuleManifest, PolicyVerdict, ACTION_TRANSFER, CAP_EXEC_TRANSFER,
-    CAP_PRE_EXEC_HOOK, MODULE_KIND_EXECUTOR, MODULE_KIND_POLICY_HOOK, TTL_EXTEND_TO,
-    TTL_THRESHOLD, VAULT_OS_ABI_VERSION,
+    ActionSummary, ModuleManifest, PolicyVerdict, CAP_EXEC_TRANSFER, CAP_PRE_EXEC_HOOK,
+    MODULE_KIND_EXECUTOR, MODULE_KIND_POLICY_HOOK, TTL_EXTEND_TO, TTL_THRESHOLD,
+    VAULT_OS_ABI_VERSION,
 };
 use soroban_sdk::{
     contract, contractevent, contractimpl, contracttype, vec, Address, Bytes, Env, IntoVal, String,
@@ -232,17 +232,23 @@ impl TeamTreasuryModule {
         caller: Address,
         action: ActionSummary,
     ) -> PolicyVerdict {
-        if action.kind != ACTION_TRANSFER {
+        // C-02: Enforce treasury M-of-N across ALL value-moving actions (ACTION_TRANSFER,
+        // ACTION_AUTH_TRANSFER, and SEP-41 ACTION_CALL).
+        if action.amount <= 0 && action.token.is_none() {
             return PolicyVerdict::Allow;
         }
         if caller == env.current_contract_address() {
             return PolicyVerdict::Allow;
         }
         let ps = env.storage().persistent();
-        if let Some(cfg) = ps.get::<_, TreasuryConfig>(&DataKey::Config(vault)) {
-            if cfg.auto_limit > 0 && action.amount > cfg.auto_limit {
-                return PolicyVerdict::Deny(403);
-            }
+        // BLIND-02: Fail closed when config is missing/archived, and enforce auto_limit == 0
+        // (0 direct spend = 100% M-of-N required).
+        let cfg: TreasuryConfig = match ps.get(&DataKey::Config(vault)) {
+            Some(c) => c,
+            None => return PolicyVerdict::Deny(403),
+        };
+        if action.amount > cfg.auto_limit {
+            return PolicyVerdict::Deny(403);
         }
         PolicyVerdict::Allow
     }
@@ -365,7 +371,7 @@ impl TeamTreasuryModule {
         count
     }
 
-    pub fn execute_spend(env: Env, vault: Address, proposal_id: u64) {
+    pub fn execute_spend(env: Env, vault: Address, proposal_id: u64) -> u64 {
         let cfg = read_cfg(&env, &vault);
         let gen = read_gen(&env, &vault);
         let ps = env.storage().persistent();
@@ -396,9 +402,6 @@ impl TeamTreasuryModule {
                 prop.amount.into_val(&env),
             ],
         );
-        if ret != 0 {
-            panic!("treasury_delayed");
-        }
 
         TreasuryExecuted {
             vault,
@@ -407,6 +410,7 @@ impl TeamTreasuryModule {
             amount: prop.amount,
         }
         .publish(&env);
+        ret
     }
 
     pub fn cancel_spend(env: Env, vault: Address, proposal_id: u64, caller: Address) {
@@ -478,10 +482,10 @@ mod test {
         let s3 = Address::generate(&env);
 
         client.on_install(&vault, &Bytes::new(&env));
-        client.configure_treasury(&vault, &svec![&env, s1.clone(), s2.clone(), s3], &2, &500);
+        client.configure_treasury(&vault, &svec![&env, s1.clone(), s2.clone(), s3.clone()], &2, &500);
 
         let small = ActionSummary {
-            kind: ACTION_TRANSFER,
+            kind: bell_vault_sdk::ACTION_TRANSFER,
             target: token.clone(),
             fn_name: Symbol::new(&env, "transfer"),
             token: Some(token.clone()),
@@ -491,14 +495,26 @@ mod test {
         };
         assert_eq!(client.pre_check(&vault, &s1, &small), PolicyVerdict::Allow);
 
-        let large = ActionSummary { amount: 600, ..small };
+        let large = ActionSummary { amount: 600, ..small.clone() };
         assert_eq!(client.pre_check(&vault, &s1, &large), PolicyVerdict::Deny(403));
         assert_eq!(client.pre_check(&vault, &mod_id, &large), PolicyVerdict::Allow);
+
+        // C-02: ACTION_CALL and ACTION_AUTH_TRANSFER above auto_limit MUST be denied.
+        let large_call = ActionSummary { kind: bell_vault_sdk::ACTION_CALL, ..large.clone() };
+        let large_auth = ActionSummary { kind: bell_vault_sdk::ACTION_AUTH_TRANSFER, ..large.clone() };
+        assert_eq!(client.pre_check(&vault, &s1, &large_call), PolicyVerdict::Deny(403));
+        assert_eq!(client.pre_check(&vault, &s1, &large_auth), PolicyVerdict::Deny(403));
+
+        // BLIND-02: Missing config fails closed & auto_limit == 0 blocks all direct transfers.
+        let uninit = Address::generate(&env);
+        assert_eq!(client.pre_check(&uninit, &s1, &small), PolicyVerdict::Deny(403));
+        client.configure_treasury(&vault, &svec![&env, s1.clone(), s2.clone(), s3], &2, &0);
+        assert_eq!(client.pre_check(&vault, &s1, &small), PolicyVerdict::Deny(403));
 
         let pid = client.propose_spend(&vault, &s1, &token, &to, &2_000, &Symbol::new(&env, "payroll"));
         let count = client.approve_spend(&vault, &pid, &s2, &to, &2_000);
         assert_eq!(count, 2);
-        client.execute_spend(&vault, &pid);
+        assert_eq!(client.execute_spend(&vault, &pid), 0);
         assert!(client.get_proposal(&vault, &pid).unwrap().executed);
     }
 

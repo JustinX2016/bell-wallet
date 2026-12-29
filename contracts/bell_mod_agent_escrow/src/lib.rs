@@ -67,6 +67,7 @@ pub struct EscrowRecord {
     pub status: u32,
     pub memo_hash: BytesN<32>,
     pub bonded_instant: bool,
+    pub auditor: Option<Address>,
 }
 
 #[allow(non_upper_case_globals, non_snake_case)]
@@ -325,13 +326,17 @@ impl AgentEscrowModule {
         if amount <= 0 {
             panic!("amount");
         }
-        token::TokenClient::new(&env, &token_addr).transfer(
-            &merchant,
-            &env.current_contract_address(),
-            &amount,
-        );
+        let me = env.current_contract_address();
+        let tc = token::TokenClient::new(&env, &token_addr);
+        let before = tc.balance(&me);
+        tc.transfer(&merchant, &me, &amount);
+        let after = tc.balance(&me);
+        let received = after.saturating_sub(before);
+        if received <= 0 {
+            panic!("amount");
+        }
         let mut bond = read_bond(&env, &merchant, &token_addr);
-        bond.staked = bond.staked.checked_add(amount).unwrap_or_else(|| panic!("overflow"));
+        bond.staked = bond.staked.checked_add(received).unwrap_or_else(|| panic!("overflow"));
         write_bond(&env, &merchant, &token_addr, &bond);
     }
 
@@ -437,6 +442,10 @@ impl AgentEscrowModule {
             }
             (STATUS_PENDING_AUDITOR, false)
         } else if instant_bond {
+            // C-01: Bonded-instant slashing requires a pre-agreed neutral auditor snapshotted at creation.
+            if pol.auditor.is_none() {
+                panic!("no_auditor");
+            }
             // Merchant must explicitly opt into bonded instant settlement and collateralize 1.2x (principal + penalty).
             merchant.require_auth();
             let required_bond = amount
@@ -476,6 +485,7 @@ impl AgentEscrowModule {
             status,
             memo_hash,
             bonded_instant,
+            auditor: pol.auditor.clone(),
         };
         let ekey = DataKey::Escrow(id);
         ps.set(&ekey, &rec);
@@ -502,15 +512,16 @@ impl AgentEscrowModule {
         if rec.status != STATUS_PENDING_AUDITOR {
             panic!("not_pending_auditor");
         }
-        let gen = read_gen(&env, &rec.vault);
-        let pol: AgentPolicy = ps
-            .get(&DataKey::Agent(rec.vault.clone(), gen, rec.agent.clone()))
-            .unwrap_or_else(|| panic!("no_agent"));
-        if pol.auditor != Some(auditor) {
+        if rec.auditor != Some(auditor) {
             panic!("unauthorized");
         }
+        let gen = read_gen(&env, &rec.vault);
+        let window = ps
+            .get::<_, AgentPolicy>(&DataKey::Agent(rec.vault.clone(), gen, rec.agent.clone()))
+            .map(|p| p.dispute_window)
+            .unwrap_or(DEFAULT_DISPUTE_WINDOW);
         rec.status = STATUS_OPEN;
-        rec.settle_after = env.ledger().sequence().saturating_add(pol.dispute_window);
+        rec.settle_after = env.ledger().sequence().saturating_add(window);
         ps.set(&ekey, &rec);
         ps.extend_ttl(&ekey, TTL_THRESHOLD, TTL_EXTEND_TO);
     }
@@ -527,20 +538,12 @@ impl AgentEscrowModule {
         if prev_status == STATUS_OPEN && env.ledger().sequence() >= rec.settle_after {
             panic!("window_closed");
         }
-        let gen = read_gen(&env, &rec.vault);
-        let auditor_opt = ps
-            .get::<_, AgentPolicy>(&DataKey::Agent(rec.vault.clone(), gen, rec.agent.clone()))
-            .and_then(|p| p.auditor);
+        // C-01: Use immutable snapshotted auditor from EscrowRecord (never live DataKey::Agent).
+        let auditor_opt = rec.auditor.clone();
         let is_auditor = auditor_opt.as_ref().map(|a| *a == caller).unwrap_or(false);
         if rec.bonded_instant {
-            // Bonded-instant slashing requires neutral auditor resolution when an auditor is set,
-            // preventing unilateral self-dealing bond drains by the vault owner.
-            if auditor_opt.is_some() {
-                if !is_auditor {
-                    panic!("auditor_required");
-                }
-            } else if caller != rec.vault {
-                panic!("unauthorized");
+            if !is_auditor {
+                panic!("auditor_required");
             }
         } else if caller != rec.vault && !is_auditor {
             panic!("unauthorized");
@@ -562,12 +565,12 @@ impl AgentEscrowModule {
             bond.staked = bond.staked.saturating_sub(slash_total);
             bond.slashed_total = bond.slashed_total.saturating_add(slash_total);
             refund = refund.saturating_add(penalty);
+            bond.disputed_count = bond.disputed_count.saturating_add(1);
+            write_bond(&env, &rec.merchant, &rec.token, &bond);
         } else {
-            // Never slash merchant bond for unbonded or PENDING_AUDITOR escrows — refund principal only.
+            // Never slash merchant bond or mutate global reputation for unbonded / PENDING_AUDITOR escrows.
             penalty = 0;
         }
-        bond.disputed_count = bond.disputed_count.saturating_add(1);
-        write_bond(&env, &rec.merchant, &rec.token, &bond);
 
         token::TokenClient::new(&env, &rec.token).transfer(
             &env.current_contract_address(),
@@ -604,16 +607,16 @@ impl AgentEscrowModule {
         ps.set(&ekey, &rec);
         ps.extend_ttl(&ekey, TTL_THRESHOLD, TTL_EXTEND_TO);
 
-        let mut bond = read_bond(&env, &rec.merchant, &rec.token);
-        bond.settled_count = bond.settled_count.saturating_add(1);
-        bond.total_volume = bond.total_volume.saturating_add(rec.amount);
         if rec.bonded_instant {
+            let mut bond = read_bond(&env, &rec.merchant, &rec.token);
+            bond.settled_count = bond.settled_count.saturating_add(1);
+            bond.total_volume = bond.total_volume.saturating_add(rec.amount);
             let locked_total = rec
                 .amount
                 .saturating_add(rec.amount.saturating_mul(SLASH_BPS) / BPS_DENOM);
             bond.locked = bond.locked.saturating_sub(locked_total);
+            write_bond(&env, &rec.merchant, &rec.token, &bond);
         }
-        write_bond(&env, &rec.merchant, &rec.token, &bond);
 
         if !rec.bonded_instant {
             token::TokenClient::new(&env, &rec.token).transfer(
