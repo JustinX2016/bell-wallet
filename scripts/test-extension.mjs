@@ -649,6 +649,15 @@ console.log(`CRYPTO_KDF_V5_OK kdf=${encV5.kdf}`);
   assert.equal(activityIsNoise({ session: true, kind: "vault_action", title: "Connect Router", amountText: "" }), false, "activityIsNoise must NEVER hide session vault_action");
   assert.equal(activityIsNoise({ session: false, kind: "vault_action", title: "Quantum Vault Call", amountText: "" }), false, "activityIsNoise must NEVER hide vault_action rows");
   assert.equal(activityIsNoise({ session: false, kind: "trustline", title: "Enabled USDC Trustline", amountText: "" }), true, "activityIsNoise should still hide empty trustline noise");
+  // Multi-token views & picker check
+  const popupHtmlSrc = readFileSync(path.join(extDir, "popup.html"), "utf8");
+  for (const id of ['id="v-token"', 'id="v-add-token"', 'id="send-asset-list"', 'id="chk-extra-assets"', 'id="btn-add-token"']) {
+    assert.ok(popupHtmlSrc.includes(id), `popup.html missing multi-token element ${id}`);
+  }
+  const scFull = readFileSync(path.join(webDir, "soroban-client.js"), "utf8");
+  assert.ok(scFull.includes("export async function fetchLiquidTokenPrices("), "soroban-client.js must export fetchLiquidTokenPrices");
+  const popupJsSrc = readFileSync(path.join(extDir, "popup.js"), "utf8");
+  assert.ok(!popupJsSrc.includes("1 XLM ≈ $"), "popup.js must not display noisy XLM/USDC breakdown line under hero USD balance");
   console.log("V470_REGRESSION_OK isV45VaultStatus=OK directActivity=OK activityIsNoise=OK");
 }
 

@@ -3083,3 +3083,331 @@ code, pre, .mono, .pill, .tag, .badge, .net-pill, .act-amt, .act-src, .act-cp, .
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--border-accent);
 }
+
+/* ==========================================================================
+   Multi-Token Support, Adena-Inspired Token Detail (#v-token) & Add Token
+   Follows design-standards.md: 100% Inter, tabular-nums, flat surfaces,
+   concentric 6px / 8px / 12px radii, 4px spacing grid, zero neon glows.
+   ========================================================================== */
+
+.bucket-asset-row.is-clickable {
+  cursor: pointer;
+}
+.bucket-asset-row.is-clickable:focus-visible {
+  outline: 2px solid var(--accent-hi);
+  outline-offset: 2px;
+}
+.extra-assets-list {
+  display: grid;
+  gap: 8px;
+}
+.extra-assets-list:empty {
+  display: none;
+}
+.tok-mono-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.tok-mono-badge.is-sm {
+  width: 18px;
+  height: 18px;
+  font-size: 8.5px;
+  border-width: 1px;
+}
+.tok-mono-badge.is-lg {
+  width: 48px;
+  height: 48px;
+  font-size: 16px;
+}
+.bucket-foot-add {
+  margin-top: 8px;
+}
+.add-tok-btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+}
+.add-tok-btn:hover {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border-accent);
+}
+
+/* Multi-token Send Picker (2 cols cleanly, wraps smoothly for 3-6+ tokens) */
+.asset-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#send-asset-issuer-note {
+  display: block;
+  margin-top: 4px;
+}
+
+/* Token Detail View (#v-token) */
+.tok-det-head {
+  display: grid;
+  grid-template-columns: 32px 1fr 32px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.tok-det-title-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.tok-det-title-wrap h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.tok-det-badge {
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+.tok-det-badge.is-vault {
+  background: var(--accent-soft);
+  border-color: var(--border-accent);
+  color: var(--accent-ink);
+}
+.tok-more-anchor {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+.tok-more-menu {
+  position: absolute;
+  top: 36px;
+  right: 0;
+  z-index: 40;
+  min-width: 192px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tok-more-item {
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tok-more-item:hover {
+  background: var(--surface-hover);
+}
+.tok-det-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 8px 8px 16px;
+  gap: 8px;
+}
+.tok-det-ico {
+  width: 48px;
+  height: 48px;
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.tok-det-ico .tok-img {
+  width: 48px;
+  height: 48px;
+}
+.tok-det-bal {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0;
+  line-height: 1.1;
+}
+.tok-det-int {
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+.tok-det-dec {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--text-2);
+}
+.tok-det-sym {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-3);
+  margin-left: 6px;
+}
+.tok-det-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.tok-det-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.tok-det-actions .btn {
+  min-height: 44px;
+  border-radius: var(--r-sm);
+  font-size: 14px;
+  font-weight: 500;
+}
+.tok-det-quick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.tok-q-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+}
+.tok-q-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.tok-det-act-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+#tok-activity-list {
+  margin: 0;
+  padding: 0;
+}
+
+/* Quick Presets chips inside #v-add-token + consistent 8px radius on Send asset picker */
+#add-tok-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#add-tok-presets .chip {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+#add-tok-presets .chip:hover {
+  background: var(--accent-soft);
+  border-color: var(--border-accent);
+  color: var(--accent-ink);
+}
+.asset-picker-grid .asset-pill {
+  border-radius: var(--r-sm);
+}
+
+/* Home Balance Hero — Clean USD + Real 24h Green/Red Delta (no breakdown subtitle) */
+.bal-usd.bal-delta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+  min-height: 22px;
+}
+.bal-delta.is-flat:empty {
+  display: none;
+}
+.bal-delta-val {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.bal-delta.is-up .bal-delta-val {
+  color: var(--ok);
+}
+.bal-delta.is-down .bal-delta-val {
+  color: var(--danger);
+}
+.bal-delta-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.bal-delta-pill.is-up {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.bal-delta-pill.is-down {
+  background: var(--danger-soft);
+  color: var(--danger);
+}

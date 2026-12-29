@@ -100,6 +100,7 @@ import {
   deriveDeterministicVaultSalt,
   discoverVaultsForOwner,
   fetchLiveXlmUsd,
+  fetchLiquidTokenPrices,
   fundTestnetAccount,
   getDirectActivity,
   getHorizonBalances,
@@ -202,6 +203,8 @@ const state = {
   },
   sendFrom: "checking",
   sendAsset: "XLM",
+  sendAssetIssuer: "",
+  selectedToken: { bucket: "checking", code: "XLM", issuer: "" },
   sendRoute: { kind: "checking", blocked: false, label: "Standard Direct", btnLabel: "Send", btnClass: "primary" },
   // v4.2 swap source: "standard" (G… owner key) | "vault" (C… contract). Kept as a real state
   // switch (never hard-coded) so a future contract-level swap entry point only has to unblock it.
@@ -214,7 +217,9 @@ const state = {
   activityFilter: "all",
   activityState: "idle", // idle | loading | ok | empty | error
   xlmUsd: 0.28,
+  xlmChange24h: null,
   usdcUsd: 1.0,
+  tokenPrices: {},
   priceSource: "",
   swapSlippageBps: 100,
   lastQuote: null,
@@ -261,10 +266,11 @@ function showView(name) {
   if (name !== "set-recovery") hideRecoverySecrets();
   if (name !== "set-agents") clearEphemeralAgentSecret();
   if (name !== "set-plugins") stopVosQrCamera();
+  if (name !== "token") el("tok-more-menu")?.classList.add("hidden");
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `v-${name}`));
   const vp = el("view-main");
   if (vp) vp.scrollTop = 0;
-  const dockRoot = name.startsWith("set-") ? "settings" : (["send", "recv"].includes(name) ? "home" : name);
+  const dockRoot = name.startsWith("set-") ? "settings" : (["send", "recv", "token", "add-token"].includes(name) ? "home" : name);
   document.querySelectorAll(".dock-btn").forEach((b) => b.classList.toggle("active", b.dataset.dock === dockRoot));
   const hideDockForSettings = name === "settings";
   el("bottom-dock")?.classList.toggle("hidden", hideDockForSettings);
@@ -272,6 +278,8 @@ function showView(name) {
   document.querySelector(".bottom-fade")?.classList.toggle("hidden", hideDockForSettings);
   if (name === "activity") refreshActivity();
   if (name === "swap") refreshSwapQuote();
+  if (name === "token") renderTokenDetail();
+  if (name === "add-token") renderAddTokenPresets();
   if (name === "set-dapps") renderDapps();
   if (name === "set-contacts") renderContacts();
   if (name === "set-accounts") renderAccountsList();
@@ -688,7 +696,9 @@ function renderHomeBuckets() {
     const dXlm = Number(decoy.decoyBalanceXlm ?? state.checking.xlm ?? 12.5);
     const dUsd = dXlm * state.xlmUsd;
     setSplitUsd(el("bal-total-usd"), dUsd);
-    el("bal-total-sub").textContent = `${dXlm.toFixed(2)} XLM · 0.00 USDC · 1 XLM ≈ $${state.xlmUsd.toFixed(3)}`;
+    const dChg = Number.isFinite(state.xlmChange24h) ? state.xlmChange24h : null;
+    const dPrev = dChg !== null && (1 + dChg / 100) > 0 ? dUsd / (1 + dChg / 100) : dUsd;
+    renderBalanceDelta(el("bal-total-sub"), dUsd, dUsd - dPrev, dChg, dChg !== null);
     if (el("hero-bal-lbl")) el("hero-bal-lbl").textContent = te("net_worth_lbl");
     el("wallet-view-seg")?.classList.add("hidden");
     el("bucket-checking")?.classList.remove("hidden");
@@ -739,12 +749,39 @@ function renderHomeBuckets() {
   el("travel-pill")?.classList.toggle("hidden", !travelActive);
   el("vault-travel-mask")?.classList.toggle("hidden", !(hasVault && hideVaultBal));
 
-  // 1. Net Worth Hero — shows the selected wallet when a Vault exists, otherwise the total.
+  // 1. Net Worth Hero — pure total USD across liquid-priced tokens + real 24h change (green/red)
   const shownXlm = viewVault ? vltXlm : (hasVault ? chkXlm : chkXlm + vltXlm);
   const shownUsdc = viewVault ? vltUsdc : (hasVault ? chkUsdc : chkUsdc + vltUsdc);
-  const totalUsd = shownXlm * state.xlmUsd + shownUsdc * state.usdcUsd;
+  let totalUsd = shownXlm * state.xlmUsd + shownUsdc * state.usdcUsd;
+  let prev24hUsd = 0;
+  let hasLiveDelta = false;
+  if (Number.isFinite(state.xlmChange24h) && (1 + state.xlmChange24h / 100) > 0) {
+    prev24hUsd += (shownXlm * state.xlmUsd) / (1 + state.xlmChange24h / 100);
+    hasLiveDelta = true;
+  } else {
+    prev24hUsd += shownXlm * state.xlmUsd;
+  }
+  prev24hUsd += shownUsdc * state.usdcUsd;
+
+  if (!viewVault) {
+    const prices = state.tokenPrices || {};
+    for (const tok of getExtraStandardTokens()) {
+      const p = prices[`${tok.code}:${tok.issuer}`];
+      if (!p?.priced || !(p.usd > 0)) continue;
+      const val = Number(tok.balance || 0) * p.usd;
+      totalUsd += val;
+      if (Number.isFinite(p.change24h) && (1 + p.change24h / 100) > 0) {
+        prev24hUsd += val / (1 + p.change24h / 100);
+        hasLiveDelta = true;
+      } else {
+        prev24hUsd += val;
+      }
+    }
+  }
+  const deltaUsd = totalUsd - prev24hUsd;
+  const deltaPct = prev24hUsd > 0 ? (deltaUsd / prev24hUsd) * 100 : 0;
   setSplitUsd(el("bal-total-usd"), totalUsd);
-  el("bal-total-sub").textContent = `${shownXlm.toFixed(2)} XLM · ${shownUsdc.toFixed(2)} USDC · 1 XLM ≈ $${state.xlmUsd.toFixed(3)}`;
+  renderBalanceDelta(el("bal-total-sub"), totalUsd, deltaUsd, deltaPct, hasLiveDelta);
   if (el("hero-bal-lbl")) {
     el("hero-bal-lbl").textContent = hasVault
       ? te(viewVault ? "wv_vault_bal" : "wv_std_bal")
@@ -777,7 +814,7 @@ function renderHomeBuckets() {
   const pill = el("mode-pill");
   const dot = el("mode-dot");
   if (!net.supportsQuantumVault) {
-    pill.textContent = "MAINNET · STANDARD";
+    pill.textContent = "MAINNET / STANDARD";
     pill.className = "pill";
     if (dot) dot.className = "status-dot shield";
   } else if (frozen) {
@@ -808,6 +845,7 @@ function renderHomeBuckets() {
   el("chk-xlm-usd").textContent = `$${(chkXlm * state.xlmUsd).toFixed(2)}`;
   el("chk-usdc").textContent = chkUsdc.toFixed(2);
   el("chk-usdc-usd").textContent = `$${(chkUsdc * state.usdcUsd).toFixed(2)}`;
+  renderExtraStandardAssets();
 
   // Subtle Testnet Faucet pill when Checking balance == 0 on Testnet
   el("chk-faucet-wrap").classList.toggle("hidden", !(net.id === "testnet" && chkXlm <= 0.0001));
@@ -824,7 +862,7 @@ function renderHomeBuckets() {
   // 3. Quantum Vault (C…) Bucket Card
   const vltBadge = el("vlt-badge");
   if (!net.supportsQuantumVault) {
-    el("vlt-addr-short").textContent = "Protocol 30 · CAP-87";
+    el("vlt-addr-short").textContent = "Protocol 30 (CAP-87)";
     vltBadge.textContent = "Protocol 30 Testnet Preview";
     vltBadge.className = "bucket-badge is-preview";
     el("vault-mainnet-note").classList.remove("hidden");
@@ -832,7 +870,7 @@ function renderHomeBuckets() {
     el("vault-active-body").classList.add("hidden");
   } else if (!state.walletId || !st) {
     el("vlt-addr-short").textContent = state.walletId ? shortAddr(state.walletId) : "Not activated";
-    vltBadge.textContent = "PQ SHIELD · ML-DSA-44";
+    vltBadge.textContent = "PQ SHIELD (ML-DSA-44)";
     vltBadge.className = "bucket-badge is-pq";
     el("vault-mainnet-note").classList.add("hidden");
     if (state.walletId) {
@@ -844,7 +882,7 @@ function renderHomeBuckets() {
       el("vlt-xlm-usd").textContent = "status unavailable";
       el("vlt-usdc").textContent = "—";
       el("vlt-usdc-usd").textContent = "status unavailable";
-      el("limit-txt").textContent = "Unavailable — retry";
+      el("limit-txt").textContent = "Unavailable - retry";
       el("limit-bar").style.width = "0%";
       renderVaultDepositAvailability(false);
     } else {
@@ -853,7 +891,7 @@ function renderHomeBuckets() {
     }
   } else {
     el("vlt-addr-short").textContent = shortAddr(state.walletId);
-    vltBadge.textContent = frozen ? "FROZEN" : shield ? (state.coldPqMode ? "COLD-PQ · ML-DSA-44" : "PQ SHIELD · ML-DSA-44") : "STANDARD VAULT";
+    vltBadge.textContent = frozen ? "FROZEN" : shield ? (state.coldPqMode ? "COLD-PQ (ML-DSA-44)" : "PQ SHIELD (ML-DSA-44)") : "STANDARD VAULT";
     vltBadge.className = `bucket-badge ${frozen ? "is-frozen" : "is-pq"}`;
     el("vault-mainnet-note").classList.add("hidden");
     el("vault-inactive-cta").classList.add("hidden");
@@ -1008,10 +1046,21 @@ async function refreshAll() {
   if (pxRes.status === "fulfilled" && pxRes.value?.xlmUsd) {
     state.xlmUsd = Number(pxRes.value.xlmUsd);
     state.usdcUsd = Number(pxRes.value.usdcUsd || 1.0);
+    state.xlmChange24h = Number.isFinite(pxRes.value.xlmChange24h) ? Number(pxRes.value.xlmChange24h) : null;
     state.priceSource = pxRes.value.source || "";
   }
   if (balRes.status === "fulfilled" && balRes.value) {
     state.checking = balRes.value;
+    try {
+      const extras = getExtraStandardTokens();
+      if (extras.length) {
+        state.tokenPrices = await fetchLiquidTokenPrices(extras, state.xlmUsd, state.xlmChange24h);
+      } else {
+        state.tokenPrices = {};
+      }
+    } catch {
+      state.tokenPrices = {};
+    }
   }
 
   if (net.supportsQuantumVault && state.walletId) {
@@ -1058,11 +1107,49 @@ function syncSendSelectorsUi() {
     vltBtn.classList.toggle("active", state.sendFrom === "vault");
   }
 
-  el("send-asset-xlm")?.classList.toggle("active", state.sendAsset === "XLM");
-  el("send-asset-usdc")?.classList.toggle("active", state.sendAsset === "USDC");
+  // Vault supports only XLM & official USDC today; reset custom assets when switching to Vault.
+  if (state.sendFrom === "vault" && state.sendAsset !== "XLM" && state.sendAsset !== "USDC") {
+    state.sendAsset = "XLM";
+    state.sendAssetIssuer = "";
+  }
+
+  const list = el("send-asset-list");
+  if (list) {
+    list.querySelectorAll(".is-extra-asset").forEach((n) => n.remove());
+    if (state.sendFrom === "checking") {
+      const extras = getExtraStandardTokens();
+      for (const tok of extras) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "asset-pill is-extra-asset";
+        b.dataset.sendAsset = tok.code;
+        b.dataset.sendIssuer = tok.issuer;
+        b.append(makeTokenAvatar(tok.code, true), Object.assign(document.createElement("span"), { textContent: tok.code }));
+        b.addEventListener("click", () => {
+          state.sendAsset = tok.code;
+          state.sendAssetIssuer = tok.issuer;
+          syncSendSelectorsUi();
+          updatePreflight();
+        });
+        list.appendChild(b);
+      }
+    }
+    list.querySelectorAll("[data-send-asset]").forEach((btn) => {
+      const match = btn.dataset.sendAsset === state.sendAsset
+        && String(btn.dataset.sendIssuer || "") === String(state.sendAssetIssuer || "");
+      btn.classList.toggle("active", match);
+    });
+  }
+
+  const issuerNote = el("send-asset-issuer-note");
+  if (issuerNote) {
+    const showIssuer = state.sendFrom === "checking" && Boolean(state.sendAssetIssuer) && state.sendAsset !== "XLM";
+    issuerNote.classList.toggle("hidden", !showIssuer);
+    if (showIssuer) issuerNote.textContent = `Issuer: ${shortAddr(state.sendAssetIssuer)}`;
+  }
 
   const avail = getSendAvailableBalance();
-  if (el("send-avail")) el("send-avail").textContent = `${avail.toFixed(2)} ${state.sendAsset}`;
+  if (el("send-avail")) el("send-avail").textContent = `${formatTokenAmt(avail)} ${state.sendAsset}`;
   const undoHint = el("send-undo-hint");
   if (undoHint) {
     const delay = Number(state.status?.undo_delay || 0);
@@ -1074,7 +1161,14 @@ function syncSendSelectorsUi() {
 
 function getSendAvailableBalance() {
   if (state.sendFrom === "checking") {
-    return state.sendAsset === "USDC" ? Number(state.checking.usdc || 0) : Number(state.checking.xlm || 0);
+    if (state.sendAsset === "XLM") return Number(state.checking.xlm || 0);
+    if (state.sendAsset === "USDC" && (!state.sendAssetIssuer || state.sendAssetIssuer === activeNet().usdcIssuer)) {
+      return Number(state.checking.usdc || 0);
+    }
+    const found = (Array.isArray(state.checking.assets) ? state.checking.assets : []).find(
+      (a) => a.code === state.sendAsset && (!state.sendAssetIssuer || a.issuer === state.sendAssetIssuer),
+    );
+    return Number(found?.balance || 0);
   }
   const st = state.status;
   if (!st) return 0;
@@ -1167,7 +1261,22 @@ function updatePreflight() {
 
   const label = resolveLabelForAddress(to);
   if (state.sendFrom === "checking") {
+    const isNativeOrOfficialUsdc = asset === "XLM" || (asset === "USDC" && (!state.sendAssetIssuer || state.sendAssetIssuer === activeNet().usdcIssuer));
     const isDepositToOwnVault = Boolean(state.walletId && to === state.walletId && activeNet().supportsQuantumVault);
+    if (isDepositToOwnVault && !isNativeOrOfficialUsdc) {
+      setRoute({
+        kind: "blocked",
+        blocked: true,
+        badgeText: "Unsupported in Vault",
+        badgeCls: "is-warn",
+        titleText: `${asset} is Standard-only`,
+        titleCls: "is-warn",
+        detailText: "Quantum Vault supports XLM and USDC deposits only. Send custom tokens to a Standard (G…) or Soroban contract address.",
+        btnText: "Select G… Recipient",
+        btnCls: "secondary",
+      });
+      return;
+    }
     if (to.startsWith("C") && !isDepositToOwnVault) {
       setRoute({
         kind: "checking_sac",
@@ -2136,6 +2245,7 @@ function normaliseActivityItem(it) {
     kind,
     type,
     asset: String(it.asset || ""),
+    assetIssuer: String(it.assetIssuer || ""),
     amountText,
     swapFrom,
     signed,
@@ -2161,8 +2271,8 @@ function normaliseSessionTx(s) {
     : /send|sent|swap|transfer|pq spend|exit/i.test(rawTitle) ? "out" : "self";
   const kind = isDeposit ? "deposit" : /swap/i.test(rawTitle) ? "swap" : direction === "out" ? "send" : "other";
   // Recover amount/pair from session echo label without repeating the amount in the title.
-  const swapMatch = rawTitle.match(/(\d[\d,]*(?:\.\d+)?)\s+(XLM|USDC)\s*(?:->|→)\s*(XLM|USDC)\b/i);
-  const amt = swapMatch ? null : rawTitle.match(/(\d[\d,]*(?:\.\d+)?)\s+(XLM|USDC)\b/i);
+  const swapMatch = rawTitle.match(/(\d[\d,]*(?:\.\d+)?)\s+([A-Z0-9]{2,12})\s*(?:->|→)\s*([A-Z0-9]{2,12})\b/i);
+  const amt = swapMatch ? null : rawTitle.match(/(\d[\d,]*(?:\.\d+)?)\s+([A-Z0-9]{2,12})\b/i);
   const amountText = swapMatch
     ? activityAmountText(String(swapMatch[1]).replace(/,/g, ""), swapMatch[2].toUpperCase())
     : amt ? activityAmountText(String(amt[1]).replace(/,/g, ""), amt[2].toUpperCase()) : "";
@@ -3277,6 +3387,7 @@ document.querySelectorAll("[data-send-from]").forEach((b) => {
 document.querySelectorAll("[data-send-asset]").forEach((b) => {
   b.addEventListener("click", () => {
     state.sendAsset = b.dataset.sendAsset;
+    state.sendAssetIssuer = String(b.dataset.sendIssuer || "");
     syncSendSelectorsUi();
     updatePreflight();
   });
@@ -3317,7 +3428,11 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
       requirePasscode: false,
       okLabel: `Send ${amtNum.toFixed(2)} ${asset}`,
     });
-    const destAsset = asset === "USDC" ? new S.Asset("USDC", net.usdcIssuer) : S.Asset.native();
+    const activeIssuer = asset === "XLM" ? "" : (state.sendAssetIssuer || (asset === "USDC" ? net.usdcIssuer : ""));
+    if (asset !== "XLM" && !/^G[A-Z2-7]{55}$/.test(activeIssuer)) {
+      throw new Error(`Missing issuer address for ${asset}.`);
+    }
+    const destAsset = asset === "XLM" ? S.Asset.native() : new S.Asset(asset, activeIssuer);
     const destBal = await getHorizonBalances(to, net);
     const ops = [];
     if (!destBal.exists && asset === "XLM") {
@@ -3329,7 +3444,7 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
     const kp = await ownerKeypair();
     const { hash } = await submitClassicHorizonTx(S, kp, ops, `Send ${amtNum.toFixed(2)} ${asset}`, net);
     recordSessionTx(`Send ${amtNum.toFixed(2)} ${asset} (Standard)`, hash);
-    toast(`✓ Sent ${amtNum.toFixed(2)} ${asset}!`);
+    toast(`✓ Sent ${formatTokenAmt(amtNum)} ${asset}!`);
   } else if (kind === "checking_deposit_vault") {
     await hydrateOwnerSecretSilently();
     const { passcode } = await authorizeTx({
@@ -3365,7 +3480,14 @@ el("btn-send-smart").addEventListener("click", () => guard(async () => {
       requirePasscode: false,
       okLabel: `Transfer ${amtNum.toFixed(2)} ${asset}`,
     });
-    const sacId = asset === "USDC" ? net.usdcSac : net.nativeSac;
+    const activeIssuer = asset === "XLM" ? "" : (state.sendAssetIssuer || (asset === "USDC" ? net.usdcIssuer : ""));
+    let sacId = net.nativeSac;
+    if (asset === "USDC" && activeIssuer === net.usdcIssuer) {
+      sacId = net.usdcSac;
+    } else if (asset !== "XLM") {
+      if (!/^G[A-Z2-7]{55}$/.test(activeIssuer)) throw new Error(`Missing issuer address for ${asset}.`);
+      sacId = new S.Asset(asset, activeIssuer).contractId(net.passphrase);
+    }
     const kp = await ownerKeypair();
     const { hash } = await submitSorobanTx(
       S,
@@ -6572,3 +6694,441 @@ el("btn-vos-install-custom")?.addEventListener("click", () => guard(async () => 
 }));
 
 boot();
+
+// ---------- Multi-Token Support, Token Detail (#v-token) & Add Token (#v-add-token) ----------
+
+const KNOWN_TOKEN_NAMES = Object.freeze({
+  XLM: "Stellar Lumens",
+  USDC: "USD Coin",
+  AQUA: "Aquarius",
+  yXLM: "Ultra Stellar yXLM",
+  YXLM: "Ultra Stellar yXLM",
+  BLND: "Blend",
+  SRT: "Stellar Reference Token",
+});
+
+const TOKEN_PRESETS = Object.freeze({
+  mainnet: [
+    { code: "USDC", issuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN" },
+    { code: "AQUA", issuer: "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA" },
+    { code: "yXLM", issuer: "GARDNV3Q7YGT4AKSDF25LT32YSCCW4EV22Y2TV3I2PU2MMXJTEDL5T55" },
+  ],
+  testnet: [
+    { code: "USDC", issuer: "" }, // resolved dynamically from activeNet().usdcIssuer
+    { code: "SRT", issuer: "GCDNJUBQSX7AJWLJACMJ7I4BC3Z47BQUTMHEICZLE6MU4KQBRYG5JY6B" },
+  ],
+});
+
+function knownTokenName(code) {
+  const c = String(code || "").trim();
+  return KNOWN_TOKEN_NAMES[c] || KNOWN_TOKEN_NAMES[c.toUpperCase()] || c;
+}
+
+function formatTokenAmt(v) {
+  const n = Number(v || 0);
+  if (!Number.isFinite(n) || n === 0) return "0.00";
+  if (Math.abs(n) >= 1) return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+}
+
+function splitTokenBalance(v) {
+  const txt = formatTokenAmt(v);
+  const dot = txt.indexOf(".");
+  if (dot < 0) return { intPart: txt, decPart: "" };
+  return { intPart: txt.slice(0, dot), decPart: txt.slice(dot) };
+}
+
+function makeTokenAvatar(code, small = false, large = false) {
+  const src = tokenIconPath(code);
+  if (src) {
+    const img = document.createElement("img");
+    img.src = src;
+    img.alt = String(code || "");
+    img.className = small ? "tok-img-sm" : "tok-img";
+    return img;
+  }
+  const badge = document.createElement("span");
+  badge.className = `tok-mono-badge${small ? " is-sm" : ""}${large ? " is-lg" : ""}`;
+  badge.textContent = String(code || "?").toUpperCase().slice(0, 2);
+  badge.setAttribute("aria-hidden", "true");
+  return badge;
+}
+
+function getExtraStandardTokens() {
+  const net = activeNet();
+  const list = Array.isArray(state.checking?.assets) ? state.checking.assets : [];
+  const seen = new Set();
+  const out = [];
+  for (const a of list) {
+    const code = String(a?.code || "").trim();
+    const issuer = String(a?.issuer || "").trim();
+    if (!code || code === "XLM") continue;
+    if (code === "USDC" && issuer === net.usdcIssuer) continue;
+    const key = `${code}:${issuer}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ code, issuer, balance: Number(a?.balance || 0) });
+  }
+  return out;
+}
+
+function renderExtraStandardAssets() {
+  const host = el("chk-extra-assets");
+  if (!host) return;
+  const extras = getExtraStandardTokens();
+  host.replaceChildren();
+  for (const tok of extras) {
+    const row = document.createElement("div");
+    row.className = "bucket-asset-row is-clickable";
+    row.setAttribute("role", "button");
+    row.setAttribute("tabindex", "0");
+    row.dataset.tokOpen = `checking:${tok.code}`;
+    row.dataset.tokIssuer = tok.issuer;
+
+    const left = document.createElement("div");
+    left.className = "tok-left";
+    const icoWrap = document.createElement("span");
+    icoWrap.className = "tok-ico-wrap";
+    icoWrap.appendChild(makeTokenAvatar(tok.code, false, false));
+    const meta = document.createElement("div");
+    meta.className = "tok-meta";
+    const nm = document.createElement("span");
+    nm.className = "tok-name";
+    nm.textContent = knownTokenName(tok.code);
+    const sym = document.createElement("span");
+    sym.className = "tok-sym";
+    sym.textContent = tok.code;
+    meta.append(nm, sym);
+    left.append(icoWrap, meta);
+
+    const right = document.createElement("div");
+    right.className = "tok-right";
+    const amt = document.createElement("strong");
+    amt.className = "tabular";
+    amt.textContent = formatTokenAmt(tok.balance);
+    const sub = document.createElement("small");
+    sub.className = "tabular";
+    const px = state.tokenPrices?.[`${tok.code}:${tok.issuer}`];
+    sub.textContent = px?.priced && px.usd > 0
+      ? `$${(Number(tok.balance || 0) * px.usd).toFixed(2)}`
+      : (tok.issuer ? shortAddr(tok.issuer) : "Classic");
+    right.append(amt, sub);
+
+    row.append(left, right);
+    const open = () => openTokenDetail("checking", tok.code, tok.issuer);
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        open();
+      }
+    });
+    host.appendChild(row);
+  }
+}
+
+function getSelectedTokenBalance() {
+  const { bucket, code, issuer } = state.selectedToken || { bucket: "checking", code: "XLM", issuer: "" };
+  if (bucket === "vault") {
+    const st = state.status;
+    if (!st) return 0;
+    return code === "USDC" ? Number(st.balance_primary ?? 0) / 1e7 : Number(st.balance_xlm ?? 0) / 1e7;
+  }
+  if (code === "XLM") return Number(state.checking?.xlm || 0);
+  if (code === "USDC" && (!issuer || issuer === activeNet().usdcIssuer)) return Number(state.checking?.usdc || 0);
+  const found = (Array.isArray(state.checking?.assets) ? state.checking.assets : []).find(
+    (a) => a.code === code && (!issuer || a.issuer === issuer),
+  );
+  return Number(found?.balance || 0);
+}
+
+function tokenExplorerUrl() {
+  const net = activeNet();
+  const { bucket, code, issuer } = state.selectedToken || {};
+  if (bucket === "vault" && state.walletId) return `${net.explorer}/contract/${encodeURIComponent(state.walletId)}`;
+  if (code && code !== "XLM" && issuer) return `${net.explorer}/asset/${encodeURIComponent(code)}-${encodeURIComponent(issuer)}`;
+  if (state.ownerPub) return `${net.explorer}/account/${encodeURIComponent(state.ownerPub)}`;
+  return net.explorer;
+}
+
+function renderTokenActivity() {
+  const ul = el("tok-activity-list");
+  const emptyEl = el("tok-activity-empty");
+  if (!ul) return;
+  const { bucket, code, issuer } = state.selectedToken || { bucket: "checking", code: "XLM", issuer: "" };
+  const targetCode = String(code || "").toUpperCase();
+  const events = Array.isArray(state.activityEvents) ? state.activityEvents : [];
+  const filtered = events.filter((ev) => {
+    if (!ev) return false;
+    const evAsset = String(ev.asset || "").toUpperCase();
+    const swapInMatches = ev.swapFrom && String(ev.swapFrom).toUpperCase().includes(targetCode);
+    const matchesAsset = evAsset === targetCode || Boolean(swapInMatches);
+    if (!matchesAsset) return false;
+    if (evAsset === targetCode && issuer && ev.assetIssuer && ev.assetIssuer !== issuer) return false;
+    if (bucket === "vault") return ev.source === "vault";
+    return true;
+  });
+
+  ul.replaceChildren();
+  if (emptyEl) emptyEl.classList.toggle("hidden", filtered.length > 0);
+  if (!filtered.length) return;
+
+  const net = activeNet();
+  const groups = groupActivityByDay(filtered);
+  for (const group of groups) {
+    const head = document.createElement("li");
+    head.className = "act-day";
+    const label = document.createElement("span");
+    label.textContent = group.label || (activityIsVi() ? "Không rõ ngày" : "Undated");
+    head.appendChild(label);
+    ul.appendChild(head);
+    for (const ev of group.items) ul.appendChild(activityRowNode(ev, net));
+  }
+}
+
+function renderTokenDetail() {
+  const net = activeNet();
+  const { bucket, code, issuer } = state.selectedToken || { bucket: "checking", code: "XLM", issuer: "" };
+  const isVault = bucket === "vault";
+  const isCore = code === "XLM" || (code === "USDC" && (!issuer || issuer === net.usdcIssuer));
+
+  if (el("tok-det-name")) el("tok-det-name").textContent = knownTokenName(code);
+  const badge = el("tok-det-bucket");
+  if (badge) {
+    badge.textContent = isVault ? "Quantum Vault" : "Standard";
+    badge.className = `tok-det-badge${isVault ? " is-vault" : ""}`;
+  }
+
+  const icoWrap = el("tok-det-ico-wrap");
+  if (icoWrap) {
+    icoWrap.replaceChildren(makeTokenAvatar(code, false, true));
+    if (isVault) {
+      const vb = document.createElement("span");
+      vb.className = "tok-vault-badge";
+      vb.setAttribute("aria-hidden", "true");
+      icoWrap.appendChild(vb);
+    }
+  }
+
+  const bal = getSelectedTokenBalance();
+  const { intPart, decPart } = splitTokenBalance(bal);
+  if (el("tok-det-int")) el("tok-det-int").textContent = intPart;
+  if (el("tok-det-dec")) el("tok-det-dec").textContent = decPart;
+  if (el("tok-det-sym")) el("tok-det-sym").textContent = code;
+
+  const sub = el("tok-det-sub");
+  if (sub) {
+    const px = !isCore && issuer ? state.tokenPrices?.[`${code}:${issuer}`] : null;
+    if (code === "XLM") sub.textContent = `≈ $${(bal * state.xlmUsd).toFixed(2)} USD`;
+    else if (code === "USDC" && isCore) sub.textContent = `≈ $${(bal * state.usdcUsd).toFixed(2)} USD`;
+    else if (px?.priced && px.usd > 0) sub.textContent = `≈ $${(bal * px.usd).toFixed(2)} USD`;
+    else if (issuer) sub.textContent = `Issuer: ${shortAddr(issuer)}`;
+    else sub.textContent = "Classic Stellar Asset";
+  }
+
+  const depBtn = el("btn-tok-deposit");
+  if (depBtn) depBtn.textContent = isVault ? te("tok_det_deposit") : te("tok_det_recv");
+
+  const hasVault = Boolean(net.supportsQuantumVault && state.walletId && state.status);
+  el("btn-tok-swap")?.classList.toggle("hidden", !isCore);
+  el("btn-tok-to-vault")?.classList.toggle("hidden", !(!isVault && isCore && hasVault));
+
+  const expUrl = tokenExplorerUrl();
+  if (el("btn-tok-explorer")) el("btn-tok-explorer").href = expUrl;
+  if (el("tok-more-explorer")) el("tok-more-explorer").href = expUrl;
+  el("tok-more-copy-issuer")?.classList.toggle("hidden", !(code !== "XLM" && issuer));
+
+  renderTokenActivity();
+}
+
+function openTokenDetail(bucket, code, issuer = "") {
+  const net = activeNet();
+  const resolvedIssuer = issuer || (code === "USDC" ? net.usdcIssuer : "");
+  state.selectedToken = { bucket: bucket === "vault" ? "vault" : "checking", code: String(code || "XLM"), issuer: resolvedIssuer };
+  el("tok-more-menu")?.classList.add("hidden");
+  showView("token");
+  if (state.activityState !== "ok" && state.ownerPub) {
+    refreshActivity().then(() => {
+      if (el("v-token")?.classList.contains("active")) renderTokenDetail();
+    }).catch(() => {});
+  }
+}
+
+function renderAddTokenPresets() {
+  const host = el("add-tok-presets");
+  if (!host) return;
+  const net = activeNet();
+  const presets = TOKEN_PRESETS[net.id === "mainnet" ? "mainnet" : "testnet"] || [];
+  host.replaceChildren();
+  for (const p of presets) {
+    const iss = p.issuer || (p.code === "USDC" ? net.usdcIssuer : "");
+    if (!iss) continue;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.textContent = p.code;
+    chip.addEventListener("click", () => {
+      if (el("add-tok-code")) el("add-tok-code").value = p.code;
+      if (el("add-tok-issuer")) el("add-tok-issuer").value = iss;
+    });
+    host.appendChild(chip);
+  }
+}
+
+document.querySelectorAll("[data-tok-open]").forEach((row) => {
+  const open = () => {
+    const [bucket, code] = String(row.dataset.tokOpen || "checking:XLM").split(":");
+    openTokenDetail(bucket, code, String(row.dataset.tokIssuer || ""));
+  };
+  row.addEventListener("click", open);
+  row.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      open();
+    }
+  });
+});
+
+el("btn-add-token")?.addEventListener("click", () => showView("add-token"));
+
+el("btn-tok-more")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const menu = el("tok-more-menu");
+  if (!menu) return;
+  const hidden = menu.classList.toggle("hidden");
+  el("btn-tok-more")?.setAttribute("aria-expanded", String(!hidden));
+});
+document.addEventListener("click", (e) => {
+  if (!e.target?.closest?.(".tok-more-anchor")) {
+    el("tok-more-menu")?.classList.add("hidden");
+    el("btn-tok-more")?.setAttribute("aria-expanded", "false");
+  }
+});
+
+el("tok-more-copy-addr")?.addEventListener("click", async () => {
+  const addr = state.selectedToken?.bucket === "vault" ? state.walletId : state.ownerPub;
+  if (!addr) return;
+  await navigator.clipboard.writeText(addr);
+  el("tok-more-menu")?.classList.add("hidden");
+  toast(te("copied"));
+});
+el("tok-more-copy-issuer")?.addEventListener("click", async () => {
+  const iss = state.selectedToken?.issuer || "";
+  if (!iss) return;
+  await navigator.clipboard.writeText(iss);
+  el("tok-more-menu")?.classList.add("hidden");
+  toast(te("copied"));
+});
+
+el("btn-tok-deposit")?.addEventListener("click", () => {
+  const { bucket, code, issuer } = state.selectedToken || {};
+  if (bucket === "vault" && state.walletId) {
+    state.sendFrom = "checking";
+    state.sendAsset = code === "USDC" ? "USDC" : "XLM";
+    state.sendAssetIssuer = code === "USDC" ? (issuer || activeNet().usdcIssuer) : "";
+    if (el("send-to")) el("send-to").value = state.walletId;
+    showView("send");
+  } else {
+    showView("recv");
+  }
+});
+
+el("btn-tok-send")?.addEventListener("click", () => {
+  const { bucket, code, issuer } = state.selectedToken || {};
+  state.sendFrom = bucket === "vault" ? "vault" : "checking";
+  state.sendAsset = code || "XLM";
+  state.sendAssetIssuer = code === "XLM" ? "" : (issuer || "");
+  if (el("send-to")) el("send-to").value = "";
+  showView("send");
+});
+
+el("btn-tok-swap")?.addEventListener("click", () => {
+  const { code } = state.selectedToken || {};
+  const fromEl = el("swap-from");
+  const toEl = el("swap-to");
+  if (fromEl && toEl && (code === "XLM" || code === "USDC")) {
+    fromEl.value = code;
+    toEl.value = code === "XLM" ? "USDC" : "XLM";
+  }
+  showView("swap");
+});
+
+el("btn-tok-to-vault")?.addEventListener("click", () => {
+  const { code, issuer } = state.selectedToken || {};
+  if (!state.walletId) return;
+  state.sendFrom = "checking";
+  state.sendAsset = code === "USDC" ? "USDC" : "XLM";
+  state.sendAssetIssuer = code === "USDC" ? (issuer || activeNet().usdcIssuer) : "";
+  if (el("send-to")) el("send-to").value = state.walletId;
+  showView("send");
+});
+
+el("btn-tok-refresh")?.addEventListener("click", () => guard(async () => {
+  await refreshAll();
+  await refreshActivity();
+  renderTokenDetail();
+}));
+
+el("btn-add-tok-submit")?.addEventListener("click", () => guard(async () => {
+  const code = String(el("add-tok-code")?.value || "").trim();
+  const issuer = String(el("add-tok-issuer")?.value || "").trim();
+  if (!/^[A-Za-z0-9]{1,12}$/.test(code)) {
+    throw new Error("Enter a valid asset code (1-12 alphanumeric characters).");
+  }
+  if (!/^G[A-Z2-7]{55}$/.test(issuer)) {
+    throw new Error("Enter a valid Stellar Issuer address (G…, 56 chars).");
+  }
+  const net = activeNet();
+  const S = sdk();
+  await authorizeTx({
+    badge: "ENABLE TRUSTLINE",
+    title: `Add ${code} Trustline`,
+    rows: [
+      ["Account", `Standard (${shortAddr(state.ownerPub)})`],
+      ["Asset", code],
+      ["Issuer", shortAddr(issuer)],
+      ["Reserve", "+0.50 XLM base reserve"],
+    ],
+    requirePasscode: false,
+    okLabel: `Enable ${code}`,
+  });
+  const kp = await ownerKeypair();
+  const asset = new S.Asset(code, issuer);
+  const { hash } = await submitClassicHorizonTx(
+    S,
+    kp,
+    [S.Operation.changeTrust({ asset })],
+    `Enable ${code} Trustline`,
+    net,
+  );
+  recordSessionTx(`Enable ${code} Trustline`, hash);
+  toast(`✓ Enabled ${code} trustline`);
+  await refreshAll();
+  openTokenDetail("checking", code, issuer);
+}));
+
+function renderBalanceDelta(hostEl, totalUsd, deltaUsd, deltaPct, hasLiveDelta) {
+  if (!hostEl) return;
+  hostEl.replaceChildren();
+  if (!hasLiveDelta || !Number.isFinite(totalUsd) || totalUsd <= 0 || !Number.isFinite(deltaPct)) {
+    hostEl.className = "bal-usd bal-delta is-flat tabular";
+    return;
+  }
+  const absUsd = Math.abs(deltaUsd);
+  const absPct = Math.abs(deltaPct);
+  const isUp = deltaUsd > 0.0005 || (absUsd <= 0.0005 && deltaPct > 0.005);
+  const isDown = deltaUsd < -0.0005 || (absUsd <= 0.0005 && deltaPct < -0.005);
+  const trendCls = isUp ? "is-up" : isDown ? "is-down" : "is-flat";
+  const sign = isUp ? "+" : isDown ? "-" : "";
+
+  hostEl.className = `bal-usd bal-delta ${trendCls} tabular`;
+  const valSpan = document.createElement("span");
+  valSpan.className = "bal-delta-val";
+  valSpan.textContent = absUsd > 0 && absUsd < 0.01 ? `${sign}<$0.01` : `${sign}$${absUsd.toFixed(2)}`;
+
+  const pill = document.createElement("span");
+  pill.className = `bal-delta-pill ${trendCls}`;
+  pill.textContent = `${sign}${absPct.toFixed(2)}%`;
+
+  hostEl.append(valSpan, pill);
+}

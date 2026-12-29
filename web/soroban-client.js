@@ -671,21 +671,54 @@ export async function getHorizonBalances(ownerPub, net = NETWORKS.testnet) {
 }
 
 let priceCache = { ts: 0, data: null };
+const tokenPriceCache = new Map();
+
+async function fetchTradeChange24h(baseParams, counterParams) {
+  try {
+    const qs = new URLSearchParams({
+      ...baseParams,
+      ...counterParams,
+      resolution: "3600000",
+      limit: "25",
+      order: "desc",
+    });
+    const r = await fetch(`${NETWORKS.mainnet.horizon}/trade_aggregations?${qs.toString()}`, {
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const recs = Array.isArray(d?._embedded?.records) ? d._embedded.records : [];
+    if (recs.length < 2) return null;
+    const latest = Number(recs[0]?.close || recs[0]?.avg || 0);
+    const oldest = Number(recs[recs.length - 1]?.open || recs[recs.length - 1]?.avg || 0);
+    if (!(latest > 0 && oldest > 0)) return null;
+    return Number((((latest - oldest) / oldest) * 100).toFixed(2));
+  } catch {
+    return null;
+  }
+}
 
 export async function fetchLiveXlmUsd() {
   if (priceCache.data && Date.now() - priceCache.ts < 30_000) return priceCache.data;
 
-  // 1. Direct Stellar Mainnet Horizon XLM/USDC orderbook (zero external API keys, CORS-safe, in host_permissions)
+  // 1. Direct Stellar Mainnet Horizon XLM/USDC orderbook + 24h hourly candles (zero external keys, in host_permissions)
   try {
     const obUrl = `${NETWORKS.mainnet.horizon}/order_book?selling_asset_type=native&buying_asset_type=credit_alphanum4&buying_asset_code=USDC&buying_asset_issuer=${NETWORKS.mainnet.usdcIssuer}&limit=3`;
-    const r = await fetch(obUrl, { signal: AbortSignal.timeout(4500) });
-    if (r.ok) {
-      const ob = await r.json();
+    const [obRes, chgRes] = await Promise.allSettled([
+      fetch(obUrl, { signal: AbortSignal.timeout(4500) }),
+      fetchTradeChange24h(
+        { base_asset_type: "native" },
+        { counter_asset_type: "credit_alphanum4", counter_asset_code: "USDC", counter_asset_issuer: NETWORKS.mainnet.usdcIssuer },
+      ),
+    ]);
+    if (obRes.status === "fulfilled" && obRes.value.ok) {
+      const ob = await obRes.value.json();
       const bid = Number(ob?.bids?.[0]?.price || 0);
       const ask = Number(ob?.asks?.[0]?.price || 0);
       if (bid > 0 && ask > 0) {
         const xlmUsd = Number(((bid + ask) / 2).toFixed(5));
-        const data = { ok: true, xlmUsd, usdcUsd: 1.0, live: true, source: "Stellar Mainnet Horizon" };
+        const xlmChange24h = chgRes.status === "fulfilled" && Number.isFinite(chgRes.value) ? chgRes.value : null;
+        const data = { ok: true, xlmUsd, usdcUsd: 1.0, xlmChange24h, usdcChange24h: 0, live: true, source: "Stellar Mainnet Horizon" };
         priceCache = { ts: Date.now(), data };
         return data;
       }
@@ -694,31 +727,49 @@ export async function fetchLiveXlmUsd() {
 
   // 2. Public CoinGecko API
   try {
-    const r = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=stellar,usd-coin&vs_currencies=usd", {
+    const r = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=stellar,usd-coin&vs_currencies=usd&include_24hr_change=true", {
       signal: AbortSignal.timeout(4000),
     });
     if (r.ok) {
       const d = await r.json();
       const xlmUsd = Number(d?.stellar?.usd || 0);
       const usdcUsd = Number(d?.["usd-coin"]?.usd || 1.0);
+      const xlmChg = Number(d?.stellar?.usd_24h_change);
       if (xlmUsd > 0) {
-        const data = { ok: true, xlmUsd, usdcUsd, live: true, source: "CoinGecko" };
+        const data = {
+          ok: true,
+          xlmUsd,
+          usdcUsd,
+          xlmChange24h: Number.isFinite(xlmChg) ? Number(xlmChg.toFixed(2)) : null,
+          usdcChange24h: 0,
+          live: true,
+          source: "CoinGecko",
+        };
         priceCache = { ts: Date.now(), data };
         return data;
       }
     }
   } catch { /* fallback below */ }
 
-  // 3. Public Binance Ticker
+  // 3. Public Binance 24h Ticker
   try {
-    const r = await fetch("https://api.binance.com/api/v3/ticker/price?symbol=XLMUSDT", {
+    const r = await fetch("https://api.binance.com/api/v3/ticker/24hr?symbol=XLMUSDT", {
       signal: AbortSignal.timeout(4000),
     });
     if (r.ok) {
       const d = await r.json();
-      const xlmUsd = Number(d?.price || 0);
+      const xlmUsd = Number(d?.lastPrice || d?.price || 0);
+      const chg = Number(d?.priceChangePercent);
       if (xlmUsd > 0) {
-        const data = { ok: true, xlmUsd, usdcUsd: 1.0, live: true, source: "Binance" };
+        const data = {
+          ok: true,
+          xlmUsd,
+          usdcUsd: 1.0,
+          xlmChange24h: Number.isFinite(chg) ? Number(chg.toFixed(2)) : null,
+          usdcChange24h: 0,
+          live: true,
+          source: "Binance",
+        };
         priceCache = { ts: Date.now(), data };
         return data;
       }
@@ -732,14 +783,116 @@ export async function fetchLiveXlmUsd() {
       const d = await r.json();
       const xlmUsd = Number(d?.xlmUsd || 0);
       if (xlmUsd > 0) {
-        const data = { ok: true, xlmUsd, usdcUsd: Number(d?.usdcUsd || 1.0), live: true, source: "Bell Oracle Fallback" };
+        const chg = Number(d?.xlmChange24h);
+        const data = {
+          ok: true,
+          xlmUsd,
+          usdcUsd: Number(d?.usdcUsd || 1.0),
+          xlmChange24h: Number.isFinite(chg) ? Number(chg.toFixed(2)) : null,
+          usdcChange24h: 0,
+          live: true,
+          source: "Bell Oracle Fallback",
+        };
         priceCache = { ts: Date.now(), data };
         return data;
       }
     }
   } catch { /* offline fallback below */ }
 
-  return { ok: true, xlmUsd: 0.28, usdcUsd: 1.0, live: false, source: "Offline Reference" };
+  return { ok: true, xlmUsd: 0.28, usdcUsd: 1.0, xlmChange24h: null, usdcChange24h: 0, live: false, source: "Offline Reference" };
+}
+
+/**
+ * Fetches live USD spot prices and 24h changes for classic Stellar tokens using
+ * real Mainnet Horizon Liquidity Pools. Only accepts assets backed by a pool with
+ * TVL >= minPoolTvlUsd ($10,000 default) so spam or illiquid tokens never skew total balance.
+ */
+export async function fetchLiquidTokenPrices(assets, xlmUsd, xlmChange24h = null, minPoolTvlUsd = 10_000) {
+  const out = {};
+  if (!Array.isArray(assets) || !(Number(xlmUsd) > 0)) return out;
+  const mainUsdc = NETWORKS.mainnet.usdcIssuer;
+  const now = Date.now();
+  const candidates = [];
+  const seen = new Set();
+
+  for (const a of assets) {
+    const code = String(a?.code || "").trim();
+    const issuer = String(a?.issuer || "").trim();
+    const bal = Number(a?.balance || 0);
+    if (!code || code === "XLM" || !(bal > 0)) continue;
+    if (code === "USDC" && issuer === mainUsdc) continue;
+    if (!/^G[A-Z2-7]{55}$/.test(issuer)) continue;
+    const key = `${code}:${issuer}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const cached = tokenPriceCache.get(key);
+    if (cached && now - cached.ts < 60_000) {
+      out[key] = cached.val;
+      continue;
+    }
+    candidates.push({ code, issuer, key });
+    if (candidates.length >= 8) break;
+  }
+
+  if (!candidates.length) return out;
+
+  const parsePool = (pool, code, issuer, quoteSpec) => {
+    const reserves = Array.isArray(pool?.reserves) ? pool.reserves : [];
+    const targetKey = `${code}:${issuer}`;
+    const aRes = reserves.find((r) => r.asset === targetKey);
+    const qRes = reserves.find((r) => r.asset === quoteSpec.asset);
+    const assetAmt = Number(aRes?.amount || 0);
+    const quoteAmt = Number(qRes?.amount || 0);
+    if (!(assetAmt > 0 && quoteAmt > 0)) return null;
+    const tvlUsd = quoteAmt * quoteSpec.usd * 2;
+    const usd = (quoteAmt / assetAmt) * quoteSpec.usd;
+    return { tvlUsd, usd, pair: quoteSpec.pair, quoteSpec };
+  };
+
+  await Promise.allSettled(candidates.map(async ({ code, issuer, key }) => {
+    const baseType = code.length <= 4 ? "credit_alphanum4" : "credit_alphanum12";
+    const assetStr = `${code}:${issuer}`;
+    const quotes = [
+      { pair: "XLM", asset: "native", usd: Number(xlmUsd), counterParams: { counter_asset_type: "native" } },
+      { pair: "USDC", asset: `USDC:${mainUsdc}`, usd: 1.0, counterParams: { counter_asset_type: "credit_alphanum4", counter_asset_code: "USDC", counter_asset_issuer: mainUsdc } },
+    ];
+    let best = null;
+    const poolCalls = await Promise.allSettled(quotes.map((q) => {
+      const url = `${NETWORKS.mainnet.horizon}/liquidity_pools?reserves=${encodeURIComponent(`${assetStr},${q.asset}`)}&limit=3`;
+      return fetch(url, { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : null)).then((d) => ({ q, d }));
+    }));
+    for (const res of poolCalls) {
+      if (res.status !== "fulfilled" || !res.value?.d) continue;
+      const recs = Array.isArray(res.value.d?._embedded?.records) ? res.value.d._embedded.records : [];
+      for (const pool of recs) {
+        const parsed = parsePool(pool, code, issuer, res.value.q);
+        if (parsed && (!best || parsed.tvlUsd > best.tvlUsd)) best = parsed;
+      }
+    }
+    if (!best || best.tvlUsd < minPoolTvlUsd || !(best.usd > 0)) {
+      const val = { priced: false, tvlUsd: best?.tvlUsd || 0 };
+      tokenPriceCache.set(key, { ts: Date.now(), val });
+      out[key] = val;
+      return;
+    }
+    const pairChg = await fetchTradeChange24h(
+      { base_asset_type: baseType, base_asset_code: code, base_asset_issuer: issuer },
+      best.quoteSpec.counterParams,
+    );
+    let change24h = null;
+    if (best.pair === "USDC") {
+      change24h = Number.isFinite(pairChg) ? pairChg : null;
+    } else if (Number.isFinite(pairChg) && Number.isFinite(xlmChange24h)) {
+      change24h = Number((((1 + pairChg / 100) * (1 + Number(xlmChange24h) / 100) - 1) * 100).toFixed(2));
+    } else if (Number.isFinite(xlmChange24h)) {
+      change24h = Number(xlmChange24h);
+    }
+    const val = { priced: true, usd: best.usd, change24h, tvlUsd: best.tvlUsd, pair: best.pair };
+    tokenPriceCache.set(key, { ts: Date.now(), val });
+    out[key] = val;
+  }));
+
+  return out;
 }
 
 export async function getHorizonDexQuote(from, to, amount, slippageBps = 100, net = NETWORKS.testnet) {
@@ -932,6 +1085,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
 
   if (type === "payment") {
     const asset = op.asset_type === "native" ? "XLM" : (op.asset_code || "ASSET");
+    const assetIssuer = op.asset_type === "native" ? "" : String(op.asset_issuer || "");
     const isSend = op.from === ownerPub;
     return {
       source: "checking",
@@ -940,6 +1094,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
       hash,
       amount: op.amount || "",
       asset,
+      assetIssuer,
       direction: isSend ? "out" : "in",
       counterparty: isSend ? (op.to || "") : (op.from || ""),
       ok,
@@ -950,6 +1105,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
   if (type === "path_payment_strict_send" || type === "path_payment_strict_receive") {
     const srcAsset = op.source_asset_type === "native" ? "XLM" : (op.source_asset_code || "ASSET");
     const dstAsset = op.asset_type === "native" ? "XLM" : (op.asset_code || "ASSET");
+    const assetIssuer = op.asset_type === "native" ? "" : String(op.asset_issuer || "");
     const amtInTxt = compactAmt(op.source_amount);
     return {
       source: "checking",
@@ -959,6 +1115,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
       hash,
       amount: op.amount || "",
       asset: dstAsset,
+      assetIssuer,
       direction: "swap",
       counterparty: op.to || "",
       ok,
@@ -975,6 +1132,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
       hash,
       amount: op.starting_balance || "",
       asset: "XLM",
+      assetIssuer: "",
       direction: isOut ? "out" : "in",
       counterparty: isOut ? (op.account || "") : (op.funder || ""),
       ok,
@@ -990,6 +1148,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
       hash,
       amount: "",
       asset: op.asset_code || "",
+      assetIssuer: String(op.asset_issuer || ""),
       direction: "self",
       counterparty: "",
       ok,
@@ -1007,6 +1166,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
         : "Quantum Vault Call";
     let amount = "";
     let asset = "";
+    let assetIssuer = "";
     let swapFrom = "";
     let direction = "contract";
     let counterparty = "";
@@ -1029,6 +1189,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
       direction = "swap";
       amount = String(inLeg.amount);
       asset = inAsset;
+      assetIssuer = inLeg.asset_type === "native" ? "" : String(inLeg.asset_issuer || "");
       swapFrom = outAmtTxt ? `${outAmtTxt} ${outAsset}` : outAsset;
       title = "Vault Swap";
     } else {
@@ -1039,6 +1200,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
         direction = "self";
         amount = String(depositLeg.amount);
         asset = a;
+        assetIssuer = depositLeg.asset_type === "native" ? "" : String(depositLeg.asset_issuer || "");
         counterparty = String(depositLeg.to || "");
         title = "Deposit to Vault";
       } else if (outLeg) {
@@ -1047,6 +1209,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
         direction = "out";
         amount = String(outLeg.amount);
         asset = a;
+        assetIssuer = outLeg.asset_type === "native" ? "" : String(outLeg.asset_issuer || "");
         counterparty = String(outLeg.to || "");
         title = "Vault Send";
       } else if (inLeg) {
@@ -1055,6 +1218,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
         direction = "in";
         amount = String(inLeg.amount);
         asset = a;
+        assetIssuer = inLeg.asset_type === "native" ? "" : String(inLeg.asset_issuer || "");
         counterparty = String(inLeg.from || "");
         title = "Vault Receive";
       } else {
@@ -1065,6 +1229,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
           direction = isOut ? "out" : "in";
           amount = String(ownerLeg.amount);
           asset = a;
+          assetIssuer = ownerLeg.asset_type === "native" ? "" : String(ownerLeg.asset_issuer || "");
           counterparty = String(isOut ? (ownerLeg.to || "") : (ownerLeg.from || ""));
           title = isOut ? "Vault Send" : "Vault Receive";
         }
@@ -1080,6 +1245,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
       hash,
       amount,
       asset,
+      assetIssuer,
       direction,
       counterparty,
       ok,
@@ -1094,6 +1260,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
     hash,
     amount: "",
     asset: "",
+    assetIssuer: "",
     direction: "",
     counterparty: "",
     ok,

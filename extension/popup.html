@@ -155,7 +155,7 @@
             </div>
 
             <div class="bucket-assets">
-              <div class="bucket-asset-row">
+              <div class="bucket-asset-row is-clickable" data-tok-open="checking:XLM" role="button" tabindex="0">
                 <div class="tok-left">
                   <span class="tok-ico-wrap"><img class="tok-img" src="assets/tokens/xlm.svg" alt="XLM"></span>
                   <div class="tok-meta">
@@ -168,7 +168,7 @@
                   <small id="chk-xlm-usd" class="tabular">$0.00</small>
                 </div>
               </div>
-              <div class="bucket-asset-row">
+              <div class="bucket-asset-row is-clickable" data-tok-open="checking:USDC" role="button" tabindex="0">
                 <div class="tok-left">
                   <span class="tok-ico-wrap"><img class="tok-img" src="assets/tokens/usdc.svg" alt="USDC"></span>
                   <div class="tok-meta">
@@ -181,6 +181,11 @@
                   <small id="chk-usdc-usd" class="tabular">$0.00</small>
                 </div>
               </div>
+              <div id="chk-extra-assets" class="extra-assets-list"></div>
+            </div>
+
+            <div class="bucket-foot-add">
+              <button type="button" id="btn-add-token" class="add-tok-btn" data-i18n="btn_add_token">+ Add Token / Trustline</button>
             </div>
 
             <!-- Subtle Testnet Faucet pill when Checking balance == 0 on Testnet -->
@@ -228,7 +233,7 @@
             <div id="vault-travel-mask" class="v45-vault-masked hidden" data-i18n="travel_badge">TRAVEL MODE</div>
             <div id="vault-active-body" class="hidden">
               <div class="bucket-assets">
-                <div class="bucket-asset-row">
+                <div class="bucket-asset-row is-clickable" data-tok-open="vault:XLM" role="button" tabindex="0">
                   <div class="tok-left">
                     <span class="tok-ico-wrap has-vault-badge"><img class="tok-img" src="assets/tokens/xlm.svg" alt="XLM"><span class="tok-vault-badge" aria-hidden="true"></span></span>
                     <div class="tok-meta">
@@ -241,7 +246,7 @@
                     <small id="vlt-xlm-usd" class="tabular">$0.00</small>
                   </div>
                 </div>
-                <div class="bucket-asset-row">
+                <div class="bucket-asset-row is-clickable" data-tok-open="vault:USDC" role="button" tabindex="0">
                   <div class="tok-left">
                     <span class="tok-ico-wrap has-vault-badge"><img class="tok-img" src="assets/tokens/usdc.svg" alt="USDC"><span class="tok-vault-badge" aria-hidden="true"></span></span>
                     <div class="tok-meta">
@@ -302,16 +307,17 @@
 
         <div class="field">
           <label data-i18n="send_asset_lbl">Asset</label>
-          <div class="seg-grid2" role="group" aria-label="Asset">
-            <button type="button" id="send-asset-xlm" class="asset-pill active" data-send-asset="XLM">
+          <div id="send-asset-list" class="asset-picker-grid" role="group" aria-label="Asset">
+            <button type="button" id="send-asset-xlm" class="asset-pill active" data-send-asset="XLM" data-send-issuer="">
               <img class="tok-img-sm" src="assets/tokens/xlm.svg" alt="XLM">
               <span>XLM</span>
             </button>
-            <button type="button" id="send-asset-usdc" class="asset-pill" data-send-asset="USDC">
+            <button type="button" id="send-asset-usdc" class="asset-pill" data-send-asset="USDC" data-send-issuer="">
               <img class="tok-img-sm" src="assets/tokens/usdc.svg" alt="USDC">
               <span>USDC</span>
             </button>
           </div>
+          <small id="send-asset-issuer-note" class="field-hint mono hidden"></small>
         </div>
 
         <div class="field">
@@ -374,6 +380,88 @@
           <button type="button" id="btn-copy-cid" class="btn secondary pill-btn sm full" disabled data-i18n="btn_copy_cid">Copy Vault Contract ID (C…)</button>
         </div>
       </details>
+    </section>
+
+    <!-- 1C. TOKEN DETAIL SUB-VIEW (Adena-inspired Deposit/Send + Quick Actions + Per-Token History) -->
+    <section id="v-token" class="view">
+      <div class="tok-det-head">
+        <button type="button" class="back-btn" data-nav="home" aria-label="Back">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <div class="tok-det-title-wrap">
+          <h2 id="tok-det-name">Stellar Lumens</h2>
+          <span id="tok-det-bucket" class="tok-det-badge">Standard</span>
+        </div>
+        <div class="tok-more-anchor">
+          <button type="button" id="btn-tok-more" class="icon-btn" aria-label="Token options" aria-expanded="false">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <div id="tok-more-menu" class="tok-more-menu hidden" role="menu">
+            <button type="button" id="tok-more-copy-addr" class="tok-more-item" role="menuitem" data-i18n="tok_more_copy_addr">Copy Account Address</button>
+            <button type="button" id="tok-more-copy-issuer" class="tok-more-item hidden" role="menuitem" data-i18n="tok_more_copy_issuer">Copy Asset Issuer</button>
+            <a id="tok-more-explorer" class="tok-more-item" href="https://stellar.expert" target="_blank" rel="noopener noreferrer" role="menuitem" data-i18n="tok_more_explorer">View on Stellar Expert ↗</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="tok-det-hero">
+        <div id="tok-det-ico-wrap" class="tok-det-ico"></div>
+        <div class="tok-det-bal tabular">
+          <span id="tok-det-int" class="tok-det-int">0</span><span id="tok-det-dec" class="tok-det-dec">.00</span>
+          <span id="tok-det-sym" class="tok-det-sym">XLM</span>
+        </div>
+        <p id="tok-det-sub" class="tok-det-sub tabular">$0.00</p>
+      </div>
+
+      <div class="tok-det-actions">
+        <button type="button" id="btn-tok-deposit" class="btn secondary full" data-i18n="tok_det_recv">Receive</button>
+        <button type="button" id="btn-tok-send" class="btn primary full" data-i18n="tok_det_send">Send</button>
+      </div>
+
+      <div id="tok-det-quick" class="tok-det-quick">
+        <button type="button" id="btn-tok-swap" class="tok-q-btn" data-i18n="tok_det_swap">Swap</button>
+        <button type="button" id="btn-tok-to-vault" class="tok-q-btn" data-i18n="tok_det_to_vault">Move to Vault</button>
+        <a id="btn-tok-explorer" class="tok-q-btn" href="https://stellar.expert" target="_blank" rel="noopener noreferrer" data-i18n="tok_det_explorer">Explorer ↗</a>
+      </div>
+
+      <div class="tok-det-act-head">
+        <span data-i18n="tok_det_history">Token Activity</span>
+        <button type="button" id="btn-tok-refresh" class="icon-btn" aria-label="Refresh">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 11-2.64-6.36M21 4v5h-5"/></svg>
+        </button>
+      </div>
+      <ul id="tok-activity-list" class="act-list"></ul>
+      <div id="tok-activity-empty" class="empty-state hidden">
+        <span class="muted" data-i18n="tok_det_empty">No transactions for this token yet.</span>
+      </div>
+    </section>
+
+    <!-- 1D. ADD CUSTOM TOKEN (STELLAR TRUSTLINE) SUB-VIEW -->
+    <section id="v-add-token" class="view">
+      <div class="sub-head">
+        <button type="button" class="back-btn" data-nav="home" aria-label="Back">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <h2 data-i18n="add_tok_h">Add Token (Trustline)</h2>
+        <span class="sub-spacer"></span>
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <label data-i18n="add_tok_presets">Quick Presets</label>
+          <div id="add-tok-presets" class="chip-row"></div>
+        </div>
+        <div class="field">
+          <label for="add-tok-code" data-i18n="add_tok_code_lbl">Asset Code (1-12 chars)</label>
+          <input id="add-tok-code" type="text" maxlength="12" placeholder="AQUA, yXLM, BLND" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="add-tok-issuer" data-i18n="add_tok_issuer_lbl">Issuer Address (G…)</label>
+          <input id="add-tok-issuer" type="text" maxlength="56" placeholder="G…" spellcheck="false">
+        </div>
+        <p class="muted card-desc" data-i18n="add_tok_note">Each Stellar trustline reserves 0.5 XLM on your Standard account. You can hold and send any classic Stellar asset after enabling it.</p>
+        <button type="button" id="btn-add-tok-submit" class="btn primary full" data-i18n="add_tok_submit">Enable Trustline</button>
+      </div>
     </section>
 
     <!-- 2. FAST 1-TX DIRECT HORIZON DEX SWAP VIEW (XLM <-> USDC ONLY) -->
