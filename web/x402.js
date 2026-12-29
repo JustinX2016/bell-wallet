@@ -23,7 +23,7 @@ const I18N = {
     x4_atp_lbl_merch: "Địa chỉ Merchant (tuỳ chọn)",
     x4_btn_atp: "Truy Vấn Escrow Live",
     x4_atp_idle: "Hợp đồng Testnet sẵn sàng",
-    x4_eyebrow: "BELL AGENT WALLET · v4.7.0",
+    x4_eyebrow: "BELL AGENT WALLET (v4.7.0)",
     x4_title: "Sandbox Tương Tác x402 & MCP",
     x4_sub: "Kiểm tra hóa đơn HTTP 402, mô phỏng giới hạn Sub-Card trên Soroban và tạo cấu hình MCP không lộ khóa bí mật (Stdio hoặc Streamable HTTP 2025-03-26).",
     x4_probe_h: "Kiểm Tra Hóa Đơn x402",
@@ -71,7 +71,7 @@ const I18N = {
     x4_atp_lbl_merch: "Merchant Address (optional)",
     x4_btn_atp: "Query Live Escrow",
     x4_atp_idle: "Testnet live contract ready",
-    x4_eyebrow: "BELL AGENT WALLET · v4.7.0",
+    x4_eyebrow: "BELL AGENT WALLET (v4.7.0)",
     x4_title: "x402 & MCP Interactive Sandbox",
     x4_sub: "Probe HTTP 402 paywalls, simulate scoped Soroban Sub-Card preflight guards, and generate zero-secret MCP configs (Stdio or Streamable HTTP 2025-03-26).",
     x4_probe_h: "Live x402 Invoice Probe",
@@ -194,7 +194,7 @@ async function connectWallet() {
   try {
     const access = await provider.requestAccess();
     const short = `${String(access.address || "").slice(0, 6)}…${String(access.address || "").slice(-4)}`;
-    chip.textContent = `${short} · v${provider.version || "?"}`;
+    chip.textContent = `${short} (v${provider.version || "?"})`;
     chip.className = "x4-chip is-ok";
     if (access.walletId && /^C[A-Z2-7]{55}$/.test(access.walletId)) {
       el("x4-wallet-id").value = access.walletId;
@@ -357,7 +357,7 @@ async function queryLiveAtpEscrow() {
       escrow,
       merchantBond: bond,
     }, (_, v) => clean(v), 2);
-    chip.textContent = escrow ? `#${escrowId} · ${statusMap[Number(escrow.status)] || escrow.status}` : "Not found";
+    chip.textContent = escrow ? `#${escrowId}: ${statusMap[Number(escrow.status)] || escrow.status}` : "Not found";
     chip.className = `x4-chip ${escrow ? "is-ok" : "is-err"}`;
   } catch (err) {
     out.textContent = JSON.stringify({ error: err?.message || String(err) }, null, 2);

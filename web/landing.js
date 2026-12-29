@@ -25,7 +25,7 @@ const I18N = {
     nav_cold: "Cold Signer",
     nav_docs: "Tài liệu",
     nav_cta: "Thêm vào Chrome",
-    hero_kicker: "Bell Wallet v4.7.0 · Modular Quantum Vault OS",
+    hero_kicker: "Bell Wallet v4.7.0: Modular Quantum Vault OS",
     hero_h1_a: "Ví Stellar có khiên bảo vệ,",
     hero_h1_b: "vững trước kỷ nguyên lượng tử.",
     hero_sub: "Tốc độ Standard (G…) cho chi tiêu hằng ngày, kết hợp Quantum Vault OS (C…) dạng module với chữ ký hậu lượng tử ML-DSA-44, 8 plugin Vault OS, Vault Swap nguyên tử và kế thừa không cần niềm tin.",
@@ -37,7 +37,7 @@ const I18N = {
     tel_plugins: "Registry Vault OS",
     tel_2: "Mật mã Hậu Lượng Tử",
     tel_4: "Kiến trúc Bảo mật",
-    vos_tag: "BELL VAULT OS v1.1 · MICRO-KERNEL DẠNG MODULE",
+    vos_tag: "BELL VAULT OS v1.1 - MICRO-KERNEL DẠNG MODULE",
     vos_h2: "Một nhân 33.6 KB. Tám plugin dạng module.",
     vos_lead: "Lắp hoặc tháo plugin Soroban quyền tối thiểu mà không cần đổi địa chỉ ví, từ Escrow AI Agent và trả phí gas bằng USDC tới Money-Pipes tự động và khôi phục xã hội.",
     vp1_t: "Adaptive Policy",
@@ -134,7 +134,7 @@ const I18N = {
     nav_cold: "Cold Signer",
     nav_docs: "Docs",
     nav_cta: "Download Extension",
-    hero_kicker: "Bell Wallet v4.7.0 · Modular Quantum Vault OS",
+    hero_kicker: "Bell Wallet v4.7.0: Modular Quantum Vault OS",
     hero_h1_a: "The Guarded Stellar Wallet,",
     hero_h1_b: "built for the quantum era.",
     hero_sub: "Everyday Standard (G…) speed paired with a modular Quantum Vault OS (C…) enforcing post-quantum ML-DSA-44, 8 Vault OS plugins, atomic Vault Swap, and zero-trust inheritance.",
@@ -146,7 +146,7 @@ const I18N = {
     tel_plugins: "Vault OS Registry",
     tel_2: "Quantum Crypto",
     tel_4: "Security Audit",
-    vos_tag: "BELL VAULT OS v1.1 · MODULAR MICRO-KERNEL",
+    vos_tag: "BELL VAULT OS v1.1 - MODULAR MICRO-KERNEL",
     vos_h2: "One 33.6 KB kernel. Eight modular plugins.",
     vos_lead: "Add or remove least-privilege Soroban plugins without changing your vault address, from AI Agent Escrow and Gasless USDC Paymaster to Reactive Money-Pipes and Social Recovery.",
     vp1_t: "Adaptive Policy",
@@ -240,7 +240,7 @@ const PREVIEWS = {
   vi: {
     checking: {
       addr: "GDGJZJ…HA2J",
-      badge: "HOT · MAINNET / TESTNET",
+      badge: "HOT (MAINNET / TESTNET)",
       badgeClass: "wd-badge std",
       rows: [
         ["Khởi tạo", "12 từ BIP-39 (0 TX)", "tag-ok"],
@@ -250,17 +250,17 @@ const PREVIEWS = {
     },
     vault: {
       addr: "CBWKKM…VLTS",
-      badge: "PQ SHIELD · ML-DSA-44",
+      badge: "PQ SHIELD (ML-DSA-44)",
       badgeClass: "wd-badge",
       rows: [
-        ["Chữ ký hậu lượng tử", "CAP-87 · FIPS 204", "tag-ok"],
+        ["Chữ ký hậu lượng tử", "CAP-87 / FIPS 204", "tag-ok"],
         ["Hạn mức XLM / USDC", "Tách riêng từng tài sản", "tag-blue"],
         ["Khôi phục tất định", "12 từ tìm lại G… & C…", "tag-ok"],
       ],
     },
     coldpq: {
       addr: "CBWKKM…VLTS",
-      badge: "COLD-PQ · ISOLATED",
+      badge: "COLD-PQ (ISOLATED)",
       badgeClass: "wd-badge",
       rows: [
         ["Khóa PQ trên Chrome", "Đã gỡ khỏi trình duyệt", "tag-ok"],
@@ -272,7 +272,7 @@ const PREVIEWS = {
   en: {
     checking: {
       addr: "GDGJZJ…HA2J",
-      badge: "HOT · MAINNET / TESTNET",
+      badge: "HOT (MAINNET / TESTNET)",
       badgeClass: "wd-badge std",
       rows: [
         ["Onboarding", "12-Word BIP-39 (0 TX)", "tag-ok"],
@@ -282,17 +282,17 @@ const PREVIEWS = {
     },
     vault: {
       addr: "CBWKKM…VLTS",
-      badge: "PQ SHIELD · ML-DSA-44",
+      badge: "PQ SHIELD (ML-DSA-44)",
       badgeClass: "wd-badge",
       rows: [
-        ["Post-Quantum Sig", "CAP-87 · FIPS 204", "tag-ok"],
+        ["Post-Quantum Sig", "CAP-87 / FIPS 204", "tag-ok"],
         ["XLM / USDC Caps", "Independent per asset", "tag-blue"],
         ["Deterministic Salt", "12 words recover G… & C…", "tag-ok"],
       ],
     },
     coldpq: {
       addr: "CBWKKM…VLTS",
-      badge: "COLD-PQ · ISOLATED",
+      badge: "COLD-PQ (ISOLATED)",
       badgeClass: "wd-badge",
       rows: [
         ["PQ Key in Chrome", "Removed (public only)", "tag-ok"],
@@ -371,7 +371,7 @@ async function hydrateTelemetry() {
       if (j?.result?.sequence) el("tel-ledger").textContent = `#${j.result.sequence}`;
     } catch {}
   }
-  if (el("tel-x402")) el("tel-x402").textContent = `v${WALLET_VERSION} · Hardened`;
+  if (el("tel-x402")) el("tel-x402").textContent = `v${WALLET_VERSION} (Hardened)`;
 }
 
 // Floating nav scroll state

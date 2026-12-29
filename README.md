@@ -3,7 +3,7 @@
 **Open-source, non-custodial Stellar wallet that pairs everyday Mainnet & Testnet Checking (`G…`) with an opt-in Soroban Protocol 30 Quantum Vault (`C…`). Supports English by default and full Vietnamese, alongside [Bell Vault](https://github.com/JustinX2016/bell-vault).**
 
 - **Product Homepage**: https://bell.astroteam.site/wallet/
-- **Chrome / Brave / Edge Extension (`v4.7.0` MV3, primary app)**: [`extension/`](./extension) · [Download `v4.7.0` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.0-cws.zip)
+- **Chrome / Brave / Edge Extension (`v4.7.0` MV3, primary app)**: [`extension/`](./extension) | [Download `v4.7.0` CWS `.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.0-cws.zip)
 - **Bell Legacy Heir Claim Portal**: https://bell.astroteam.site/wallet/claim.html
 - **Bell Agent Wallet (`x402` / MCP Sub-Card Toolkit)**: [`packages/bell-agent-mcp/`](./packages/bell-agent-mcp)
 - **0-Gas Passkey Signer Bridge (FIDO2 P-256 + WebCrypto PoP)**: https://bell.astroteam.site/wallet/p.html
@@ -55,8 +55,8 @@ flowchart LR
   DUR["Duress Key / Decoy PIN"] --> FRZ["Freeze Vault (ML-DSA-44 Required to Unlock)"]
   FRZ -.->|"Blocks All Outflows"| EXEC
 ```
-- **Documentation**: https://bell.astroteam.site/wallet/docs/ · [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) · [`docs/PRIVACY.md`](./docs/PRIVACY.md) · [`docs/CHROME_WEB_STORE_LISTING.md`](./docs/CHROME_WEB_STORE_LISTING.md) · [`docs/DORAHACKS_SUBMISSION.md`](./docs/DORAHACKS_SUBMISSION.md)
-- **SEP-55 Provenance & CI**: [`release.yml`](./.github/workflows/release.yml) · [`build-apps.yml`](./.github/workflows/build-apps.yml)
+- **Documentation**: https://bell.astroteam.site/wallet/docs/ | [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) | [`docs/PRIVACY.md`](./docs/PRIVACY.md) | [`docs/CHROME_WEB_STORE_LISTING.md`](./docs/CHROME_WEB_STORE_LISTING.md) | [`docs/DORAHACKS_SUBMISSION.md`](./docs/DORAHACKS_SUBMISSION.md)
+- **SEP-55 Provenance & CI**: [`release.yml`](./.github/workflows/release.yml) | [`build-apps.yml`](./.github/workflows/build-apps.yml)
 
 ---
 
@@ -81,7 +81,7 @@ flowchart LR
 
 ## v4.0.1 Security Patch (2026-12-26, shipped on-chain in `v4.1.0`)
 
-Defensive hardening from a 4-agent adversarial audit (contracts · key storage & WebAuthn · MV3 IPC/dApp approval · relayer).
+Defensive hardening from a 4-agent adversarial audit (contracts, key storage & WebAuthn, MV3 IPC/dApp approval, relayer).
 
 **Smart contract (`contracts/bell_wallet`) patched (`cargo test --workspace` = 17/17 PASS at the time, now 60/60 PASS):**
 - `__check_auth` rejects Passkey signatures under 2-of-3 (`MultisigRequired`) **and** applies the on-chain daily limit + untrusted cap to any token `transfer` / `transfer_from` context (`UnauthorizedTransfer`).
@@ -110,7 +110,7 @@ Defensive hardening from a 4-agent adversarial audit (contracts · key storage &
 - x402: in-flight hash marking (no TOCTOU), every redeemed hash persisted (no 500-entry slice), 1.0 XLM base fee.
 
 > [!IMPORTANT]
-> **On-chain status (2026-12-28 · `v4.7.0` + Vault OS `v1.1.0` hardened)**:
+> **On-chain status (2026-12-28, `v4.7.0` + Vault OS `v1.1.0` hardened)**:
 > - Reference `bell_wallet` vault [`CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS`](https://stellar.expert/explorer/testnet/contract/CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS) (`wasm b13a65f8…`, workspace build `64,312 B` / `65,536 B` Soroban limit).
 > - Vault OS v1.1.0 hardened kernel [`CBIJR25ECCD3QXLBXW34I4BRYMPTAHSOLG46QGBWRWWAYVYV2IHDD72U`](https://stellar.expert/explorer/testnet/contract/CBIJR25ECCD3QXLBXW34I4BRYMPTAHSOLG46QGBWRWWAYVYV2IHDD72U) (`33,576 B`) + Registry [`CCP6DIEIX6FMFJAMUTHHWNMZAAZ7HXLWUVI3NYXS7YA6MRWQ7VMBGVPD`](https://stellar.expert/explorer/testnet/contract/CCP6DIEIX6FMFJAMUTHHWNMZAAZ7HXLWUVI3NYXS7YA6MRWQ7VMBGVPD) (`5,476 B`).
 > - Swap router [`CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR`](https://stellar.expert/explorer/testnet/contract/CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR) (`wasm 7e7d9832…`).
@@ -155,7 +155,7 @@ node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs
 - **Deposits could never reach the chain (P0)**: the popup reached the signing step with an empty `ownerSecret` (the service worker sanitizes secrets out of payloads, and `syncBackgroundSession` rewrote a missing one as `""`), so `Keypair.fromSecret("")` threw and a deposit silently died before broadcast. Signing now goes through one `ownerKeypair()` helper: use `state.ownerSecret` when present, else request the active wallet's key from the service worker over a new popup-gated `EXT_GET_SESSION_SECRET` message (the same `isTrustedExtensionSender` check as `EXT_GET_SIGNING_SECRET`, one wallet only, never logged, never written to `chrome.storage`), else fall back to the existing passcode unlock. Activation, deposit and the related vault actions all sign through it.
 - **Deposits are reviewed exactly like sends**: `depositToVaultFlow` is gated by `authorizeTx` with `requirePasscode: !state.ownerSecret`, so a missing secret opens the passcode modal instead of failing with a cryptic toast.
 - **The in-RAM session secret is no longer clobbered**: the service worker keeps its secret when an incoming wallet payload carries none, and the popup omits `ownerSecret` instead of sending `""`; clearing happens only on explicit lock/logout. dApp signing therefore still works after a `refreshAll`.
-- **"+ Deposit" no longer deploys an empty vault**: with no vault, activation runs with an initial deposit defaulting to `min(25 XLM, spendable above the 2 XLM reserve)`. If that lands under `1 XLM`, it stops early with an error naming the reserve and minimum funding needed. The toast reports what actually happened (`Quantum Vault activated · deposited 25 XLM from Checking`, or an explicit "empty vault" note when nothing moved).
+- **"+ Deposit" no longer deploys an empty vault**: with no vault, activation runs with an initial deposit defaulting to `min(25 XLM, spendable above the 2 XLM reserve)`. If that lands under `1 XLM`, it stops early with an error naming the reserve and minimum funding needed. The toast reports what actually happened (`Quantum Vault activated: deposited 25 XLM from Checking`, or an explicit "empty vault" note when nothing moved).
 - **The deposit card stays usable if simulation fails**: an RPC hiccup in `status()` no longer hides the deposit card. It still renders (balances marked unavailable) with `+ Deposit` disabled and a retry hint, or the Activate button when no vault exists.
 - **One reserve constant, clearer errors**: a single `2 XLM` reserve (`popup.js: VAULT_DEPOSIT_RESERVE_XLM`) drives availability math, the amount modal's max, and validation. That removes the old `checking.xlm - 1` off-by-one bug, prefills are never `0`, and "no vault yet" no longer prints the misleading "No active Checking account." A missing key now surfaces through `ownerKeypair()`: either the passcode modal, or "No local signing key. Restore your 12-word phrase or .bellkey.json backup first."
 
@@ -178,7 +178,7 @@ node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs
 
 ---
 
-## Live Testnet Reference Deployment (`v4.5.0` · 2026-12-28)
+## Live Testnet Reference Deployment (`v4.5.0`, 2026-12-28)
 
 - **Contract ID**: [`CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2`](https://stellar.expert/explorer/testnet/contract/CBNOZRBHA7FGQ65NXHD3LZ533AKF362KU5FFERJKDFZGIP7DCB7VDJW2) (deterministic salt + 1-TX `init_shielded`)
 - **Wasm Hash (SHA-256)**: `79bcb8d93d556d3eec24a19531df73203d4a1798d87de9f7755f55957a96ecf7` (`59,021 bytes`, `stellar-cli 30.1.0`)

@@ -124,15 +124,15 @@ const I18N = {
     nav_cold: "Cold Signer",
     nav_docs: "Tài liệu",
     nav_cta: "Tải Extension",
-    ps_kicker: "BELL VAULT OS · SỔ ĐĂNG KÝ MODULE ON-CHAIN",
+    ps_kicker: "BELL VAULT OS - SỔ ĐĂNG KÝ MODULE ON-CHAIN",
     ps_h1: "Chợ Plugin cho Tài Khoản Stellar Dạng Module",
     ps_sub: "Đọc trực tiếp từ BellModuleRegistry trên Stellar Testnet. Mọi plugin đều giới hạn quyền tối thiểu, kiểm thử nội bộ và tháo lắp không cần đổi địa chỉ ví.",
     ps_kpi_reg: "Hợp đồng Registry",
     ps_kpi_count: "Plugin đã đăng ký",
     ps_kpi_abi: "ABI / Mạng",
-    ps_kpi_abi_v: "ABI v1 · Protocol 30",
+    ps_kpi_abi_v: "ABI v1 (Protocol 30)",
     ps_kpi_kernel: "Micro-Kernel",
-    ps_sync_init: "Đang tải từ snapshot xác thực · Đang đồng bộ RPC…",
+    ps_sync_init: "Đang tải từ snapshot xác thực, đang đồng bộ RPC…",
     ps_btn_refresh: "Làm mới Registry",
     ps_btn_connect: "Kết nối Extension",
     ps_f_all: "Tất cả",
@@ -167,15 +167,15 @@ const I18N = {
     nav_cold: "Cold Signer",
     nav_docs: "Docs",
     nav_cta: "Download Extension",
-    ps_kicker: "BELL VAULT OS · ON-CHAIN MODULE REGISTRY",
+    ps_kicker: "BELL VAULT OS - ON-CHAIN MODULE REGISTRY",
     ps_h1: "Plugin Store for Modular Stellar Accounts",
     ps_sub: "Read-only view of BellModuleRegistry on Stellar Testnet. Every plugin is capability-scoped, internally tested, and hot-swappable without replacing your vault address.",
     ps_kpi_reg: "Registry Contract",
     ps_kpi_count: "Registered Modules",
     ps_kpi_abi: "ABI / Network",
-    ps_kpi_abi_v: "ABI v1 · Protocol 30",
+    ps_kpi_abi_v: "ABI v1 (Protocol 30)",
     ps_kpi_kernel: "Micro-Kernel",
-    ps_sync_init: "Hydrated from verified snapshot · Syncing RPC…",
+    ps_sync_init: "Hydrated from verified snapshot, syncing RPC…",
     ps_btn_refresh: "Refresh Registry",
     ps_btn_connect: "Connect Extension",
     ps_f_all: "All",
@@ -426,7 +426,7 @@ function renderGrid() {
     h3.textContent = meta.name;
     const idSub = document.createElement("span");
     idSub.className = "ps-card-id";
-    idSub.textContent = `${p.id} · v${p.version} · ${meta.wasmSize || "on-chain"}`;
+    idSub.textContent = `${p.id} v${p.version} (${meta.wasmSize || "on-chain"})`;
     tWrap.append(h3, idSub);
     const pill = document.createElement("span");
     pill.className = `ps-tier ${ti.cls}`;
@@ -523,8 +523,8 @@ async function syncLiveRegistry() {
       // Put latest audited entries first (v2 before v1)
       plugins.sort((a, b) => (b.version - a.version) || a.id.localeCompare(b.id));
       statusEl.textContent = lang === "vi"
-        ? `Trực tiếp từ Soroban Testnet · ${plugins.length} plugin xác thực`
-        : `Live from Soroban Testnet · ${plugins.length} verified entries`;
+        ? `Trực tiếp từ Soroban Testnet (${plugins.length} plugin xác thực)`
+        : `Live from Soroban Testnet (${plugins.length} verified entries)`;
       statusEl.className = "ps-chip is-ok";
       renderGrid();
       renderInspector();

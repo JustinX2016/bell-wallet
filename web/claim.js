@@ -43,13 +43,13 @@ const CK_I18N = {
     ck_nav_ext: "Extension",
     ck_ext_wait: "Chưa cài Extension",
     ck_ext_on: "Extension đã sẵn sàng",
-    ck_eyebrow: "BELL LEGACY · CỔNG NHẬN THỪA KẾ",
+    ck_eyebrow: "BELL LEGACY - CỔNG NHẬN THỪA KẾ",
     ck_h1: "Nhận tài sản thừa kế",
     ck_sub: "Thả file .claimkit.json, kết nối Bell Wallet Extension và xác minh bằng chứng Merkle trực tiếp trên hợp đồng Stellar. Mọi thao tác chạy ngay trong trình duyệt của bạn.",
     ck_st1: "Tải ClaimKit",
     ck_st2: "Kết nối Extension",
     ck_st3: "Xác minh & Nhận",
-    ck_s1_h: "1 · Tải ClaimKit (.claimkit.json)",
+    ck_s1_h: "1. Tải ClaimKit (.claimkit.json)",
     ck_s1_chip: "OFFLINE",
     ck_s1_p: "Hỗ trợ gói thường và gói mã hóa mật khẩu (bell-claimkit-enc-v1). File không bao giờ rời khỏi thiết bị của bạn.",
     ck_drop_t: "Thả file .claimkit.json vào đây",
@@ -58,18 +58,18 @@ const CK_I18N = {
     ck_pass_ph: "Nhập mật khẩu (tối thiểu 6 ký tự)",
     ck_btn_decrypt: "Giải mã ClaimKit",
     ck_heir_sel_lbl: "Chọn người thừa kế",
-    ck_s2_h: "2 · Kết nối ví của bạn",
+    ck_s2_h: "2. Kết nối ví của bạn",
     ck_badge_notconn: "CHƯA KẾT NỐI",
     ck_badge_conn: "ĐÃ KẾT NỐI",
     ck_s2_p: "Kết nối Bell Wallet Extension để xác minh địa chỉ thừa kế và ký giao dịch an toàn không cần nhập khóa bí mật.",
     ck_ext_card_t: "Bell Wallet Extension",
-    ck_ext_card_s: "Khuyên dùng · Kết nối & ký 1 chạm",
+    ck_ext_card_s: "Khuyên dùng: Kết nối & ký 1 chạm",
     ck_btn_ext: "Kết nối Extension",
     ck_btn_install: "Tải Extension (.zip)",
     ck_adv_sk: "Tùy chọn khẩn cấp: Nhập khóa bí mật người thừa kế (S… chỉ giữ trong RAM)",
     ck_sk_lbl: "Khóa bí mật trực tiếp (S…, tự xóa khi đóng trang)",
     ck_sk_warn: "Không có khóa nào được lưu hay gửi tới máy chủ.",
-    ck_s3_h: "3 · Xác minh & nhận thừa kế",
+    ck_s3_h: "3. Xác minh & nhận thừa kế",
     ck_lbl_vault: "Hợp đồng Vault",
     ck_lbl_proof: "Bằng chứng Merkle",
     ck_lbl_balances: "Số dư trong két",
@@ -90,13 +90,13 @@ const CK_I18N = {
     ck_nav_ext: "Extension",
     ck_ext_wait: "No Extension",
     ck_ext_on: "Extension Ready",
-    ck_eyebrow: "BELL LEGACY · HEIR CLAIM PORTAL",
+    ck_eyebrow: "BELL LEGACY - HEIR CLAIM PORTAL",
     ck_h1: "Claim your inheritance",
     ck_sub: "Drop your .claimkit.json file, connect Bell Wallet Extension, and verify your Merkle proof directly against the Stellar contract. Everything runs locally in your browser.",
     ck_st1: "Load ClaimKit",
     ck_st2: "Connect Extension",
     ck_st3: "Verify & Claim",
-    ck_s1_h: "1 · Load ClaimKit (.claimkit.json)",
+    ck_s1_h: "1. Load ClaimKit (.claimkit.json)",
     ck_s1_chip: "OFFLINE",
     ck_s1_p: "Supports plaintext and passphrase-encrypted bundles (bell-claimkit-enc-v1). Your file never leaves this device.",
     ck_drop_t: "Drop .claimkit.json here",
@@ -105,18 +105,18 @@ const CK_I18N = {
     ck_pass_ph: "Enter passphrase (min 6 chars)",
     ck_btn_decrypt: "Decrypt ClaimKit",
     ck_heir_sel_lbl: "Select Heir Entry",
-    ck_s2_h: "2 · Connect your wallet",
+    ck_s2_h: "2. Connect your wallet",
     ck_badge_notconn: "NOT CONNECTED",
     ck_badge_conn: "CONNECTED",
     ck_s2_p: "Connect Bell Wallet Extension to verify your heir address and sign transactions safely without typing private keys.",
     ck_ext_card_t: "Bell Wallet Extension",
-    ck_ext_card_s: "Recommended · One-click address & signing",
+    ck_ext_card_s: "Recommended: One-click address & signing",
     ck_btn_ext: "Connect Extension",
     ck_btn_install: "Download (.zip)",
     ck_adv_sk: "Emergency option: Use heir secret key (S…) in RAM only",
     ck_sk_lbl: "Direct Heir Secret (S…, cleared on page close)",
     ck_sk_warn: "No keys are stored or sent to any server.",
-    ck_s3_h: "3 · Verify & claim",
+    ck_s3_h: "3. Verify & claim",
     ck_lbl_vault: "Vault Contract",
     ck_lbl_proof: "Merkle Proof",
     ck_lbl_balances: "Vault Balances",
@@ -298,7 +298,7 @@ async function submitWithSigner(ops, label) {
     await sleep(1500);
     const got = await server.getTransaction(sent.hash);
     if (got.status === "SUCCESS") {
-      logLine(`✓ ${label} (${sent.hash.slice(0, 10)}…${sent.hash.slice(-6)}) · ${getExplorerBase()}/tx/${sent.hash}`);
+      logLine(`✓ ${label} (${sent.hash.slice(0, 10)}…${sent.hash.slice(-6)}) | ${getExplorerBase()}/tx/${sent.hash}`);
       return got;
     }
     if (got.status === "FAILED") throw new Error(`Transaction failed on-chain (${sent.hash})`);
@@ -457,7 +457,7 @@ async function verifyAndRefresh() {
   if (vaultEl) vaultEl.textContent = state.vaultId ? `${state.vaultId.slice(0, 8)}…${state.vaultId.slice(-6)}` : "—";
   if (entry && shareEl) {
     const bps = Number(entry.share_bps ?? entry.shareBps ?? 0);
-    shareEl.textContent = `${entry.label ? `${entry.label} · ` : ""}${(bps / 100).toFixed(2)}% (${bps} bps)`;
+    shareEl.textContent = `${entry.label ? `${entry.label}: ` : ""}${(bps / 100).toFixed(2)}% (${bps} bps)`;
   }
 
   state.proofValid = false;
@@ -495,7 +495,7 @@ async function verifyAndRefresh() {
       phaseEl.className = st.frozen || st.duress ? "ck-chip frozen" : phaseIdx >= PHASE_CLAIMABLE ? "ck-chip ok" : "ck-chip shield";
     }
     if (balEl) {
-      balEl.textContent = `XLM: ${fmtXlm(st.balance_xlm)} · USDC: ${fmtXlm(st.balance_primary ?? st.balance ?? 0)} · Yield: ${fmtXlm(st.yield_deployed ?? 0)}`;
+      balEl.textContent = `XLM: ${fmtXlm(st.balance_xlm)}, USDC: ${fmtXlm(st.balance_primary ?? st.balance ?? 0)}, Yield: ${fmtXlm(st.yield_deployed ?? 0)}`;
     }
 
     const onChainRoot = st.heir_root ? toHex(new Uint8Array(st.heir_root)) : "";

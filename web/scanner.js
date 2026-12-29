@@ -28,7 +28,7 @@ const I18N = {
     nav_cold: "Cold Signer",
     nav_docs: "Tài liệu",
     nav_cta: "Thêm vào Chrome",
-    sc_kicker: "KIỂM TOÁN ON-CHAIN CHỈ ĐỌC · KHÔNG CẦN KHOÁ BÍ MẬT",
+    sc_kicker: "KIỂM TOÁN ON-CHAIN CHỈ ĐỌC (KHÔNG CẦN KHOÁ BÍ MẬT)",
     sc_h1: "Quét Sức Khoẻ & Độ Sẵn Sàng Hậu Lượng Tử",
     sc_sub: "Dán bất kỳ địa chỉ Stellar (G…) hoặc két Soroban (C…) để chấm điểm bảo mật hậu lượng tử, hạn mức chi tiêu, khôi phục và an toàn AI Agent trực tiếp từ RPC.",
     sc_addr_ph: "Nhập địa chỉ Stellar G… hoặc Soroban C…",
@@ -60,7 +60,7 @@ const I18N = {
     nav_cold: "Cold Signer",
     nav_docs: "Docs",
     nav_cta: "Add to Chrome",
-    sc_kicker: "READ-ONLY ON-CHAIN AUDIT · ZERO KEYS REQUIRED",
+    sc_kicker: "READ-ONLY ON-CHAIN AUDIT (ZERO KEYS REQUIRED)",
     sc_h1: "Quantum-Readiness & Wallet Health Scanner",
     sc_sub: "Paste any Stellar address (G…) or Soroban vault (C…) to evaluate post-quantum safety, spending guards, recovery coverage, and AI agent exposure directly against live RPC.",
     sc_addr_ph: "Enter Stellar G… or Soroban C… address",
@@ -100,11 +100,11 @@ const clamp = (n) => Math.max(0, Math.min(100, Math.round(n)));
 const shortAddr = (a) => (a && a.length > 16 ? `${a.slice(0, 7)}…${a.slice(-5)}` : a || "—");
 
 function gradeFor(score) {
-  if (score >= 90) return { label: "GRADE A+ · QUANTUM HARDENED", cls: "is-good", color: "var(--ok)" };
-  if (score >= 75) return { label: "GRADE A · GUARDED", cls: "is-good", color: "var(--ok)" };
-  if (score >= 55) return { label: "GRADE B · MODERATE", cls: "is-warn", color: "var(--warn)" };
-  if (score >= 35) return { label: "GRADE C · BASIC HOT KEY", cls: "is-warn", color: "var(--warn)" };
-  return { label: "GRADE D · QUANTUM EXPOSED", cls: "is-bad", color: "var(--danger)" };
+  if (score >= 90) return { label: "GRADE A+: QUANTUM HARDENED", cls: "is-good", color: "var(--ok)" };
+  if (score >= 75) return { label: "GRADE A: GUARDED", cls: "is-good", color: "var(--ok)" };
+  if (score >= 55) return { label: "GRADE B: MODERATE", cls: "is-warn", color: "var(--warn)" };
+  if (score >= 35) return { label: "GRADE C: BASIC HOT KEY", cls: "is-warn", color: "var(--warn)" };
+  return { label: "GRADE D: QUANTUM EXPOSED", cls: "is-bad", color: "var(--danger)" };
 }
 
 function addFinding(list, status, titleEn, titleVi, descEn, descVi) {
@@ -151,8 +151,8 @@ async function scanClassicAccount(addr, netId) {
   addFinding(
     findings,
     "pass",
-    `Active Account · ${Number(xlmBal).toFixed(2)} XLM`,
-    `Tài khoản đang hoạt động · ${Number(xlmBal).toFixed(2)} XLM`,
+    `Active Account (${Number(xlmBal).toFixed(2)} XLM)`,
+    `Tài khoản đang hoạt động (${Number(xlmBal).toFixed(2)} XLM)`,
     `Detected ${trustlines} asset trustline(s) on Stellar ${netId}.`,
     `Phát hiện ${trustlines} trustline tài sản trên Stellar ${netId}.`,
   );
@@ -272,7 +272,7 @@ function renderReport(rep) {
   gp.textContent = g.label;
   gp.className = `sc-grade ${g.cls}`;
   el("sc-target-type").textContent = lang === "vi" ? rep.kindVi : rep.kind;
-  el("sc-target-addr").textContent = `${shortAddr(rep.addr)} · ${rep.netId.toUpperCase()}`;
+  el("sc-target-addr").textContent = `${shortAddr(rep.addr)} (${rep.netId.toUpperCase()})`;
   el("sc-explorer-link").href = rep.explorerUrl;
 
   const pHost = el("sc-pillars");
@@ -320,7 +320,7 @@ function renderReport(rep) {
     li.append(txt, badge);
     fHost.appendChild(li);
   }
-  el("sc-summary-chip").textContent = `${passCnt} PASS · ${warnCnt} WARN · ${riskCnt} RISK`;
+  el("sc-summary-chip").textContent = `${passCnt} PASS, ${warnCnt} WARN, ${riskCnt} RISK`;
 }
 
 async function runScan() {
@@ -337,7 +337,7 @@ async function runScan() {
   try {
     const rep = addr.startsWith("G") ? await scanClassicAccount(addr, netId) : await scanContractVault(addr, netId);
     renderReport(rep);
-    st.textContent = lang === "vi" ? `Hoàn tất kiểm toán · Điểm: ${rep.score}/100` : `Scan complete · Health Score: ${rep.score}/100`;
+    st.textContent = lang === "vi" ? `Hoàn tất kiểm toán, Điểm: ${rep.score}/100` : `Scan complete, Health Score: ${rep.score}/100`;
     st.className = "sc-status is-ok";
   } catch (err) {
     st.textContent = lang === "vi" ? `Lỗi quét: ${err?.message || err}` : `Scan error: ${err?.message || err}`;

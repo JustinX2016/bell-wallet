@@ -39,7 +39,7 @@ const ACTION_NAMES = {
 const I18N = {
   vi: {
     cs_sub: "Chế độ phần cứng hậu lượng tử ngoại tuyến",
-    cs_offline_badge: "NGOẠI TUYẾN · connect-src 'none'",
+    cs_offline_badge: "NGOẠI TUYẾN: connect-src 'none'",
     cs_h1: "Biến điện thoại cũ thành Ví Lạnh Hậu Lượng Tử $0",
     cs_lead: "Chạy trong sandbox trình duyệt cấm hoàn toàn kết nối mạng. Tạo khóa ML-DSA-44 & P-256 trong RAM, kiểm tra yêu cầu Vault OS và xuất chuỗi mã QR động đầy đủ.",
     cs_keys_h: "1. Kho khóa ngoại tuyến (Chỉ lưu trong RAM)",
@@ -69,7 +69,7 @@ const I18N = {
   },
   en: {
     cs_sub: "Air-Gapped Post-Quantum Hardware Mode",
-    cs_offline_badge: "OFFLINE · connect-src 'none'",
+    cs_offline_badge: "OFFLINE: connect-src 'none'",
     cs_h1: "Turn any phone into a $0 Quantum Cold Signer",
     cs_lead: "Strict browser-enforced offline sandbox (zero network access). Generate ML-DSA-44 and P-256 keys in RAM, review Vault OS requests, and export full animated QR signatures.",
     cs_keys_h: "1. Offline Key Vault (RAM Only)",
@@ -319,8 +319,8 @@ el("btn-cs-review")?.addEventListener("click", () => {
     const p = parseAndValidateRequest();
     if (box) {
       box.textContent = p.mode === "p256-raw-tag1"
-        ? `REVIEW · P-256 Tag 0x01 · ${p.network.toUpperCase()} · Vault ${p.vaultId.slice(0, 6)}…${p.vaultId.slice(-6)} · digest ${p.digestHex.slice(0, 16)}…`
-        : `REVIEW · ML-DSA-44 · ${p.network.toUpperCase()} · Vault ${p.vaultId.slice(0, 6)}…${p.vaultId.slice(-6)} · ${p.actionLabel} (#${p.action}) · nonce ${p.nonce.toString()}${p.payloadHex ? ` · payload ${p.payloadHex.length / 2}B` : ""}`;
+        ? `REVIEW P-256 Tag 0x01 | ${p.network.toUpperCase()} | Vault ${p.vaultId.slice(0, 6)}…${p.vaultId.slice(-6)} | digest ${p.digestHex.slice(0, 16)}…`
+        : `REVIEW ML-DSA-44 | ${p.network.toUpperCase()} | Vault ${p.vaultId.slice(0, 6)}…${p.vaultId.slice(-6)} | ${p.actionLabel} (#${p.action}) | nonce ${p.nonce.toString()}${p.payloadHex ? ` | payload ${p.payloadHex.length / 2}B` : ""}`;
       box.classList.remove("hidden");
     }
   } catch (err) {
@@ -375,7 +375,7 @@ el("btn-cs-sign")?.addEventListener("click", async () => {
 
     const rev = el("cs-review-box");
     if (rev) {
-      rev.textContent = `Signed ${outObj.protocol} (${parsed.network}) for ${parsed.vaultId.slice(0, 6)}…${parsed.vaultId.slice(-6)} · SHA-256 ${envelopeHashHex.slice(0, 16)}…`;
+      rev.textContent = `Signed ${outObj.protocol} (${parsed.network}) for ${parsed.vaultId.slice(0, 6)}…${parsed.vaultId.slice(-6)} (SHA-256 ${envelopeHashHex.slice(0, 16)}…)`;
       rev.classList.remove("hidden");
     }
 
