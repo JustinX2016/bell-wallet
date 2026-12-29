@@ -2726,3 +2726,360 @@ h1, h2, h3, h4, button, input, select, textarea,
 #vos-cs-in:focus {
   border-color: var(--border-accent);
 }
+
+/* ==========================================================================
+   design-standards.md Enforcement Layer (Unified Inter, Flat Restraint,
+   Concentric 4px-Grid Radii & Spacing, Clear Typographic Hierarchy)
+   ========================================================================== */
+
+html, body {
+  --font-display: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+}
+
+/* Rule #25: 100% unified Inter typography with tabular figures for numbers */
+*, *::before, *::after,
+h1, h2, h3, h4, button, input, select, textarea,
+code, pre, .mono, .pill, .tag, .badge, .net-pill, .act-amt, .act-src, .act-cp, .act-hash, .act-link, .addr, .limit-val, .route-tag {
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
+}
+.tabular, .bal-num, .bal-int, .bal-dec, .tok-right strong, .tok-right small, .act-amt, .act-sub-time, .limit-val {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rule #17 & #20: Remove decorative blue-purple glows & heavy inset sheens */
+.hero-bal::before {
+  display: none;
+}
+.net-banner-dot,
+.status-dot,
+.status-dot.frozen,
+.tok-vault-badge {
+  box-shadow: none;
+  animation: none;
+}
+.topbar {
+  background: var(--bg);
+  padding: 8px 16px 4px;
+}
+.viewport {
+  padding: 4px 16px 88px;
+}
+
+/* Rule #1–#4: Concentric radii on 4px grid; stop turning every control into a pill */
+.pill-btn,
+.btn,
+.settings-close-btn,
+.act-chip,
+.act-link,
+.net-pill,
+.acc-btn,
+.wv-opt {
+  border-radius: var(--r-sm);
+}
+.act-src,
+.act-src.is-vault,
+.vos-cap-chip,
+.vos-audit-pill,
+.tag,
+.badge {
+  border-radius: var(--r-xs);
+}
+.net-banner {
+  height: 32px;
+  margin: 4px 0 16px;
+  padding: 0 12px;
+  gap: 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-accent);
+  background: var(--accent-soft);
+}
+.net-banner.is-mainnet {
+  border-color: var(--ok-border);
+  background: var(--ok-soft);
+}
+.wv-seg {
+  border-radius: var(--r-md);
+  padding: 4px;
+  gap: 4px;
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.wv-opt {
+  border-radius: var(--r-sm);
+  padding: 8px;
+}
+.quick-grid {
+  gap: 8px;
+  margin: 4px 0 16px;
+}
+.q-act {
+  height: 60px;
+  gap: 4px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-1);
+}
+.q-act.is-primary:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.q-act.is-primary:not(:disabled) .q-lbl,
+.q-act.is-primary:not(:disabled) .ico {
+  color: #ffffff;
+}
+.q-act.is-primary:hover:not(:disabled) {
+  background: var(--accent-hi);
+  border-color: var(--accent-hi);
+}
+
+/* Home token rows: flat clean cards, 4px grid spacing, clear numeric hierarchy */
+.bucket-assets {
+  gap: 8px;
+}
+.bucket-asset-row,
+.bucket-card.is-vault .bucket-asset-row {
+  padding: 12px 16px;
+  gap: 12px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-1);
+}
+.bucket-card.is-vault .bucket-asset-row {
+  border-color: rgba(43, 119, 255, 0.24);
+}
+.bucket-asset-row:hover,
+.bucket-card.is-vault .bucket-asset-row:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+.tok-left {
+  gap: 12px;
+}
+.tok-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+.tok-right strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.limit-wrap,
+.vault-notice {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* Activity feed: clean cards, zero duplicate clutter, zero middle dots, crisp hierarchy */
+#v-activity .view-head {
+  margin-bottom: 12px;
+}
+#v-activity .view-title {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.act-controls {
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.act-chip {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: var(--r-sm);
+}
+.act-list {
+  gap: 8px;
+}
+.act-day {
+  padding: 12px 4px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.act-item {
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+.act-item:first-child {
+  border-top: 1px solid var(--border);
+}
+.act-meta {
+  gap: 4px;
+}
+/* Ensure Settings & Activity titles stand out over weight-500 row labels */
+.act-meta strong {
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+/* Specificity override: beat .act-meta small { display: block } */
+.act-meta > strong,
+.menu-pill .menu-copy > strong,
+.tok-meta > .tok-name {
+  font-weight: 500;
+}
+.act-meta small.act-sub-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-3);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.net-pill {
+  border-radius: var(--r-xs);
+  box-shadow: none;
+}
+.act-sub-cp,
+.act-sub-pair {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.act-sub-pair {
+  color: var(--text-2);
+}
+.act-sub-time {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.act-hash-ext {
+  flex-shrink: 0;
+  padding: 0 2px;
+}
+.act-amt {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.act-item.is-in .act-amt {
+  color: var(--ok);
+}
+.act-src.is-vault {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* Settings: clean monochrome icons (Rule #18), flat rows (Rule #19–#20), 4px grid */
+#v-settings .view-title {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-bottom: 16px;
+}
+.menu-pills {
+  gap: 8px;
+}
+.menu-pill {
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+.menu-pill .menu-ico,
+.menu-pill .menu-ico.is-accent,
+.menu-pill .menu-ico.is-ok-ico,
+.menu-pill .menu-ico.is-warn-ico {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-xs);
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+}
+.menu-pill .menu-ico.is-brand-ico {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-xs);
+  border: 0;
+  background: transparent;
+}
+.menu-pill .menu-copy strong {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+.menu-divider {
+  margin: 8px 4px;
+}
+.menu-prefs-box {
+  margin-top: 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.menu-about-pill {
+  margin-top: 12px;
+}
+.settings-close-bar {
+  padding: 12px 16px 16px;
+  background: var(--bg);
+}
+.settings-close-btn {
+  min-height: 44px;
+  border-radius: var(--r-sm);
+  box-shadow: none;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+/* Vault OS items & cards: concentric radii & clean borders */
+#vos-installed-list .vos-item,
+#vos-catalog-list .vos-item,
+#vos-pending-list .vos-item {
+  padding: 12px;
+  gap: 8px;
+  border-radius: var(--r-md);
+  background: var(--slab);
+  border: 1px solid var(--border);
+}
+.card {
+  padding: 16px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-1);
+}
+.dock {
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+.dock-btn {
+  border-radius: var(--r-sm);
+}
+.dock-btn.active {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--border-accent);
+}

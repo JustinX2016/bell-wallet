@@ -916,6 +916,13 @@ function horizonAssetLabel(entry) {
   return entry.asset_type === "native" ? "XLM" : (entry.asset_code || "ASSET");
 }
 
+function compactAmt(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  if (n >= 1) return n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+  return n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 6 });
+}
+
 function mapHorizonOp(op, ownerPub, walletId = "") {
   const hash = op.transaction_hash || "";
   const createdAt = op.created_at || "";
@@ -926,11 +933,10 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
   if (type === "payment") {
     const asset = op.asset_type === "native" ? "XLM" : (op.asset_code || "ASSET");
     const isSend = op.from === ownerPub;
-    const amt = Number(op.amount || 0);
     return {
       source: "checking",
       type,
-      title: `${isSend ? "Sent" : "Received"} ${amt.toFixed(2)} ${asset}`,
+      title: isSend ? "Send" : "Receive",
       hash,
       amount: op.amount || "",
       asset,
@@ -944,12 +950,12 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
   if (type === "path_payment_strict_send" || type === "path_payment_strict_receive") {
     const srcAsset = op.source_asset_type === "native" ? "XLM" : (op.source_asset_code || "ASSET");
     const dstAsset = op.asset_type === "native" ? "XLM" : (op.asset_code || "ASSET");
-    const amtIn = Number(op.source_amount || 0);
-    const amtOut = Number(op.amount || 0);
+    const amtInTxt = compactAmt(op.source_amount);
     return {
       source: "checking",
       type: "swap",
-      title: `DEX Swap ${amtIn.toFixed(2)} ${srcAsset} -> ${amtOut.toFixed(2)} ${dstAsset}`,
+      title: "DEX Swap",
+      swapFrom: amtInTxt ? `${amtInTxt} ${srcAsset}` : srcAsset,
       hash,
       amount: op.amount || "",
       asset: dstAsset,
@@ -962,11 +968,10 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
   }
   if (type === "create_account") {
     const isOut = op.funder === ownerPub;
-    const amt = Number(op.starting_balance || 0);
     return {
       source: "checking",
       type,
-      title: isOut ? `Funded Account (${amt.toFixed(2)} XLM)` : `Account Funded (+${amt.toFixed(2)} XLM)`,
+      title: isOut ? "Fund Account" : "Account Funded",
       hash,
       amount: op.starting_balance || "",
       asset: "XLM",
@@ -981,7 +986,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
     return {
       source: "checking",
       type,
-      title: `Enabled ${op.asset_code || "Asset"} Trustline`,
+      title: `Enable ${op.asset_code || "Asset"} Trustline`,
       hash,
       amount: "",
       asset: op.asset_code || "",
@@ -1002,6 +1007,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
         : "Quantum Vault Call";
     let amount = "";
     let asset = "";
+    let swapFrom = "";
     let direction = "contract";
     let counterparty = "";
 
@@ -1018,53 +1024,49 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
     if (outLeg && inLeg && horizonAssetLabel(outLeg) !== horizonAssetLabel(inLeg)) {
       const outAsset = horizonAssetLabel(outLeg);
       const inAsset = horizonAssetLabel(inLeg);
-      const outAmt = Number(outLeg.amount || 0).toFixed(2);
-      const inAmt = Number(inLeg.amount || 0).toFixed(2);
+      const outAmtTxt = compactAmt(outLeg.amount);
       evType = "swapped";
       direction = "swap";
       amount = String(inLeg.amount);
       asset = inAsset;
-      title = `Vault Swap ${outAmt} ${outAsset} -> ${inAmt} ${inAsset}`;
+      swapFrom = outAmtTxt ? `${outAmtTxt} ${outAsset}` : outAsset;
+      title = "Vault Swap";
     } else {
       const depositLeg = transfers.find((c) => c.from === ownerPub && ((wid && c.to === wid) || /^C[A-Z2-7]{55}$/.test(String(c.to || ""))));
       if (depositLeg) {
         const a = horizonAssetLabel(depositLeg);
-        const amt = Number(depositLeg.amount || 0).toFixed(2);
         evType = "deposit";
         direction = "self";
         amount = String(depositLeg.amount);
         asset = a;
         counterparty = String(depositLeg.to || "");
-        title = `Deposit ${amt} ${a} to Vault`;
+        title = "Deposit to Vault";
       } else if (outLeg) {
         const a = horizonAssetLabel(outLeg);
-        const amt = Number(outLeg.amount || 0).toFixed(2);
         evType = "sent";
         direction = "out";
         amount = String(outLeg.amount);
         asset = a;
         counterparty = String(outLeg.to || "");
-        title = `Vault Send ${amt} ${a}`;
+        title = "Vault Send";
       } else if (inLeg) {
         const a = horizonAssetLabel(inLeg);
-        const amt = Number(inLeg.amount || 0).toFixed(2);
         evType = "received";
         direction = "in";
         amount = String(inLeg.amount);
         asset = a;
         counterparty = String(inLeg.from || "");
-        title = `Vault Received ${amt} ${a}`;
+        title = "Vault Receive";
       } else {
         const ownerLeg = transfers.find((c) => c.from === ownerPub || c.to === ownerPub);
         if (ownerLeg) {
           const isOut = ownerLeg.from === ownerPub;
           const a = horizonAssetLabel(ownerLeg);
-          const amt = Number(ownerLeg.amount || 0).toFixed(2);
           direction = isOut ? "out" : "in";
           amount = String(ownerLeg.amount);
           asset = a;
           counterparty = String(isOut ? (ownerLeg.to || "") : (ownerLeg.from || ""));
-          title = `${isOut ? "Vault Send" : "Vault Received"} ${amt} ${a}`;
+          title = isOut ? "Vault Send" : "Vault Receive";
         }
       }
     }
@@ -1074,6 +1076,7 @@ function mapHorizonOp(op, ownerPub, walletId = "") {
       type: evType,
       fn,
       title,
+      swapFrom,
       hash,
       amount,
       asset,

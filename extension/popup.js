@@ -2000,8 +2000,46 @@ function activityAmountText(amount, asset) {
   if (!raw) return "";
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) return "";
-  const body = n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 7 });
+  const body = n >= 1
+    ? n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 4 })
+    : n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 6 });
   return `${body} ${String(asset || "").trim()}`.trim();
+}
+
+function activityCleanTitle(rawTitle, kind, direction, source, amountText) {
+  const vi = activityIsVi();
+  const t = String(rawTitle || "").trim();
+  if (kind === "swap") {
+    if (/dex/i.test(t)) return vi ? "Đổi DEX" : "DEX Swap";
+    return vi ? "Đổi trong Vault" : "Vault Swap";
+  }
+  if (kind === "deposit") return vi ? "Nạp vào Vault" : "Deposit to Vault";
+  if (kind === "send") {
+    if (source === "vault") return vi ? "Gửi từ Vault" : "Vault Send";
+    if (/0-gas|passkey/i.test(t)) return vi ? "Gửi Passkey (0-Gas)" : "Passkey Send";
+    if (/pq spend/i.test(t)) return vi ? "Chi tiêu PQ" : "PQ Spend";
+    return vi ? "Gửi" : "Send";
+  }
+  if (kind === "receive") {
+    if (source === "vault") return vi ? "Nhận từ Vault" : "Vault Receive";
+    return vi ? "Nhận" : "Receive";
+  }
+  if (kind === "create_account") {
+    if (direction === "out") return vi ? "Cấp vốn tài khoản" : "Fund Account";
+    return vi ? "Nhận cấp vốn" : "Account Funded";
+  }
+  if (!t) return vi ? "Giao dịch" : "Transaction";
+  // Strip duplicated "<amount> <ASSET>" substrings when the right column already displays amountText.
+  if (amountText) {
+    return t
+      .replace(/\s*\(\+?[\d,.]+\s*(?:XLM|USDC|[A-Z0-9]{2,12})\)\s*$/i, "")
+      .replace(/\s+\+?[\d,.]+\s+(?:XLM|USDC)\b(?:\s*->\s*[\d,.]+\s+(?:XLM|USDC)\b|\s*→\s*[\d,.]+\s+(?:XLM|USDC)\b)?/gi, "")
+      .replace(/\s*\(Standard\)\s*$/i, "")
+      .replace(/\s*→\s*Vault OS\s*$/i, "")
+      .replace(/\s{2,}/g, " ")
+      .trim() || (vi ? "Giao dịch" : "Transaction");
+  }
+  return t;
 }
 
 // A named contact wins, then the short form; never a raw 56-char address inside a row title.
@@ -2078,10 +2116,12 @@ function normaliseActivityItem(it) {
   else if (source === "vault") direction = ACTIVITY_VAULT_DIR[type] || "vault";
 
   const kind = activityEventKind(type, direction, source);
-  const title = String(it.title || "").trim()
-    || (kind === "receive" ? "Received" : kind === "send" ? "Sent" : "Transaction");
-  // A swap debits one asset and credits another; the row shows the credited amount with "+" and
-  // the title carries both legs, rather than implying the received asset was spent.
+  const rawTitle = String(it.title || "").trim()
+    || (kind === "receive" ? "Receive" : kind === "send" ? "Send" : "Transaction");
+  const title = activityCleanTitle(rawTitle, kind, direction, source, amountText);
+  const swapFrom = String(it.swapFrom || "").trim();
+  // A swap debits one asset and credits another; the right column shows the credited amount with "+"
+  // while the subtitle shows the compact input leg ("10 XLM → USDC"), never duplicating the output amount.
   const signed = amountText
     ? `${kind === "swap" || direction === "in" ? "+" : direction === "out" ? "−" : ""}${amountText}`
     : "";
@@ -2097,6 +2137,7 @@ function normaliseActivityItem(it) {
     type,
     asset: String(it.asset || ""),
     amountText,
+    swapFrom,
     signed,
     title,
     counterparty: activityCounterpartyLabel(it.counterparty),
@@ -2111,17 +2152,22 @@ function normaliseSessionTx(s) {
   const hash = String((s && s.hash) || "").trim();
   const ts = Number(s && s.ts) || 0;
   if (!hash || !ts) return null;
-  const title = String(s.label || "").trim() || "Transaction";
-  const isDeposit = /deposit/i.test(title);
-  const isVault = isDeposit || /router|undo|delay|duress|legacy|heir|sub-card|subcard|passkey|shield|freeze|unfreeze|check-in|travel|vault|pq spend|0-gas|instant exit/i.test(title);
+  const rawTitle = String(s.label || "").trim() || "Transaction";
+  const isDeposit = /deposit/i.test(rawTitle);
+  const isVault = isDeposit || /router|undo|delay|duress|legacy|heir|sub-card|subcard|passkey|shield|freeze|unfreeze|check-in|travel|vault|pq spend|0-gas|instant exit/i.test(rawTitle);
   // A deposit into the user's own vault is an internal move: "self", never "in" (income).
   const direction = isDeposit
     ? "self"
-    : /send|sent|swap|transfer|pq spend|exit/i.test(title) ? "out" : "self";
-  const kind = isDeposit ? "deposit" : /swap/i.test(title) ? "swap" : direction === "out" ? "send" : "other";
-  // The echo has no chain data, so recover the amount from the label it was recorded with.
-  const amt = String(title).match(/(\d[\d,]*(?:\.\d+)?)\s+(XLM|USDC)\b/i);
-  const amountText = amt ? activityAmountText(String(amt[1]).replace(/,/g, ""), amt[2].toUpperCase()) : "";
+    : /send|sent|swap|transfer|pq spend|exit/i.test(rawTitle) ? "out" : "self";
+  const kind = isDeposit ? "deposit" : /swap/i.test(rawTitle) ? "swap" : direction === "out" ? "send" : "other";
+  // Recover amount/pair from session echo label without repeating the amount in the title.
+  const swapMatch = rawTitle.match(/(\d[\d,]*(?:\.\d+)?)\s+(XLM|USDC)\s*(?:->|→)\s*(XLM|USDC)\b/i);
+  const amt = swapMatch ? null : rawTitle.match(/(\d[\d,]*(?:\.\d+)?)\s+(XLM|USDC)\b/i);
+  const amountText = swapMatch
+    ? activityAmountText(String(swapMatch[1]).replace(/,/g, ""), swapMatch[2].toUpperCase())
+    : amt ? activityAmountText(String(amt[1]).replace(/,/g, ""), amt[2].toUpperCase()) : "";
+  const swapFrom = swapMatch ? `${activityAmountText(String(swapMatch[1]).replace(/,/g, ""), swapMatch[2].toUpperCase())} → ${swapMatch[3].toUpperCase()}` : "";
+  const title = activityCleanTitle(rawTitle, kind, direction, isVault ? "vault" : "standard", amountText);
   return {
     id: `${hash}:session`,
     hash,
@@ -2131,9 +2177,10 @@ function normaliseSessionTx(s) {
     direction,
     kind,
     type: "session",
-    asset: amt ? amt[2].toUpperCase() : "",
-    amountText,
-    signed: amountText
+    asset: swapMatch ? swapMatch[3].toUpperCase() : amt ? amt[2].toUpperCase() : "",
+    amountText: swapMatch ? "" : amountText,
+    swapFrom,
+    signed: !swapMatch && amountText
       ? `${direction === "in" ? "+" : direction === "out" ? "−" : ""}${amountText}`
       : "",
     title,
@@ -2241,25 +2288,43 @@ function activityRowNode(ev, net) {
   const title = document.createElement("strong");
   title.textContent = ev.title;
   const sub = document.createElement("small");
-  const bits = [];
-  if (ev.counterparty) {
-    const dirPrefix = ev.kind === "receive" ? (activityIsVi() ? "Từ: " : "From: ") : ev.kind === "send" ? (activityIsVi() ? "Đến: " : "To: ") : "";
-    bits.push(`${dirPrefix}${ev.counterparty}`);
+  sub.className = "act-sub-row";
+  if (ev.swapFrom) {
+    const pairSpan = document.createElement("span");
+    pairSpan.className = "act-sub-pair";
+    pairSpan.textContent = ev.swapFrom.includes("→")
+      ? ev.swapFrom
+      : (ev.asset ? `${ev.swapFrom} → ${ev.asset}` : ev.swapFrom);
+    sub.appendChild(pairSpan);
+  } else if (ev.counterparty) {
+    const cpSpan = document.createElement("span");
+    cpSpan.className = "act-sub-cp";
+    const dirPrefix = ev.kind === "receive" ? (activityIsVi() ? "Từ " : "From ") : ev.kind === "send" ? (activityIsVi() ? "Đến " : "To ") : "";
+    cpSpan.textContent = `${dirPrefix}${ev.counterparty}`;
+    sub.appendChild(cpSpan);
   }
   const time = activityTimeLabel(ev.ts);
-  if (time) bits.push(time);
-  if (!bits.length) bits.push(ev.source === "vault" ? "Quantum Vault" : "Standard");
-  sub.textContent = bits.join(" · ");
-  // Quiet explorer arrow link keeps the subtitle line crisp with zero truncated hash clutter.
+  if (time) {
+    const tSpan = document.createElement("span");
+    tSpan.className = "act-sub-time tabular";
+    tSpan.textContent = time;
+    sub.appendChild(tSpan);
+  }
+  if (!sub.childNodes.length) {
+    const srcSpan = document.createElement("span");
+    srcSpan.textContent = ev.source === "vault" ? "Quantum Vault" : "Standard";
+    sub.appendChild(srcSpan);
+  }
+  // Quiet explorer arrow link keeps the subtitle crisp with zero middle-dot or hash clutter.
   const hashLink = document.createElement("a");
   hashLink.className = "act-hash-ext";
   hashLink.href = `${net.explorer}/tx/${encodeURIComponent(ev.hash)}`;
   hashLink.target = "_blank";
-  hashLink.rel = "noreferrer";
+  hashLink.rel = "noreferrer noopener";
   hashLink.title = ev.hash;
   hashLink.setAttribute("aria-label", "View on Stellar Expert");
   hashLink.textContent = "↗";
-  sub.append(document.createTextNode(" "), hashLink);
+  sub.appendChild(hashLink);
   meta.append(title, sub);
 
   left.append(badge, meta);
@@ -2323,7 +2388,7 @@ function renderActivityFeed() {
 
   if (isError) {
     ul.appendChild(activityNoticeNode(
-      activityIsVi() ? "Không tải được lịch sử — thử lại" : "Activity unavailable — retry",
+      activityIsVi() ? "Không tải được lịch sử - thử lại" : "Activity unavailable - retry",
       true,
     ));
     if (!visible.length) return;

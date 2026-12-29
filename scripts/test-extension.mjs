@@ -636,7 +636,9 @@ console.log(`CRYPTO_KDF_V5_OK kdf=${encV5.kdf}`);
     const depRow = act.find((x) => x.hash === depHash);
     const pendRow = act.find((x) => x.hash === pendingHash);
     assert.ok(swapRow && swapRow.direction === "swap" && swapRow.amount === "1.8100000" && swapRow.asset === "USDC", `getDirectActivity must preserve swap asset_balance_changes (got ${JSON.stringify(swapRow)})`);
+    assert.ok(swapRow && swapRow.title === "Vault Swap" && !/\d/.test(swapRow.title) && String(swapRow.swapFrom || "").includes("10 XLM"), `swap row title must not duplicate amounts (got ${JSON.stringify(swapRow)})`);
     assert.ok(depRow && depRow.type === "deposit" && depRow.amount === "25.0000000" && depRow.asset === "XLM", `getDirectActivity must parse deposit asset_balance_changes (got ${JSON.stringify(depRow)})`);
+    assert.ok(depRow && depRow.title === "Deposit to Vault" && !/\d/.test(depRow.title), `deposit row title must not duplicate amount (got ${JSON.stringify(depRow)})`);
     assert.ok(pendRow && pendRow.type === "pending_send", `getDirectActivity must prefer pending_send over checked_in on same txHash (got ${JSON.stringify(pendRow)})`);
   } finally {
     globalThis.fetch = prevFetch;
