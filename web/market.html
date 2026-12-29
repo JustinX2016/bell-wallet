@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://bell.astroteam.site https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bell 402 AI Tool Marketplace - Pay-per-Tool MCP &amp; x402 APIs</title>
+  <meta name="description" content="Discover and call pay-per-tool AI Agent APIs and MCP Streamable HTTP tools backed by Stellar x402 V2 and ATP Merchant Bond reputation.">
+  <meta name="theme-color" content="#06090f">
+  <link rel="canonical" href="https://bell.astroteam.site/wallet/market.html">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/inter-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/inter-600.woff2" crossorigin>
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="stylesheet" href="./tokens.css?v=4.7.0">
+  <link rel="stylesheet" href="./landing.css?v=4.7.0">
+  <link rel="stylesheet" href="./paywall.css?v=4.7.0">
+  <link rel="stylesheet" href="./market.css?v=4.7.0">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="nav-wrap" id="site-nav">
+    <div class="nav-pill">
+      <a class="brand" href="./">
+        <img src="./assets/logo.svg" alt="Bell Wallet" width="28" height="28">
+        <span>Bell <b>Wallet</b></span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
+        <a href="./scanner.html" data-i18n="nav_scanner">Scanner</a>
+        <a href="./x402.html" class="active" aria-current="page" data-i18n="nav_x402">x402</a>
+        <a href="./claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+        <a href="./docs/" data-i18n="nav_docs">Docs</a>
+      </nav>
+      <div class="nav-right">
+        <div class="lang-pill" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="vi">VI</button>
+        </div>
+        <a class="btn primary nav-cta" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-ext-dl data-i18n="nav_cta">Download Extension</a>
+        <button type="button" class="nav-burger" data-nav-toggle aria-expanded="false" aria-label="Open navigation menu">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="nav-drawer" data-nav-drawer aria-label="Mobile navigation" hidden>
+      <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
+      <a href="./scanner.html" data-i18n="nav_scanner">Scanner</a>
+      <a href="./x402.html" class="active" aria-current="page" data-i18n="nav_x402">x402</a>
+      <a href="./claim.html" data-i18n="nav_claim">Claim</a>
+      <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+      <a href="./docs/" data-i18n="nav_docs">Docs</a>
+    </nav>
+  </header>
+
+  <main class="pw-main" id="main">
+    <section class="wrap">
+      <div class="pw-subnav" role="navigation" aria-label="x402 Ecosystem">
+        <a href="./x402.html" data-i18n="sub_sandbox">x402 Sandbox</a>
+        <a href="./paywall.html" data-i18n="sub_paywall">Paywall Studio</a>
+        <a href="./market.html" class="active" aria-current="page" data-i18n="sub_market">AI Tool Marketplace</a>
+      </div>
+
+      <div class="pw-hero">
+        <span class="eyebrow" data-i18n="mk_eyebrow">MCP + x402 V2 + ATP ESCROW</span>
+        <h1 data-i18n="mk_h1">Pay-per-Tool AI Agent Marketplace</h1>
+        <p class="pw-lead" data-i18n="mk_lead">Zero API keys required. Connect one scoped Bell Sub-Card and let Claude, Cursor, or Antigravity discover, verify ATP Merchant Bonds, and pay per tool call on Stellar.</p>
+      </div>
+
+      <div class="mk-toolbar">
+        <input id="mk-search" type="search" placeholder="Search paid tools (audit, quote, web reader...)">
+        <select id="mk-network" aria-label="Network filter">
+          <option value="">All Networks</option>
+          <option value="testnet">Testnet</option>
+          <option value="mainnet">Mainnet</option>
+        </select>
+        <label class="mk-toggle">
+          <input id="mk-bonded" type="checkbox">
+          <span data-i18n="mk_bonded_only">ATP Bonded Only</span>
+        </label>
+      </div>
+
+      <div class="mk-chips" id="mk-chips" role="group" aria-label="Category filter">
+        <button type="button" class="mk-chip active" data-cat="All">All</button>
+        <button type="button" class="mk-chip" data-cat="Security">Security</button>
+        <button type="button" class="mk-chip" data-cat="Web/AI">Web/AI</button>
+        <button type="button" class="mk-chip" data-cat="DeFi">DeFi</button>
+        <button type="button" class="mk-chip" data-cat="Data">Data</button>
+        <button type="button" class="mk-chip" data-cat="Utilities">Utilities</button>
+      </div>
+
+      <div id="mk-grid" class="mk-grid"></div>
+
+      <section class="pw-sec">
+        <article class="pw-card">
+          <div class="pw-card-head">
+            <h2 data-i18n="mk_try_h">Live Tool Probe Output</h2>
+            <span class="pw-badge">HTTP 402</span>
+          </div>
+          <p class="pw-muted" id="mk-try-status" data-i18n="mk_try_idle">Select "Probe 402" on any tool card above to inspect its live x402 V2 challenge and ATP metadata.</p>
+          <pre id="mk-try-out" class="pw-pre">{}</pre>
+        </article>
+      </section>
+
+      <div class="mk-lower">
+        <article class="pw-card">
+          <div class="pw-card-head">
+            <h2 data-i18n="mk_pub_h">Publish Your Paid Tool / API</h2>
+            <span class="pw-badge is-ok">x402 V2</span>
+          </div>
+          <p class="pw-muted" data-i18n="mk_pub_p">List any HTTPS x402 API or Streamable HTTP MCP tool. We probe your endpoint and attach live ATP Merchant Bond reputation automatically.</p>
+          <form id="mk-reg-form">
+            <div class="pw-row2">
+              <div class="pw-field">
+                <label for="mk-reg-name" data-i18n="lbl_name">Tool Name</label>
+                <input id="mk-reg-name" type="text" required placeholder="PDF Summary API">
+              </div>
+              <div class="pw-field">
+                <label for="mk-reg-cat" data-i18n="lbl_cat">Category</label>
+                <select id="mk-reg-cat">
+                  <option value="Web/AI">Web/AI</option>
+                  <option value="Security">Security</option>
+                  <option value="DeFi">DeFi</option>
+                  <option value="Data">Data</option>
+                  <option value="Utilities">Utilities</option>
+                </select>
+              </div>
+            </div>
+            <div class="pw-field">
+              <label for="mk-reg-url" data-i18n="lbl_ep">HTTPS Endpoint URL</label>
+              <input id="mk-reg-url" type="url" required placeholder="https://api.yourdomain.com/v1/tool">
+            </div>
+            <div class="pw-field">
+              <label for="mk-reg-desc" data-i18n="lbl_desc">Description</label>
+              <input id="mk-reg-desc" type="text" placeholder="Concise summary of what AI agents receive">
+            </div>
+            <div class="pw-row2">
+              <div class="pw-field">
+                <label for="mk-reg-price" data-i18n="lbl_price">Price per Call</label>
+                <input id="mk-reg-price" type="number" step="0.01" min="0.001" value="0.05" class="tabular" required>
+              </div>
+              <div class="pw-field">
+                <label for="mk-reg-asset" data-i18n="lbl_asset">Asset</label>
+                <select id="mk-reg-asset">
+                  <option value="XLM">XLM</option>
+                  <option value="USDC">USDC</option>
+                </select>
+              </div>
+            </div>
+            <div class="pw-row2">
+              <div class="pw-field">
+                <label for="mk-reg-method" data-i18n="lbl_method">HTTP Method</label>
+                <select id="mk-reg-method">
+                  <option value="GET">GET</option>
+                  <option value="POST">POST</option>
+                </select>
+              </div>
+              <div class="pw-field">
+                <label for="mk-reg-payto" data-i18n="lbl_payto">Merchant Address (G... or C...)</label>
+                <input id="mk-reg-payto" type="text" required value="GDGJZJMI36MZQ4VW6XSRJNMJVECBFEZIVOPXKYO6OUHJZH537GDBHA2J">
+              </div>
+            </div>
+            <button type="submit" class="btn primary" data-i18n="btn_publish">Probe &amp; Register Tool</button>
+          </form>
+          <div id="mk-reg-status" class="pw-status">Ready.</div>
+        </article>
+
+        <article class="pw-card">
+          <div class="pw-card-head">
+            <h2 data-i18n="mk_mcp_h">1-Click MCP Client Config</h2>
+            <span class="pw-badge">bell-agent-mcp v2.0</span>
+          </div>
+          <p class="pw-muted" data-i18n="mk_mcp_p">Paste into Claude Desktop, Cursor, or Antigravity. Adds bell_market_search and bell_market_call with safe Sub-Card ceilings.</p>
+          <pre id="mk-mcp-cfg" class="pw-pre"></pre>
+          <div class="pw-actions">
+            <button type="button" id="btn-mk-copy-cfg" class="btn secondary" data-i18n="btn_copy_cfg">Copy MCP Config</button>
+            <span id="mk-copy-msg" class="pw-status"></span>
+          </div>
+          <div class="mk-kv">
+            <span>Hosted Paid MCP (Streamable HTTP)</span>
+            <code class="mono">https://bell.astroteam.site/402/mcp</code>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div class="foot-brand">
+        <img src="./assets/icon-32.png" alt="" width="20" height="20">
+        <span><strong>Bell Wallet v4.7.0</strong> - Bell 402 AI Tool Marketplace</span>
+      </div>
+      <div class="foot-links">
+        <a href="./">Homepage</a>
+        <a href="./x402.html">x402 Sandbox</a>
+        <a href="./paywall.html">Paywall Studio</a>
+        <a href="./plugins/">Plugins</a>
+        <a href="./docs/">Docs</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./market.js?v=4.7.0"></script>
+  <script type="module" src="./nav-drawer.js?v=4.7.0"></script>
+</body>
+</html>

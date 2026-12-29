@@ -6,6 +6,7 @@ import http from "node:http";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createMcpHandler } from "./mcp-server.mjs";
+import { withBellX402Mcp } from "./x402-mcp.mjs";
 
 const PROTOCOL_VERSION = "2025-03-26";
 const SESSION_TTL_MS = 30 * 60 * 1000;
@@ -98,6 +99,7 @@ export function createMcpHttpServer({
   env = process.env,
   clientFactory,
   serverPath,
+  paidTools,
   allowedOrigins = DEFAULT_ALLOWED_ORIGINS,
   allowedHosts = DEFAULT_ALLOWED_HOSTS,
   authToken = env.MCP_AUTH_TOKEN || "",
@@ -106,6 +108,9 @@ export function createMcpHttpServer({
   maxSessions = MAX_SESSIONS,
 } = {}) {
   const { handleMessage } = createMcpHandler({ env, clientFactory, serverPath });
+  const x402Mcp = Array.isArray(paidTools) && paidTools.length > 0
+    ? withBellX402Mcp({ tools: paidTools, fallbackHandler: handleMessage })
+    : null;
   const effectiveToken = requireAuth
     ? (String(authToken || "").trim() || crypto.randomBytes(32).toString("hex"))
     : "";
@@ -129,8 +134,8 @@ export function createMcpHttpServer({
       res.setHeader("vary", "Origin");
     }
     res.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
-    res.setHeader("access-control-allow-headers", "content-type, accept, authorization, mcp-session-id, mcp-protocol-version");
-    res.setHeader("access-control-expose-headers", "mcp-session-id, mcp-protocol-version");
+    res.setHeader("access-control-allow-headers", "content-type, accept, authorization, mcp-session-id, mcp-protocol-version, payment-signature, x-payment-tx, x-payment, x-payment-invoice");
+    res.setHeader("access-control-expose-headers", "mcp-session-id, mcp-protocol-version, payment-required, payment-response, x-payment-receipt");
   }
 
   const server = http.createServer(async (req, res) => {
@@ -262,19 +267,34 @@ export function createMcpHttpServer({
         s.lastSeenAt = Date.now();
       }
 
-      const reply = await handleMessage(body);
+      let statusCode = 200;
+      let reply;
+      if (x402Mcp) {
+        const resObj = await x402Mcp.handleRpc(body, req.headers);
+        if (resObj === null) {
+          res.statusCode = 202;
+          return res.end();
+        }
+        statusCode = resObj.httpStatus || 200;
+        for (const [hk, hv] of Object.entries(resObj.headers || {})) {
+          res.setHeader(hk, hv);
+        }
+        reply = resObj.body;
+      } else {
+        reply = await handleMessage(body);
+      }
       if (reply === null || reply === undefined) {
         res.statusCode = 202;
         return res.end();
       }
       const wantsSse = String(req.headers.accept || "").includes("text/event-stream");
-      if (wantsSse && !String(req.headers.accept || "").includes("application/json")) {
+      if (statusCode === 200 && wantsSse && !String(req.headers.accept || "").includes("application/json")) {
         res.statusCode = 200;
         res.setHeader("content-type", "text/event-stream; charset=utf-8");
         res.setHeader("cache-control", "no-cache");
         return res.end(`event: message\ndata: ${JSON.stringify(reply)}\n\n`);
       }
-      res.statusCode = 200;
+      res.statusCode = statusCode;
       res.setHeader("content-type", "application/json; charset=utf-8");
       return res.end(JSON.stringify(reply));
     }

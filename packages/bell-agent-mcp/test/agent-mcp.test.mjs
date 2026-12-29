@@ -35,7 +35,10 @@ import {
   parseX402Challenge,
   redactSecrets,
 } from "../src/soroban-subcard.mjs";
-import { createBellX402Middleware } from "../src/x402-middleware.mjs";
+import { createBellX402Middleware, bellX402Web } from "../src/x402-middleware.mjs";
+import { paidTool, freeTool, withBellX402Mcp } from "../src/x402-mcp.mjs";
+import { createMcpHandler } from "../src/mcp-server.mjs";
+import { extractEscrowOpenedFromTx, toCaip2Network, resolveTokenSac } from "../src/soroban-subcard.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MCP_SERVER_PATH = path.resolve(__dirname, "../src/mcp-server.mjs");
@@ -194,6 +197,8 @@ test("MCP stdio server: initialize, ping, tools/list, and secret-free mcp_config
       "bell_agent_pay_subcard",
       "bell_agent_status",
       "bell_escrow_status",
+      "bell_market_call",
+      "bell_market_search",
       "bell_merchant_reputation",
     ]);
 
@@ -1012,4 +1017,207 @@ test("P0-C: IPv6 hex-normalized SSRF bypasses blocked & x402 invoice HMAC bindin
   } finally {
     srv.close();
   }
+});
+
+test("v2.0.0: x402 V2 PAYMENT-REQUIRED / PAYMENT-SIGNATURE / PAYMENT-RESPONSE + CAIP-2", async () => {
+  const merchant = Keypair.random().publicKey();
+  const txHash = makeFakeTxHash("c");
+  assert.equal(toCaip2Network("testnet"), "stellar:testnet");
+  assert.equal(toCaip2Network("mainnet"), "stellar:pubnet");
+  assert.equal(toCaip2Network("stellar:pubnet"), "stellar:pubnet");
+  assert.ok(resolveTokenSac("USDC", Networks.TESTNET).startsWith("C"));
+
+  const webHandler = bellX402Web({
+    payTo: merchant,
+    amountStroops: 1_000_000n,
+    asset: "XLM",
+    network: "stellar-testnet",
+    verifyPayment: async (hash) => ({ ok: hash === txHash, ledger: 999, paidStroops: 1_000_000n }),
+  })(async (_req, { receipt }) => Response.json({ ok: true, unlocked: true, tx: receipt.txHash }));
+
+  // 1) Unpaid -> 402 with V2 PAYMENT-REQUIRED header
+  const r1 = await webHandler(new Request("https://example.test/api/data"));
+  assert.equal(r1.status, 402);
+  const prB64 = r1.headers.get("payment-required");
+  assert.ok(prB64);
+  const prDecoded = JSON.parse(Buffer.from(prB64, "base64").toString("utf8"));
+  assert.equal(prDecoded.x402Version, 2);
+  assert.equal(prDecoded.accepts[0].network, "stellar:testnet");
+
+  const parsedChallenge = parseX402Challenge(r1.status, r1.headers, await r1.json());
+  assert.equal(parsedChallenge.x402Version, 2);
+  assert.equal(parsedChallenge.network, "stellar:testnet");
+  assert.ok(parsedChallenge.invoiceId);
+
+  // 2) Paid with V2 PAYMENT-SIGNATURE -> 200 with PAYMENT-RESPONSE header
+  const payHeaders = buildX402PaymentHeaders({
+    txHash,
+    payTo: merchant,
+    amountStroops: "1000000",
+    asset: "XLM",
+    network: "testnet",
+    invoiceId: parsedChallenge.invoiceId,
+  });
+  const r2 = await webHandler(new Request("https://example.test/api/data", { headers: payHeaders }));
+  assert.equal(r2.status, 200);
+  const prResB64 = r2.headers.get("payment-response");
+  assert.ok(prResB64);
+  const prRes = JSON.parse(Buffer.from(prResB64, "base64").toString("utf8"));
+  assert.equal(prRes.success, true);
+  assert.equal(prRes.txHash, txHash);
+  const j2 = await r2.json();
+  assert.equal(j2.unlocked, true);
+
+  // 3) Replay same tx -> 409 Conflict
+  const r3 = await webHandler(new Request("https://example.test/api/data", { headers: payHeaders }));
+  assert.equal(r3.status, 409);
+});
+
+test("v2.0.0: paidTool() + withBellX402Mcp() (tools/list free, tools/call 402 -> 200)", async () => {
+  const merchant = Keypair.random().publicKey();
+  const txHash = makeFakeTxHash("d");
+  const server = withBellX402Mcp({
+    tools: [
+      freeTool({ name: "ping_free", description: "Free health tool" }, async () => ({ pong: true })),
+      paidTool(
+        {
+          name: "audit_paid",
+          description: "Paid audit tool",
+          price: "0.05",
+          asset: "XLM",
+          payTo: merchant,
+          network: "testnet",
+          verifyPayment: async (h) => ({ ok: h === txHash, ledger: 500, paidStroops: 500_000n }),
+        },
+        async (args, { receipt }) => ({ score: 95, target: args.target, txHash: receipt.txHash }),
+      ),
+    ],
+  });
+
+  // tools/list is free and includes _meta.x402 pricing
+  const listRes = await server.handleRpc({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+  assert.equal(listRes.httpStatus, 200);
+  const paidDesc = listRes.body.result.tools.find((t) => t.name === "audit_paid");
+  assert.equal(paidDesc._meta.x402.amountStroops, "500000");
+  assert.equal(paidDesc._meta.x402.network, "stellar:testnet");
+
+  // Unpaid tools/call -> HTTP 402 + PAYMENT-REQUIRED
+  const unpaid = await server.handleRpc({
+    jsonrpc: "2.0",
+    id: 2,
+    method: "tools/call",
+    params: { name: "audit_paid", arguments: { target: "CABC" } },
+  });
+  assert.equal(unpaid.httpStatus, 402);
+  assert.ok(unpaid.headers["payment-required"]);
+  assert.equal(unpaid.body.error.code, -32002);
+
+  // Paid tools/call -> HTTP 200 + PAYMENT-RESPONSE
+  const payHeaders = buildX402PaymentHeaders({
+    txHash,
+    payTo: merchant,
+    amountStroops: "500000",
+    asset: "XLM",
+    network: "testnet",
+  });
+  const paid = await server.handleRpc(
+    {
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "audit_paid", arguments: { target: "CABC" } },
+    },
+    { "payment-signature": payHeaders["PAYMENT-SIGNATURE"] },
+  );
+  assert.equal(paid.httpStatus, 200);
+  assert.ok(paid.headers["payment-response"]);
+  const out = JSON.parse(paid.body.result.content[0].text);
+  assert.equal(out.score, 95);
+  assert.equal(out.txHash, txHash);
+});
+
+test("v2.0.0: extractEscrowOpenedFromTx parses esc_open ATP v2 event", () => {
+  const escrowContract = "CDQH37F6UGZ3ZGKVRZVW7GP5RO4YYOUKW3HUEWCIO2UGNW7PISUVILMC";
+  const vaultAddr = Keypair.random().publicKey();
+  const agentAddr = Keypair.random().publicKey();
+  const merchantAddr = Keypair.random().publicKey();
+  const cidBuf = StrKey.decodeContract(escrowContract);
+  const ev = {
+    type: { name: "contract" },
+    contractId: { value: cidBuf },
+    body: {
+      v0: {
+        topics: [xdr.ScVal.scvSymbol("esc_open")],
+        data: xdr.ScVal.scvVec([
+          xdr.ScVal.scvU64(xdr.Uint64.fromString("7")),
+          Address.fromString(vaultAddr).toScVal(),
+          Address.fromString(agentAddr).toScVal(),
+          Address.fromString(merchantAddr).toScVal(),
+          xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: xdr.Int64.fromString("0"), lo: xdr.Uint64.fromString("1000000") })),
+          xdr.ScVal.scvU32(1200),
+          xdr.ScVal.scvU32(1),
+          xdr.ScVal.scvBool(true),
+        ]),
+      },
+    },
+  };
+  const matches = extractEscrowOpenedFromTx(
+    { events: { contractEventsXdr: [[ev]] } },
+    { escrowContract, merchant: merchantAddr, minAmountStroops: 1_000_000n },
+  );
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].id, "7");
+  assert.equal(matches[0].bondedInstant, true);
+  assert.equal(matches[0].amountStroops, "1000000");
+});
+
+test("v2.0.0: bell_market_search & bell_market_call enforce require_bonded and auto_pay", async () => {
+  const agentKp = Keypair.random();
+  const ownerPub = Keypair.random().publicKey();
+  const merchantPub = Keypair.random().publicKey();
+  const fakeTool = {
+    id: "market-quote",
+    name: "Stellar DEX Quote",
+    endpoint: "https://example.test/402/demo/market-quote",
+    method: "GET",
+    priceDisplay: "0.01 XLM",
+    payTo: merchantPub,
+    reputation: { bonded: false, trustTier: "UNBONDED", reputationBps: 10000 },
+  };
+  const mockFetch = async (url) => {
+    if (String(url).includes("/market/tools/market-quote")) {
+      return Response.json({ ok: true, tool: fakeTool });
+    }
+    if (String(url).includes("/market/tools")) {
+      return Response.json({ ok: true, tools: [fakeTool] });
+    }
+    return Response.json({ ok: true, bid: "0.111" });
+  };
+  const client = makeMockServerClient({ agentKp, ownerPub, merchantPub, fetchImpl: mockFetch });
+  const handler = createMcpHandler({
+    env: { BELL_NETWORK: "testnet", BELL_MARKETPLACE_URL: "https://example.test/402" },
+    clientFactory: () => client,
+    fetchImpl: mockFetch,
+  });
+
+  const searchRes = await handler.callTool("bell_market_search", { query: "quote" });
+  const searchJson = JSON.parse(searchRes.content[0].text);
+  assert.equal(searchJson.ok, true);
+  assert.equal(searchJson.count, 1);
+
+  const blockedRes = await handler.callTool("bell_market_call", {
+    tool_id: "market-quote",
+    require_bonded: true,
+  });
+  const blockedJson = JSON.parse(blockedRes.content[0].text);
+  assert.equal(blockedRes.isError, true);
+  assert.equal(blockedJson.code, "UNBONDED_MERCHANT");
+
+  const okRes = await handler.callTool("bell_market_call", {
+    tool_id: "market-quote",
+    arguments: { base: "XLM" },
+  });
+  const okJson = JSON.parse(okRes.content[0].text);
+  assert.equal(okJson.ok, true);
+  assert.equal(okJson.data.bid, "0.111");
 });

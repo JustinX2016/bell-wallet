@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   DEFAULT_MAINNET_RPC,
   DEFAULT_TESTNET_RPC,
+  assertSafePublicUrl,
   buildMcpConfig,
   createBellAgentClient,
   loadAgentConfig,
@@ -17,6 +18,8 @@ import {
   readMerchantBond,
   redactSecrets,
 } from "./soroban-subcard.mjs";
+
+const DEFAULT_MARKETPLACE_URL = "https://bell.astroteam.site/402";
 
 const SUPPORTED_PROTOCOLS = new Set(["2025-03-26", "2024-11-05"]);
 const DEFAULT_PROTOCOL = "2024-11-05";
@@ -171,6 +174,39 @@ export const MCP_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "bell_market_search",
+    description: "Search the Bell 402 Pay-per-Tool AI Agent Marketplace for live x402 APIs and paid MCP tools, enriched with on-chain ATP Merchant Bond reputation.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Optional search keyword (e.g. 'audit', 'quote', 'reader')." },
+        category: { type: "string", description: "Optional category filter (Security, Data, Web/AI, DeFi, Utilities)." },
+        asset: { type: "string", description: "Optional asset filter ('XLM' or 'USDC')." },
+        max_price: { type: "string", description: "Optional maximum price filter in decimal units (e.g. '0.1')." },
+        bonded_only: { type: "boolean", description: "If true, return only merchants with active ATP bond stake.", default: false },
+        marketplace_url: { type: "string", description: "Optional Marketplace base URL (defaults to BELL_MARKETPLACE_URL)." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "bell_market_call",
+    description: "Call a paid tool from the Bell 402 Marketplace. Checks ATP Bond requirement if requested, negotiates HTTP 402 (V2/V1), runs Sub-Card preflight guards, pays when auto_pay=true, and returns the tool output plus dispute recommendations if HTTP 5xx occurs.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tool_id: { type: "string", description: "Marketplace tool ID/slug (from bell_market_search)." },
+        arguments: { type: "object", description: "Tool query parameters (GET) or JSON body (POST)." },
+        auto_pay: { type: "boolean", description: "Set true to automatically settle HTTP 402 via Sub-Card.", default: false },
+        dry_run: { type: "boolean", description: "Run all preflight guards without broadcasting payment.", default: false },
+        require_bonded: { type: "boolean", description: "Refuse to call unless merchant has active ATP Bond stake.", default: false },
+        marketplace_url: { type: "string", description: "Optional Marketplace base URL (defaults to BELL_MARKETPLACE_URL)." },
+      },
+      required: ["tool_id"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function toolJson(payload, isError = false, redactFn = redactSecrets) {
@@ -184,7 +220,7 @@ function toolJson(payload, isError = false, redactFn = redactSecrets) {
 /**
  * Create a reusable JSON-RPC 2.0 MCP message handler.
  */
-export function createMcpHandler({ env = process.env, clientFactory, serverPath } = {}) {
+export function createMcpHandler({ env = process.env, clientFactory, serverPath, fetchImpl = globalThis.fetch } = {}) {
   const defaultServerPath =
     serverPath || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "mcp-server.mjs");
   const rawSecret = String(env.BELL_AGENT_SECRET || "").trim();
@@ -275,6 +311,89 @@ export function createMcpHandler({ env = process.env, clientFactory, serverPath 
         return toolJson({ ok: true, escrow: rec }, false, safeRedact);
       }
 
+      if (name === "bell_market_search") {
+        const base = String(args.marketplace_url || env.BELL_MARKETPLACE_URL || DEFAULT_MARKETPLACE_URL).replace(/\/+$/, "");
+        const allowPriv = String(env.BELL_ALLOW_PRIVATE_HOSTS || "") === "1" || fetchImpl !== globalThis.fetch;
+        await assertSafePublicUrl(base, { allowPrivateHosts: allowPriv });
+        const qs = new URLSearchParams();
+        if (args.query) qs.set("q", String(args.query));
+        if (args.category) qs.set("category", String(args.category));
+        if (args.asset) qs.set("asset", String(args.asset));
+        if (args.max_price !== undefined) qs.set("max_price", String(args.max_price));
+        if (args.bonded_only) qs.set("bonded_only", "1");
+        const url = `${base}/market/tools${qs.toString() ? `?${qs.toString()}` : ""}`;
+        const resp = await fetchImpl(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          return toolJson({ ok: false, status: resp.status, error: data.error || "Marketplace search failed" }, true, safeRedact);
+        }
+        return toolJson({ ok: true, marketplace: base, count: (data.tools || []).length, tools: data.tools || [] }, false, safeRedact);
+      }
+
+      if (name === "bell_market_call") {
+        if (!args.tool_id) {
+          return toolJson({ ok: false, error: "Missing required argument: tool_id" }, true, safeRedact);
+        }
+        const base = String(args.marketplace_url || env.BELL_MARKETPLACE_URL || DEFAULT_MARKETPLACE_URL).replace(/\/+$/, "");
+        const allowPriv = String(env.BELL_ALLOW_PRIVATE_HOSTS || "") === "1" || fetchImpl !== globalThis.fetch;
+        await assertSafePublicUrl(base, { allowPrivateHosts: allowPriv });
+        const detailResp = await fetchImpl(`${base}/market/tools/${encodeURIComponent(String(args.tool_id))}`, {
+          headers: { accept: "application/json" },
+          signal: AbortSignal.timeout(12_000),
+        });
+        const detailJson = await detailResp.json().catch(() => ({}));
+        if (!detailResp.ok || !detailJson.tool) {
+          return toolJson({ ok: false, status: detailResp.status, error: detailJson.error || `Tool not found: ${args.tool_id}` }, true, safeRedact);
+        }
+        const tool = detailJson.tool;
+        if (args.require_bonded && !tool.reputation?.bonded) {
+          return toolJson(
+            {
+              ok: false,
+              code: "UNBONDED_MERCHANT",
+              error: `Tool "${tool.name}" merchant is not ATP Bonded (require_bonded=true).`,
+              tool: { id: tool.id, name: tool.name, payTo: tool.payTo, reputation: tool.reputation || null },
+            },
+            true,
+            safeRedact,
+          );
+        }
+        const method = String(tool.method || "GET").toUpperCase();
+        const toolArgs = args.arguments && typeof args.arguments === "object" ? args.arguments : {};
+        let targetUrl = String(tool.endpoint);
+        if (method === "GET" && Object.keys(toolArgs).length > 0) {
+          const u = new URL(targetUrl);
+          for (const [k, v] of Object.entries(toolArgs)) {
+            if (v !== undefined && v !== null) u.searchParams.set(k, String(v));
+          }
+          targetUrl = u.toString();
+        }
+        const res = await client.fetchX402({
+          url: targetUrl,
+          method,
+          ...(method !== "GET" ? { body: toolArgs } : {}),
+          autoPay: Boolean(args.auto_pay),
+          dryRun: Boolean(args.dry_run),
+          allowPrivateHosts: allowPriv,
+          allowInsecureHttp: allowPriv,
+        });
+        const disputeRecommended = Boolean(res.paid || res.txHash) && Number(res.status) >= 500;
+        return toolJson(
+          {
+            ...res,
+            tool: { id: tool.id, name: tool.name, priceDisplay: tool.priceDisplay, trustTier: tool.reputation?.trustTier || "UNBONDED" },
+            ...(disputeRecommended
+              ? {
+                  disputeRecommended: true,
+                  escrowHint: "Tool returned HTTP 5xx after payment. If paid via ATP Escrow (bell_mod_agent_escrow), trigger dispute to recover principal + 20% merchant bond slash.",
+                }
+              : {}),
+          },
+          !res.ok && res.status !== 402,
+          client.config.redact,
+        );
+      }
+
       if (name === "bell_merchant_reputation") {
         const netName = String(env.BELL_NETWORK || "testnet").toLowerCase();
         const defaultRpc = netName === "mainnet" ? DEFAULT_MAINNET_RPC : DEFAULT_TESTNET_RPC;
@@ -344,7 +463,7 @@ export function createMcpHandler({ env = process.env, clientFactory, serverPath 
           },
           serverInfo: {
             name: "bell-agent-wallet",
-            version: "1.0.0",
+            version: "2.0.0",
           },
         },
       };

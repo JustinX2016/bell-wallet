@@ -16,3 +16,5 @@ graphify-out/cost.json
 graphify-out/manifest.json
 videos/*.mp4
 videos/*.webm
+services/*/data/
+**/.master.key

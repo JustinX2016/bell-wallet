@@ -192,7 +192,36 @@ export function parsePositiveStroops(value, label = "amountStroops") {
   return n;
 }
 
+export const DEFAULT_TESTNET_USDC_SAC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+export const MAINNET_USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+
 /**
+ * Map a Stellar network name to CAIP-2 identifier (`stellar:testnet` or `stellar:pubnet`).
+ */
+export function toCaip2Network(network = "testnet") {
+  const norm = normalizeX402Network(network);
+  return norm === "mainnet" ? "stellar:pubnet" : "stellar:testnet";
+}
+
+/**
+ * Resolve SAC contract ID for native XLM or Circle USDC on Testnet/Mainnet.
+ */
+export function resolveTokenSac(asset = "XLM", networkPassphrase = Networks.TESTNET) {
+  const sym = String(asset || "XLM").trim().toUpperCase();
+  if (sym === "XLM" || sym === "NATIVE") {
+    return Asset.native().contractId(networkPassphrase);
+  }
+  if (sym === "USDC") {
+    if (networkPassphrase === Networks.PUBLIC) {
+      return new Asset("USDC", MAINNET_USDC_ISSUER).contractId(Networks.PUBLIC);
+    }
+    return DEFAULT_TESTNET_USDC_SAC;
+  }
+  return null;
+}
+
+/**
+ * Parse a Stellar network identifier from header or body.
  * Normalize an x402 invoice network identifier to `"testnet"` or `"mainnet"` (or `null` if unknown).
  */
 export function normalizeX402Network(raw) {
@@ -996,9 +1025,11 @@ export function createBellAgentClient(config, deps = {}) {
       payTo: invoice.payTo,
       amountStroops: invoice.amountStroops,
       asset: invoice.asset,
+      assetContractId: invoice.assetContractId || undefined,
       network: invoice.network || `stellar-${config.network}`,
       walletId: config.walletId,
       scheme: invoice.scheme,
+      invoiceId: invoice.invoiceId || undefined,
     });
 
     // H-01: Re-validate URL & DNS immediately before post-settlement retry (closes DNS rebinding window).
@@ -1024,6 +1055,14 @@ export function createBellAgentClient(config, deps = {}) {
       secondJson = JSON.parse(secondText);
     } catch {}
 
+    let paymentResponse = null;
+    const payResB64 = second.headers.get("payment-response");
+    if (payResB64) {
+      try {
+        paymentResponse = JSON.parse(Buffer.from(payResB64, "base64").toString("utf8"));
+      } catch {}
+    }
+
     return {
       ok: second.ok,
       status: second.status,
@@ -1031,6 +1070,7 @@ export function createBellAgentClient(config, deps = {}) {
       txHash: payment.txHash,
       explorerUrl: payment.explorerUrl,
       paymentReceiptHeader: second.headers.get("x-payment-receipt") || null,
+      paymentResponse,
       invoice,
       payment,
       data: secondJson ?? secondText,
@@ -1051,45 +1091,94 @@ export function createBellAgentClient(config, deps = {}) {
 }
 
 /**
- * Parse an HTTP 402 response from JSON body (`accepts[0]`) or `WWW-Authenticate: x402 ...`.
- * Compatible with `bell-vault/services/relayer/server.mjs` and standard x402 v1.
+ * Read a header value case-insensitively from Fetch Headers or a plain header object.
+ */
+function getHeader(headers, name) {
+  if (!headers) return "";
+  if (typeof headers.get === "function") return String(headers.get(name) || "");
+  const lower = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower && v !== undefined && v !== null) return String(v);
+  }
+  return "";
+}
+
+/**
+ * Parse an HTTP 402 response from:
+ *   1. `PAYMENT-REQUIRED` header (x402 V2 base64 JSON)
+ *   2. JSON body (`accepts[0]`) (x402 V1 / V2)
+ *   3. `WWW-Authenticate: x402 ...` fallback
  */
 export function parseX402Challenge(status, headers, jsonBody) {
   if (Number(status) !== 402) return null;
 
-  const accepts = jsonBody?.accepts;
-  if (Array.isArray(accepts) && accepts.length > 0) {
-    const pick =
-      accepts.find((a) => String(a?.scheme || "").includes("stellar")) || accepts[0];
+  const parseAccept = (pick, rootVersion = 1, rootResource = null) => {
+    if (!pick || typeof pick !== "object") return null;
     const payTo = String(pick.payTo || pick.recipient || "").trim();
     const amountStroops = String(
       pick.amountStroops ?? pick.maxAmountRequired ?? pick.amount ?? "",
     ).trim();
-    if (ADDRESS_RE.test(payTo) && /^\d+$/.test(amountStroops) && BigInt(amountStroops) > 0n) {
-      return {
-        x402Version: Number(jsonBody?.x402Version || 1),
-        scheme: String(pick.scheme || "stellar-subcard-x402"),
-        network: String(pick.network || "stellar-testnet"),
-        asset: String(pick.asset || "XLM").toUpperCase(),
-        amountStroops,
-        amountDisplay:
-          String(pick.amountDisplay || `${stroopsToDecimal(amountStroops)} ${String(pick.asset || "XLM").toUpperCase()}`),
-        payTo,
-        resource: pick.resource || null,
-        description: pick.description || null,
-        maxTimeoutSeconds: Number(pick.maxTimeoutSeconds || 180),
-      };
+    if (!ADDRESS_RE.test(payTo) || !/^\d+$/.test(amountStroops) || BigInt(amountStroops) <= 0n) {
+      return null;
     }
+    const extra = pick.extra && typeof pick.extra === "object" ? pick.extra : {};
+    const asset = String(extra.assetSymbol || pick.asset || "XLM").toUpperCase();
+    const assetContractId =
+      CONTRACT_ID_RE.test(String(pick.assetContractId || ""))
+        ? String(pick.assetContractId)
+        : CONTRACT_ID_RE.test(String(pick.asset || ""))
+          ? String(pick.asset)
+          : null;
+    const displayAsset = CONTRACT_ID_RE.test(asset) ? (extra.assetSymbol || "TOKEN") : asset;
+    return {
+      x402Version: Number(rootVersion || 1),
+      scheme: String(pick.scheme || "stellar-subcard-x402"),
+      network: String(pick.network || "stellar-testnet"),
+      asset: String(displayAsset).toUpperCase(),
+      ...(assetContractId ? { assetContractId } : {}),
+      amountStroops,
+      amountDisplay: String(
+        pick.amountDisplay || `${stroopsToDecimal(amountStroops)} ${String(displayAsset).toUpperCase()}`,
+      ),
+      payTo,
+      resource: pick.resource || rootResource || null,
+      invoiceId: pick.invoiceId || extra.invoiceId || null,
+      escrowContract: pick.escrowContract || extra.escrowContract || null,
+      requireEscrow: Boolean(pick.requireEscrow || extra.requireEscrow),
+      facilitatorUrl: pick.facilitatorUrl || extra.facilitatorUrl || null,
+      description: pick.description || extra.description || null,
+      maxTimeoutSeconds: Number(pick.maxTimeoutSeconds || 180),
+      extra: Object.keys(extra).length > 0 ? extra : null,
+    };
+  };
+
+  // Priority 1: x402 V2 `PAYMENT-REQUIRED` base64 JSON header
+  const prHeader = getHeader(headers, "payment-required").trim();
+  if (prHeader) {
+    try {
+      const decoded = JSON.parse(Buffer.from(prHeader, "base64").toString("utf8"));
+      const accepts = decoded?.accepts;
+      if (Array.isArray(accepts) && accepts.length > 0) {
+        const pick = accepts.find((a) => String(a?.scheme || "").includes("stellar")) || accepts[0];
+        const parsed = parseAccept(pick, decoded?.x402Version || 2, decoded?.resource?.url || decoded?.resource || null);
+        if (parsed) return parsed;
+      }
+    } catch {}
   }
 
-  // Fallback: parse `WWW-Authenticate: x402 realm="...", network="...", payTo="G...", amount="10000000"`
-  const wwwAuth =
-    typeof headers?.get === "function"
-      ? headers.get("www-authenticate")
-      : headers?.["www-authenticate"] || headers?.["WWW-Authenticate"];
-  if (wwwAuth && /x402/i.test(String(wwwAuth))) {
+  // Priority 2: JSON body `accepts[]`
+  const accepts = jsonBody?.accepts;
+  if (Array.isArray(accepts) && accepts.length > 0) {
+    const pick = accepts.find((a) => String(a?.scheme || "").includes("stellar")) || accepts[0];
+    const parsed = parseAccept(pick, jsonBody?.x402Version || 1, jsonBody?.resource?.url || null);
+    if (parsed) return parsed;
+  }
+
+  // Priority 3: `WWW-Authenticate: x402 realm="...", network="...", payTo="G...", amount="10000000"`
+  const wwwAuth = getHeader(headers, "www-authenticate");
+  if (wwwAuth && /x402/i.test(wwwAuth)) {
     const kv = {};
-    for (const m of String(wwwAuth).matchAll(/(\w+)="([^"]*)"/g)) {
+    for (const m of wwwAuth.matchAll(/(\w+)="([^"]*)"/g)) {
       kv[m[1]] = m[2];
     }
     const payTo = String(kv.payTo || "").trim();
@@ -1105,8 +1194,13 @@ export function parseX402Challenge(status, headers, jsonBody) {
         amountDisplay: `${stroopsToDecimal(amountStroops)} ${asset}`,
         payTo,
         resource: kv.realm || null,
+        invoiceId: kv.invoice || null,
+        escrowContract: null,
+        requireEscrow: false,
+        facilitatorUrl: null,
         description: null,
         maxTimeoutSeconds: 180,
+        extra: null,
       };
     }
   }
@@ -1115,22 +1209,26 @@ export function parseX402Challenge(status, headers, jsonBody) {
 }
 
 /**
- * Build both `X-Payment-Tx` (Bell Vault relayer native) and `X-PAYMENT` (x402 v1 base64 JSON).
+ * Build x402 V2 (`PAYMENT-SIGNATURE`), V1 (`X-PAYMENT`), and native (`X-Payment-Tx`) headers.
  */
 export function buildX402PaymentHeaders({
   txHash,
   payTo,
   amountStroops,
   asset = "XLM",
+  assetContractId,
   network = "stellar-testnet",
   walletId,
   scheme = "stellar-subcard-x402",
+  invoiceId,
+  escrowId,
 }) {
   const cleanHash = String(txHash || "").trim().toLowerCase();
   if (!TX_HASH_RE.test(cleanHash)) {
     throw new Error(`Invalid txHash for x402 payment header: "${txHash}"`);
   }
-  const envelope = {
+  const assetUpper = String(asset).toUpperCase();
+  const v1Envelope = {
     x402Version: 1,
     scheme,
     network,
@@ -1138,13 +1236,32 @@ export function buildX402PaymentHeaders({
       txHash: cleanHash,
       payTo,
       amountStroops: String(amountStroops),
-      asset: String(asset).toUpperCase(),
+      asset: assetUpper,
       ...(walletId ? { walletId } : {}),
+      ...(invoiceId ? { invoiceId } : {}),
+      ...(escrowId ? { escrowId: String(escrowId) } : {}),
+    },
+  };
+  const v2Envelope = {
+    x402Version: 2,
+    scheme,
+    network: toCaip2Network(network),
+    payload: {
+      txHash: cleanHash,
+      payTo,
+      amountStroops: String(amountStroops),
+      asset: assetUpper,
+      ...(assetContractId ? { assetContractId } : {}),
+      ...(walletId ? { walletId } : {}),
+      ...(invoiceId ? { invoiceId } : {}),
+      ...(escrowId ? { escrowId: String(escrowId) } : {}),
     },
   };
   return {
     "X-Payment-Tx": cleanHash,
-    "X-PAYMENT": Buffer.from(JSON.stringify(envelope), "utf8").toString("base64"),
+    "X-PAYMENT": Buffer.from(JSON.stringify(v1Envelope), "utf8").toString("base64"),
+    "PAYMENT-SIGNATURE": Buffer.from(JSON.stringify(v2Envelope), "utf8").toString("base64"),
+    ...(invoiceId ? { "X-Payment-Invoice": String(invoiceId) } : {}),
   };
 }
 
@@ -1323,6 +1440,55 @@ export function extractPaidStroopsFromTx(
   const hasSubcardEvent = subcardPaidStroops > 0n;
 
   return { totalPaid, classicPaid, eventPaid, subcardPaidStroops, hasSubcardEvent, subcardMeta };
+}
+
+/**
+ * Extract verified `esc_open` ATP Escrow events from a Soroban transaction matching merchant & minimum amount.
+ */
+export function extractEscrowOpenedFromTx(
+  tx,
+  { escrowContract = DEFAULT_ESCROW_ID, merchant, minAmountStroops = 0n } = {},
+) {
+  const matches = [];
+  const minAmt = BigInt(minAmountStroops ?? 0);
+  const eventGroups = tx?.events?.contractEventsXdr || [];
+  for (const group of eventGroups) {
+    const list = Array.isArray(group) ? group : [group];
+    for (const ev of list) {
+      try {
+        if (ev?.type?.name !== "contract") continue;
+        const cidRaw = ev.contractId?.value ?? ev.contractId;
+        if (!cidRaw) continue;
+        const contractId = StrKey.encodeContract(Buffer.from(cidRaw));
+        if (escrowContract && contractId !== escrowContract) continue;
+        const v0 = ev.body?.v0 ?? (typeof ev.body?.value === "function" ? ev.body.value() : ev.body?.value);
+        const topics = v0?.topics || [];
+        if (topics.length === 0) continue;
+        const eventName = scValToNative(topics[0]);
+        if (eventName !== "esc_open") continue;
+        const data = scValToNative(v0.data);
+        // EscrowOpened uses data_format="vec": [id, vault, agent, merchant, amount, settle_after, status, bonded_instant]
+        if (Array.isArray(data) && data.length >= 5) {
+          const evMerchant = String(data[3]);
+          const evAmount = BigInt(data[4] ?? 0);
+          if (merchant && evMerchant !== merchant) continue;
+          if (evAmount < minAmt) continue;
+          matches.push({
+            id: String(data[0]),
+            vault: String(data[1]),
+            agent: String(data[2]),
+            merchant: evMerchant,
+            amountStroops: evAmount.toString(),
+            settleAfter: Number(data[5] ?? 0),
+            status: Number(data[6] ?? 1),
+            bondedInstant: Boolean(data[7]),
+            escrowContract: contractId,
+          });
+        }
+      } catch {}
+    }
+  }
+  return matches;
 }
 
 // ---------- Agent Trust Protocol (ATP) v2 Read Helpers ----------

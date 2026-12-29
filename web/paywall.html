@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://bell.astroteam.site https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bell 402 Paywall-as-a-Service - Monetize Links &amp; APIs on Stellar</title>
+  <meta name="description" content="Turn any HTTPS API, link, or secret note into an HTTP 402 V2 paywall accepting XLM and USDC on Stellar Soroban in 30 seconds.">
+  <meta name="theme-color" content="#06090f">
+  <link rel="canonical" href="https://bell.astroteam.site/wallet/paywall.html">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/inter-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/inter-600.woff2" crossorigin>
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="stylesheet" href="./tokens.css?v=4.7.0">
+  <link rel="stylesheet" href="./landing.css?v=4.7.0">
+  <link rel="stylesheet" href="./paywall.css?v=4.7.0">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="nav-wrap" id="site-nav">
+    <div class="nav-pill">
+      <a class="brand" href="./">
+        <img src="./assets/logo.svg" alt="Bell Wallet" width="28" height="28">
+        <span>Bell <b>Wallet</b></span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
+        <a href="./scanner.html" data-i18n="nav_scanner">Scanner</a>
+        <a href="./x402.html" class="active" aria-current="page" data-i18n="nav_x402">x402</a>
+        <a href="./claim.html" data-i18n="nav_claim">Claim</a>
+        <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+        <a href="./docs/" data-i18n="nav_docs">Docs</a>
+      </nav>
+      <div class="nav-right">
+        <div class="lang-pill" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="vi">VI</button>
+        </div>
+        <a class="btn primary nav-cta" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-ext-dl data-i18n="nav_cta">Download Extension</a>
+        <button type="button" class="nav-burger" data-nav-toggle aria-expanded="false" aria-label="Open navigation menu">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="nav-drawer" data-nav-drawer aria-label="Mobile navigation" hidden>
+      <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
+      <a href="./scanner.html" data-i18n="nav_scanner">Scanner</a>
+      <a href="./x402.html" class="active" aria-current="page" data-i18n="nav_x402">x402</a>
+      <a href="./claim.html" data-i18n="nav_claim">Claim</a>
+      <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+      <a href="./docs/" data-i18n="nav_docs">Docs</a>
+    </nav>
+  </header>
+
+  <main class="pw-main" id="main">
+    <section class="wrap">
+      <div class="pw-subnav" role="navigation" aria-label="x402 Ecosystem">
+        <a href="./x402.html" data-i18n="sub_sandbox">x402 Sandbox</a>
+        <a href="./paywall.html" class="active" aria-current="page" data-i18n="sub_paywall">Paywall Studio</a>
+        <a href="./market.html" data-i18n="sub_market">AI Tool Marketplace</a>
+      </div>
+
+      <div class="pw-hero">
+        <span class="eyebrow" data-i18n="pw_eyebrow">BELL 402 GATEWAY (x402 V2)</span>
+        <h1 data-i18n="pw_h1">Paywall-as-a-Service on Stellar</h1>
+        <p class="pw-lead" data-i18n="pw_lead">Wrap any HTTPS API, link, or encrypted note behind HTTP 402. Humans pay with Bell Wallet Extension; AI agents pay automatically over PAYMENT-REQUIRED headers.</p>
+      </div>
+
+      <div class="pw-stats" aria-label="Gateway Status">
+        <div class="pw-stat">
+          <span data-i18n="st_gw">Gateway Status</span>
+          <strong id="pw-stat-status" class="tabular">Checking...</strong>
+        </div>
+        <div class="pw-stat">
+          <span data-i18n="st_links">Active Paywalls</span>
+          <strong id="pw-stat-links" class="tabular">0</strong>
+        </div>
+        <div class="pw-stat">
+          <span data-i18n="st_txs">Redeemed 402 TXs</span>
+          <strong id="pw-stat-txs" class="tabular">0</strong>
+        </div>
+      </div>
+
+      <div class="pw-grid">
+        <article class="pw-card">
+          <div class="pw-card-head">
+            <h2 data-i18n="pw_create_h">Create a Paid 402 Link</h2>
+            <span class="pw-badge is-ok">AES-256-GCM</span>
+          </div>
+          <p class="pw-muted" data-i18n="pw_create_p">Target URLs and secret notes are encrypted at rest. SSRF guards block private IPs automatically. Testnet links can be created immediately; Mainnet requires Ed25519 signature auth.</p>
+          <form id="pw-create-form">
+            <div class="pw-row2">
+              <div class="pw-field">
+                <label for="pw-title" data-i18n="lbl_title">Title</label>
+                <input id="pw-title" type="text" maxlength="120" required placeholder="Stellar Market Brief">
+              </div>
+              <div class="pw-field">
+                <label for="pw-slug" data-i18n="lbl_slug">Custom Slug (optional)</label>
+                <input id="pw-slug" type="text" maxlength="41" placeholder="market-brief-01">
+              </div>
+            </div>
+            <div class="pw-field">
+              <label for="pw-desc" data-i18n="lbl_desc">Description</label>
+              <input id="pw-desc" type="text" maxlength="400" placeholder="Short summary shown on the 402 checkout card">
+            </div>
+            <div class="pw-row2">
+              <div class="pw-field">
+                <label for="pw-kind" data-i18n="lbl_kind">Resource Type</label>
+                <select id="pw-kind">
+                  <option value="secret_note">Encrypted Secret Note / Prompt Pack</option>
+                  <option value="url_proxy">Protected HTTPS URL / API Proxy</option>
+                </select>
+              </div>
+              <div class="pw-field">
+                <label for="pw-ttl" data-i18n="lbl_ttl">Access Pass Duration</label>
+                <select id="pw-ttl">
+                  <option value="24">24 hours cookie pass</option>
+                  <option value="168">7 days cookie pass</option>
+                  <option value="0">Single request only</option>
+                </select>
+              </div>
+            </div>
+            <div class="pw-field" id="pw-secret-wrap">
+              <label for="pw-secret" data-i18n="lbl_secret">Secret Content (unlocked after payment)</label>
+              <textarea id="pw-secret" rows="3" placeholder="Paste your private link, dataset key, prompt pack, or note"></textarea>
+            </div>
+            <div class="pw-field hidden" id="pw-url-wrap">
+              <label for="pw-target-url" data-i18n="lbl_url">Upstream HTTPS URL</label>
+              <input id="pw-target-url" type="url" placeholder="https://api.example.com/private/report">
+            </div>
+            <div class="pw-row2">
+              <div class="pw-field">
+                <label for="pw-price" data-i18n="lbl_price">Price</label>
+                <input id="pw-price" type="number" step="0.01" min="0.001" value="0.05" class="tabular" required>
+              </div>
+              <div class="pw-field">
+                <label for="pw-asset" data-i18n="lbl_asset">Asset</label>
+                <select id="pw-asset">
+                  <option value="XLM">XLM</option>
+                  <option value="USDC">USDC</option>
+                </select>
+              </div>
+            </div>
+            <div class="pw-row2">
+              <div class="pw-field">
+                <label for="pw-network" data-i18n="lbl_net">Network</label>
+                <select id="pw-network">
+                  <option value="testnet">Stellar Testnet (stellar:testnet)</option>
+                  <option value="mainnet">Stellar Mainnet (stellar:pubnet)</option>
+                </select>
+              </div>
+              <div class="pw-field">
+                <label for="pw-payto" data-i18n="lbl_payto">Recipient Address (G... or C...)</label>
+                <input id="pw-payto" type="text" required value="GDGJZJMI36MZQ4VW6XSRJNMJVECBFEZIVOPXKYO6OUHJZH537GDBHA2J">
+              </div>
+            </div>
+            <div class="pw-field">
+              <label for="pw-split" data-i18n="lbl_split">Optional Money-Pipes Split Contract (C...)</label>
+              <input id="pw-split" type="text" placeholder="CBHFVOSYJG7S5JYYNAR2CMSKVCQB6Y5LRBQ4TIFRXTRGP5VY522ZOTVQ">
+            </div>
+            <div class="pw-actions">
+              <button type="submit" class="btn primary" data-i18n="btn_create">Create 402 Paywall Link</button>
+              <button type="button" id="btn-pw-connect" class="btn ghost" data-i18n="btn_connect">Fill from Bell Wallet</button>
+            </div>
+          </form>
+          <div id="pw-create-status" class="pw-status">Ready.</div>
+          <pre id="pw-create-out" class="pw-pre hidden"></pre>
+        </article>
+
+        <article class="pw-card">
+          <div class="pw-card-head">
+            <h2 data-i18n="pw_dir_h">Active Paywall Directory</h2>
+            <button type="button" id="btn-pw-refresh" class="btn ghost" data-i18n="btn_refresh">Refresh</button>
+          </div>
+          <p class="pw-muted" data-i18n="pw_dir_p">Open any link in the browser for the Bell Wallet Checkout screen, or call it from an AI agent with Accept: application/json.</p>
+          <div id="pw-dir-list" class="pw-list"></div>
+        </article>
+      </div>
+
+      <section class="pw-sec">
+        <article class="pw-card">
+          <div class="pw-card-head">
+            <h2 data-i18n="pw_demo_h">3 Live Paid Demo APIs (Testnet x402 V2)</h2>
+            <span class="pw-badge">LIVE</span>
+          </div>
+          <p class="pw-muted" data-i18n="pw_demo_p">Probe real HTTP 402 V2 endpoints hosted on Bell 402 Gateway to inspect PAYMENT-REQUIRED headers and pricing.</p>
+          <div id="pw-demo-grid" class="pw-demo-grid"></div>
+          <pre id="pw-demo-out" class="pw-pre hidden"></pre>
+        </article>
+      </section>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div class="foot-brand">
+        <img src="./assets/icon-32.png" alt="" width="20" height="20">
+        <span><strong>Bell Wallet v4.7.0</strong> - Bell 402 Paywall Studio</span>
+      </div>
+      <div class="foot-links">
+        <a href="./">Homepage</a>
+        <a href="./x402.html">x402 Sandbox</a>
+        <a href="./market.html">AI Marketplace</a>
+        <a href="./plugins/">Plugins</a>
+        <a href="./docs/">Docs</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./paywall.js?v=4.7.0"></script>
+  <script type="module" src="./nav-drawer.js?v=4.7.0"></script>
+</body>
+</html>

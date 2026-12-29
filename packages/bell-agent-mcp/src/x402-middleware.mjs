@@ -8,10 +8,14 @@ import { Networks, rpc } from "@stellar/stellar-sdk";
 import {
   ADDRESS_RE,
   CONTRACT_ID_RE,
+  DEFAULT_ESCROW_ID,
   DEFAULT_TESTNET_RPC,
   TX_HASH_RE,
+  extractEscrowOpenedFromTx,
   extractPaidStroopsFromTx,
+  resolveTokenSac,
   stroopsToDecimal,
+  toCaip2Network,
 } from "./soroban-subcard.mjs";
 
 function sendJson(res, status, payload) {
@@ -23,40 +27,116 @@ function sendJson(res, status, payload) {
   res.end(body);
 }
 
-/**
- * Extract a Stellar tx hash from:
- *   1. `X-Payment-Tx: <64-hex>` header (Bell Vault relayer native)
- *   2. `X-PAYMENT: <base64-json | 64-hex>` header (x402 v1 standard)
- *   3. `?tx=<64-hex>` query parameter (optional fallback)
- */
-export function extractPaymentTxHash(req) {
-  const direct = req.headers?.["x-payment-tx"];
-  if (typeof direct === "string" && direct.trim()) {
-    return direct.trim().toLowerCase();
+function readHeader(headers, name) {
+  if (!headers) return "";
+  if (typeof headers.get === "function") return String(headers.get(name) || "");
+  const lower = name.toLowerCase();
+  const val = headers[lower] ?? headers[name];
+  if (typeof val === "string") return val;
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower && typeof v === "string") return v;
   }
+  return "";
+}
 
-  const xpay = req.headers?.["x-payment"];
-  if (typeof xpay === "string" && xpay.trim()) {
-    const raw = xpay.trim();
-    if (TX_HASH_RE.test(raw)) return raw.toLowerCase();
+/**
+ * Extract full x402 payment proof from:
+ *   1. `PAYMENT-SIGNATURE: <base64-json>` header (x402 V2)
+ *   2. `X-Payment-Tx: <64-hex>` header (Bell Vault native)
+ *   3. `X-PAYMENT: <base64-json | 64-hex>` header (x402 V1)
+ *   4. `?tx=<64-hex>` query parameter (fallback)
+ */
+export function extractPaymentProof(req) {
+  const paySig = readHeader(req?.headers, "payment-signature").trim();
+  if (paySig) {
     try {
-      const decoded = JSON.parse(Buffer.from(raw, "base64").toString("utf8"));
-      const h = decoded?.payload?.txHash || decoded?.txHash;
-      if (typeof h === "string" && h.trim()) return h.trim().toLowerCase();
+      const decoded = JSON.parse(Buffer.from(paySig, "base64").toString("utf8"));
+      const p = decoded?.payload || decoded || {};
+      const h = p.txHash || decoded?.txHash || "";
+      return {
+        version: 2,
+        txHash: typeof h === "string" ? h.trim().toLowerCase() : "",
+        invoiceId: p.invoiceId || decoded?.invoiceId || readHeader(req?.headers, "x-payment-invoice").trim() || "",
+        escrowId: p.escrowId !== undefined ? String(p.escrowId) : "",
+        authEntryXdr: typeof p.authEntryXdr === "string" ? p.authEntryXdr : "",
+        transactionXdr: typeof p.transactionXdr === "string" ? p.transactionXdr : "",
+        raw: paySig,
+      };
     } catch {
-      return raw; // let caller reject as 400 invalid format
+      return { version: 2, txHash: paySig, invoiceId: "", escrowId: "", authEntryXdr: "", transactionXdr: "", raw: paySig };
     }
   }
 
-  if (req.url) {
+  const direct = readHeader(req?.headers, "x-payment-tx").trim();
+  if (direct) {
+    return {
+      version: 1,
+      txHash: direct.toLowerCase(),
+      invoiceId: readHeader(req?.headers, "x-payment-invoice").trim(),
+      escrowId: "",
+      authEntryXdr: "",
+      transactionXdr: "",
+      raw: direct,
+    };
+  }
+
+  const xpay = readHeader(req?.headers, "x-payment").trim();
+  if (xpay) {
+    if (TX_HASH_RE.test(xpay)) {
+      return {
+        version: 1,
+        txHash: xpay.toLowerCase(),
+        invoiceId: readHeader(req?.headers, "x-payment-invoice").trim(),
+        escrowId: "",
+        authEntryXdr: "",
+        transactionXdr: "",
+        raw: xpay,
+      };
+    }
     try {
-      const u = new URL(req.url, `http://${req.headers?.host || "localhost"}`);
+      const decoded = JSON.parse(Buffer.from(xpay, "base64").toString("utf8"));
+      const p = decoded?.payload || decoded || {};
+      const h = p.txHash || decoded?.txHash || "";
+      return {
+        version: 1,
+        txHash: typeof h === "string" ? h.trim().toLowerCase() : "",
+        invoiceId: p.invoiceId || readHeader(req?.headers, "x-payment-invoice").trim(),
+        escrowId: p.escrowId !== undefined ? String(p.escrowId) : "",
+        authEntryXdr: "",
+        transactionXdr: "",
+        raw: xpay,
+      };
+    } catch {
+      return { version: 1, txHash: xpay, invoiceId: "", escrowId: "", authEntryXdr: "", transactionXdr: "", raw: xpay };
+    }
+  }
+
+  if (req?.url) {
+    try {
+      const u = new URL(req.url, `http://${readHeader(req.headers, "host") || "localhost"}`);
       const q = u.searchParams.get("tx");
-      if (q && q.trim()) return q.trim().toLowerCase();
+      if (q && q.trim()) {
+        return {
+          version: 1,
+          txHash: q.trim().toLowerCase(),
+          invoiceId: readHeader(req?.headers, "x-payment-invoice").trim(),
+          escrowId: "",
+          authEntryXdr: "",
+          transactionXdr: "",
+          raw: q.trim(),
+        };
+      }
     } catch {}
   }
 
-  return "";
+  return { version: 0, txHash: "", invoiceId: "", escrowId: "", authEntryXdr: "", transactionXdr: "", raw: "" };
+}
+
+/**
+ * Extract a Stellar tx hash from V2 `PAYMENT-SIGNATURE`, `X-Payment-Tx`, V1 `X-PAYMENT`, or `?tx=`.
+ */
+export function extractPaymentTxHash(req) {
+  return extractPaymentProof(req).txHash;
 }
 
 /**
@@ -90,7 +170,8 @@ export function createBellX402Middleware(options = {}) {
   }
 
   const asset = String(options.asset || "XLM").toUpperCase();
-  const assetContractId = options.assetContractId || null;
+  const networkPassphrase = options.networkPassphrase || Networks.TESTNET;
+  const assetContractId = options.assetContractId || (asset === "XLM" ? resolveTokenSac("XLM", networkPassphrase) : null);
   if (!options.verifyPayment && asset !== "XLM" && !assetContractId) {
     throw new Error(
       `assetContractId is required when asset is "${asset}" (only native XLM derives its SAC automatically)`,
@@ -105,10 +186,15 @@ export function createBellX402Middleware(options = {}) {
         return clean;
       })
     : undefined;
-  const networkPassphrase = options.networkPassphrase || Networks.TESTNET;
   const network =
     options.network ||
     (networkPassphrase === Networks.PUBLIC ? "stellar-mainnet" : "stellar-testnet");
+  const caip2Network = toCaip2Network(network);
+  const mode = String(options.mode || "direct").toLowerCase();
+  const escrowContract = options.escrowContract || DEFAULT_ESCROW_ID;
+  const facilitatorUrl = options.facilitatorUrl || null;
+  const x402Version = Number(options.x402Version || 2);
+  const replayStore = options.replayStore || null;
   const rpcUrl = options.rpcUrl || DEFAULT_TESTNET_RPC;
   const realm = String(options.realm || "bell-wallet-x402").replace(/["\\\r\n\x00-\x1f]/g, "").slice(0, 80) || "bell-wallet-x402";
   // H-02: Safe non-zero default ledger recency window (120 ledgers ~ 10 min) stops redeeming ancient public txs.
@@ -188,46 +274,132 @@ export function createBellX402Middleware(options = {}) {
     return { ok: true };
   }
 
-  function emit402(req, res, customError) {
-    const resource = req.url ? req.url.split("?")[0] : "/";
+  function buildChallenge(resource = "/", customError) {
     const invoiceId = mintInvoice(resource);
     const amountDisplay = `${stroopsToDecimal(requiredStroops)} ${asset}`;
-    res.setHeader(
-      "www-authenticate",
-      `x402 realm="${realm}", network="${network}", payTo="${payTo}", amount="${requiredStroops.toString()}", asset="${asset}", invoice="${invoiceId}"`,
-    );
-    return sendJson(res, 402, {
+    const scheme = mode === "atp-escrow" ? "stellar-atp-escrow-x402" : "stellar-subcard-x402";
+    const extra = {
+      invoiceId,
+      assetSymbol: asset,
+      ...(mode === "atp-escrow" ? { requireEscrow: true, escrowContract } : {}),
+      ...(facilitatorUrl ? { facilitatorUrl } : {}),
+    };
+    const v2Accept = {
+      scheme,
+      network: caip2Network,
+      networkLegacy: network,
+      asset,
+      ...(assetContractId ? { assetContractId } : {}),
+      amount: requiredStroops.toString(),
+      amountStroops: requiredStroops.toString(),
+      amountDisplay,
+      payTo,
+      resource,
+      invoiceId,
+      description,
+      maxTimeoutSeconds,
+      extra,
+    };
+    const v2HeaderPayload = {
+      x402Version: 2,
+      resource: { url: resource, description },
+      accepts: [v2Accept],
+    };
+    const paymentRequiredHeader = Buffer.from(JSON.stringify(v2HeaderPayload), "utf8").toString("base64");
+    const wwwAuthenticate = `x402 realm="${realm}", network="${caip2Network}", payTo="${payTo}", amount="${requiredStroops.toString()}", asset="${asset}", invoice="${invoiceId}"`;
+    const body = {
       ok: false,
       status: 402,
-      x402Version: 1,
+      x402Version,
       error:
         customError ||
-        `Payment Required — pay ${amountDisplay} via Bell Wallet Sub-Card (subcard_pay) and retry with X-Payment-Tx or X-PAYMENT header.`,
-      accepts: [
-        {
-          scheme: "stellar-subcard-x402",
-          network,
-          asset,
-          ...(assetContractId ? { assetContractId } : {}),
-          amountStroops: requiredStroops.toString(),
-          amountDisplay,
-          payTo,
-          resource,
-          invoiceId,
-          description,
-          maxTimeoutSeconds,
-        },
-      ],
-    });
+        `Payment Required - pay ${amountDisplay} via Bell Wallet Sub-Card (subcard_pay) and retry with PAYMENT-SIGNATURE (V2) or X-Payment-Tx header.`,
+      accepts: [v2Accept],
+    };
+    return { invoiceId, paymentRequiredHeader, wwwAuthenticate, body };
   }
 
-  async function verifyOnChain(txHash) {
+  function emit402(req, res, customError) {
+    const resource = req.url ? req.url.split("?")[0] : "/";
+    const ch = buildChallenge(resource, customError);
+    res.setHeader("payment-required", ch.paymentRequiredHeader);
+    res.setHeader("www-authenticate", ch.wwwAuthenticate);
+    return sendJson(res, 402, ch.body);
+  }
+
+  async function verifyOnChain(txHash, proof = {}) {
     if (options.verifyPayment) {
-      return options.verifyPayment(txHash, { payTo, requiredStroops, asset, assetContractId, networkPassphrase });
+      return options.verifyPayment(txHash, {
+        payTo,
+        requiredStroops,
+        asset,
+        assetContractId,
+        networkPassphrase,
+        mode,
+        escrowContract,
+        proof,
+      });
     }
+    if (mode === "facilitator" && facilitatorUrl) {
+      const resp = await fetch(`${facilitatorUrl.replace(/\/+$/, "")}/settle`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          txHash,
+          transactionXdr: proof.transactionXdr || undefined,
+          authEntryXdr: proof.authEntryXdr || undefined,
+          payTo,
+          requiredStroops: requiredStroops.toString(),
+          asset,
+          assetContractId,
+          network: caip2Network,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok || !json.ok) {
+        return { ok: false, status: json.error || `FACILITATOR_${resp.status}`, paidStroops: 0n, ledger: null };
+      }
+      return {
+        ok: true,
+        status: "SUCCESS",
+        ledger: json.ledger ?? null,
+        paidStroops: BigInt(json.paidStroops ?? requiredStroops),
+        hasSubcardEvent: Boolean(json.subcardVerified),
+        subcardMeta: json.subcardMeta || null,
+        txHash: json.txHash || txHash,
+      };
+    }
+
     const tx = await rpcServer.getTransaction(txHash);
     if (!tx || tx.status !== "SUCCESS") {
       return { ok: false, status: tx?.status || "NOT_FOUND", paidStroops: 0n, ledger: tx?.ledger ?? null };
+    }
+    if (mode === "atp-escrow") {
+      const escrows = extractEscrowOpenedFromTx(tx, {
+        escrowContract,
+        merchant: payTo,
+        minAmountStroops: requiredStroops,
+      });
+      if (!escrows.length) {
+        return {
+          ok: false,
+          status: "NO_MATCHING_ESCROW",
+          paidStroops: 0n,
+          ledger: tx.ledger ?? null,
+        };
+      }
+      const best = escrows[0];
+      return {
+        ok: true,
+        status: "SUCCESS",
+        ledger: tx.ledger ?? null,
+        paidStroops: BigInt(best.amountStroops),
+        escrowId: best.id,
+        escrowMeta: best,
+        hasSubcardEvent: false,
+        subcardMeta: null,
+      };
     }
     const parsed = extractPaidStroopsFromTx(tx, payTo, {
       asset,
@@ -247,99 +419,153 @@ export function createBellX402Middleware(options = {}) {
   }
 
   /**
-   * Middleware handler `(req, res, next)`.
-   * Returns `true` if paid and `next()` was invoked (or no `next` provided).
+   * Pure verification routine returning `{ ok, status, headers, body, receipt }`.
+   * Reused by Express/Node middleware, Web Standards `bellX402Web`, Paywall, and MCP `withBellX402Mcp`.
    */
-  async function middleware(req, res, next) {
-    const txHash = extractPaymentTxHash(req);
-    if (!txHash) {
-      emit402(req, res);
-      return false;
-    }
-
-    if (!TX_HASH_RE.test(txHash)) {
-      sendJson(res, 400, {
-        ok: false,
-        error: "Invalid payment transaction hash (expected 64-character hex txHash)",
-      });
-      return false;
-    }
-
+  async function verifyRequest(req) {
     const resource = req.url ? req.url.split("?")[0] : "/";
-    const invoiceHeader = typeof req.headers?.["x-payment-invoice"] === "string"
-      ? req.headers["x-payment-invoice"].trim()
-      : "";
-    if (requireInvoiceBinding || invoiceHeader) {
-      const invChk = verifyInvoice(invoiceHeader, resource);
-      if (!invChk.ok) {
-        emit402(req, res, invChk.error);
-        return false;
+    const proof = extractPaymentProof(req);
+    const txHash = proof.txHash;
+
+    if (!txHash && !proof.transactionXdr) {
+      const ch = buildChallenge(resource);
+      return {
+        ok: false,
+        status: 402,
+        headers: {
+          "payment-required": ch.paymentRequiredHeader,
+          "www-authenticate": ch.wwwAuthenticate,
+        },
+        body: ch.body,
+      };
+    }
+
+    if (txHash && !TX_HASH_RE.test(txHash)) {
+      return {
+        ok: false,
+        status: 400,
+        headers: {},
+        body: { ok: false, error: "Invalid payment transaction hash (expected 64-character hex txHash)" },
+      };
+    }
+
+    const replayKey = txHash || "";
+    if (replayKey) {
+      const alreadyUsed = usedTxs.has(replayKey) || (replayStore && (await replayStore.has(replayKey)));
+      if (alreadyUsed || inFlight.has(replayKey)) {
+        return {
+          ok: false,
+          status: 409,
+          headers: {},
+          body: { ok: false, error: "Payment transaction already redeemed (anti-replay guard)" },
+        };
       }
     }
 
-    // Anti-replay guard (atomic check-and-lock before await closes TOCTOU race)
-    if (usedTxs.has(txHash) || inFlight.has(txHash)) {
-      sendJson(res, 409, {
-        ok: false,
-        error: "Payment transaction already redeemed (anti-replay guard)",
-      });
-      return false;
+    const invoiceHeader = proof.invoiceId || readHeader(req.headers, "x-payment-invoice").trim();
+    if (requireInvoiceBinding || invoiceHeader) {
+      const invChk = verifyInvoice(invoiceHeader, resource);
+      if (!invChk.ok) {
+        const ch = buildChallenge(resource, invChk.error);
+        return {
+          ok: false,
+          status: 402,
+          headers: {
+            "payment-required": ch.paymentRequiredHeader,
+            "www-authenticate": ch.wwwAuthenticate,
+          },
+          body: ch.body,
+        };
+      }
     }
-    inFlight.add(txHash);
+
+    if (replayKey) {
+      inFlight.add(replayKey);
+    }
 
     let verified;
     try {
-      verified = await verifyOnChain(txHash);
+      verified = await verifyOnChain(txHash, proof);
     } catch (err) {
-      inFlight.delete(txHash);
-      sendJson(res, 502, {
+      if (replayKey) inFlight.delete(replayKey);
+      return {
         ok: false,
-        error: `On-chain payment verification error: ${err instanceof Error ? err.message : String(err)}`,
-      });
-      return false;
+        status: 502,
+        headers: {},
+        body: {
+          ok: false,
+          error: `On-chain payment verification error: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      };
     }
 
     if (!verified || !verified.ok) {
-      inFlight.delete(txHash);
-      emit402(
-        req,
-        res,
+      if (replayKey) inFlight.delete(replayKey);
+      const ch = buildChallenge(
+        resource,
         `Transaction not confirmed on Stellar (status=${verified?.status || "NOT_FOUND"})`,
       );
-      return false;
+      return {
+        ok: false,
+        status: 402,
+        headers: {
+          "payment-required": ch.paymentRequiredHeader,
+          "www-authenticate": ch.wwwAuthenticate,
+        },
+        body: ch.body,
+      };
     }
 
+    const effectiveHash = String(verified.txHash || txHash).toLowerCase();
     const paidStroops = BigInt(verified.paidStroops ?? 0);
     if (paidStroops < requiredStroops) {
-      inFlight.delete(txHash);
-      emit402(
-        req,
-        res,
-        `Insufficient payment: tx ${txHash.slice(0, 10)}… paid ${paidStroops.toString()} stroops to ${payTo}; required >= ${requiredStroops.toString()} stroops`,
+      if (replayKey) inFlight.delete(replayKey);
+      const ch = buildChallenge(
+        resource,
+        `Insufficient payment: tx ${effectiveHash.slice(0, 10)}... paid ${paidStroops.toString()} stroops to ${payTo}; required >= ${requiredStroops.toString()} stroops`,
       );
-      return false;
+      return {
+        ok: false,
+        status: 402,
+        headers: {
+          "payment-required": ch.paymentRequiredHeader,
+          "www-authenticate": ch.wwwAuthenticate,
+        },
+        body: ch.body,
+      };
     }
 
-    if (maxAgeLedgers > 0 && verified.ledger && !options.verifyPayment) {
+    if (maxAgeLedgers > 0 && verified.ledger && !options.verifyPayment && mode !== "facilitator") {
       try {
         const latest = await rpcServer.getLatestLedger();
         const latestSeq = Number(latest?.sequence || 0);
         if (latestSeq > 0 && latestSeq - Number(verified.ledger) > maxAgeLedgers) {
-          inFlight.delete(txHash);
-          emit402(
-            req,
-            res,
+          if (replayKey) inFlight.delete(replayKey);
+          const ch = buildChallenge(
+            resource,
             `Payment transaction ledger ${verified.ledger} is too old (maxAgeLedgers=${maxAgeLedgers})`,
           );
-          return false;
+          return {
+            ok: false,
+            status: 402,
+            headers: {
+              "payment-required": ch.paymentRequiredHeader,
+              "www-authenticate": ch.wwwAuthenticate,
+            },
+            body: ch.body,
+          };
         }
       } catch (err) {
-        inFlight.delete(txHash);
-        sendJson(res, 502, {
+        if (replayKey) inFlight.delete(replayKey);
+        return {
           ok: false,
-          error: `Could not verify payment recency: ${err instanceof Error ? err.message : String(err)}`,
-        });
-        return false;
+          status: 502,
+          headers: {},
+          body: {
+            ok: false,
+            error: `Could not verify payment recency: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        };
       }
     }
 
@@ -349,42 +575,156 @@ export function createBellX402Middleware(options = {}) {
           ? BigInt(verified.subcardPaidStroops)
           : (verified.hasSubcardEvent ? paidStroops : 0n);
       if (subcardPaid < requiredStroops) {
-        inFlight.delete(txHash);
-        emit402(
-          req,
-          res,
-          `Payment tx ${txHash.slice(0, 10)}… has only ${subcardPaid.toString()} stroops attributed to a verified Bell Wallet subcard_pay (required >= ${requiredStroops.toString()})`,
+        if (replayKey) inFlight.delete(replayKey);
+        const ch = buildChallenge(
+          resource,
+          `Payment tx ${effectiveHash.slice(0, 10)}... has only ${subcardPaid.toString()} stroops attributed to a verified Bell Wallet subcard_pay (required >= ${requiredStroops.toString()})`,
         );
-        return false;
+        return {
+          ok: false,
+          status: 402,
+          headers: {
+            "payment-required": ch.paymentRequiredHeader,
+            "www-authenticate": ch.wwwAuthenticate,
+          },
+          body: ch.body,
+        };
       }
     }
 
-    // Mark redeemed permanently before handing off to route handler
-    inFlight.delete(txHash);
-    usedTxs.add(txHash);
+    // Mark redeemed atomically before handing off to route handler
+    if (replayKey) inFlight.delete(replayKey);
+    if (effectiveHash) {
+      if (replayStore) {
+        try {
+          await replayStore.add(effectiveHash, { resource, payTo, asset, paidStroops: paidStroops.toString() });
+        } catch (err) {
+          if (err?.code === "REPLAY") {
+            return {
+              ok: false,
+              status: 409,
+              headers: {},
+              body: { ok: false, error: "Payment transaction already redeemed (anti-replay guard)" },
+            };
+          }
+          throw err;
+        }
+      }
+      usedTxs.add(effectiveHash);
+    }
     if (invoiceHeader) usedInvoices.add(invoiceHeader);
     persistUsed();
 
     const receipt = {
-      txHash,
+      success: true,
+      x402Version: 2,
+      txHash: effectiveHash,
+      network: caip2Network,
       ledger: verified.ledger ?? null,
       paidTo: payTo,
       asset,
+      ...(assetContractId ? { assetContractId } : {}),
       paidStroops: paidStroops.toString(),
       requiredStroops: requiredStroops.toString(),
+      mode,
+      ...(verified.escrowId ? { escrowId: String(verified.escrowId), escrowMeta: verified.escrowMeta || null } : {}),
       subcardVerified: Boolean(verified.hasSubcardEvent),
       subcardMeta: verified.subcardMeta || null,
       verifiedOnChain: true,
       redeemedAt: new Date().toISOString(),
     };
+    const paymentResponseHeader = Buffer.from(JSON.stringify(receipt), "utf8").toString("base64");
+    return {
+      ok: true,
+      status: 200,
+      receipt,
+      headers: {
+        "payment-response": paymentResponseHeader,
+        "x-payment-receipt": `${effectiveHash}:${receipt.ledger ?? 0}`,
+      },
+    };
+  }
 
-    req.x402Receipt = receipt;
-    res.setHeader("x-payment-receipt", `${txHash}:${receipt.ledger ?? 0}`);
+  /**
+   * Middleware handler `(req, res, next)`.
+   * Returns `true` if paid and `next()` was invoked (or no `next` provided).
+   */
+  async function middleware(req, res, next) {
+    const result = await verifyRequest(req);
+    if (!result.ok) {
+      for (const [k, v] of Object.entries(result.headers || {})) {
+        res.setHeader(k, v);
+      }
+      sendJson(res, result.status, result.body);
+      return false;
+    }
+    req.x402Receipt = result.receipt;
+    for (const [k, v] of Object.entries(result.headers || {})) {
+      res.setHeader(k, v);
+    }
     if (typeof next === "function") next();
     return true;
   }
 
   middleware.usedTxs = usedTxs;
-  middleware.config = { payTo, requiredStroops: requiredStroops.toString(), asset, network, requireSubcard };
+  middleware.verifyRequest = verifyRequest;
+  middleware.buildChallenge = buildChallenge;
+  middleware.config = {
+    payTo,
+    requiredStroops: requiredStroops.toString(),
+    asset,
+    assetContractId,
+    network,
+    caip2Network,
+    mode,
+    escrowContract: mode === "atp-escrow" ? escrowContract : null,
+    requireSubcard,
+  };
   return middleware;
+}
+
+/**
+ * Web Standards Fetch API adapter for Next.js App Router, Hono, Cloudflare Workers, Bun, and Deno.
+ * Usage: `export const GET = bellX402Web(options)(async (req, { receipt }) => Response.json({ ok: true, receipt }));`
+ */
+export function bellX402Web(options = {}) {
+  const mw = createBellX402Middleware(options);
+  return function wrapHandler(handler) {
+    return async function x402FetchHandler(request, ctx) {
+      const headersObj = {};
+      if (request?.headers && typeof request.headers.forEach === "function") {
+        request.headers.forEach((v, k) => {
+          headersObj[k.toLowerCase()] = v;
+        });
+      }
+      const u = new URL(request.url, "http://localhost");
+      const pseudoReq = {
+        url: `${u.pathname}${u.search}`,
+        method: request.method || "GET",
+        headers: headersObj,
+      };
+      const verified = await mw.verifyRequest(pseudoReq);
+      if (!verified.ok) {
+        return new Response(JSON.stringify(verified.body), {
+          status: verified.status,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff",
+            ...verified.headers,
+          },
+        });
+      }
+      const response = await handler(request, { ...(ctx || {}), receipt: verified.receipt });
+      const outHeaders = new Headers(response.headers);
+      for (const [k, v] of Object.entries(verified.headers || {})) {
+        outHeaders.set(k, v);
+      }
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: outHeaders,
+      });
+    };
+  };
 }
