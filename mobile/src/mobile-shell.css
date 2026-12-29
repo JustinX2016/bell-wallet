@@ -1,0 +1,591 @@
+/* Bell Wallet Android App (v4.8.0) - Full-Viewport Responsive Shell
+ * Strictly follows .agents/rules/design-standards.md:
+ *   I.   Tiered radii (card 16px, input/button 12px, badge 6px, nested = max(0, R_outer - pad))
+ *   II.  Spacing scale 4 / 8 / 12 / 16 / 24 / 32 / 48px, >= 48px Android touch targets
+ *   III. Strict alignment, varied hierarchy (not equal-sized cards everywhere)
+ *   IV.  Inter font uniformly, tabular-nums on balances/prices, muted legible secondary text
+ *   V.   #06090f / #0d1424 / #1466ff, no default purple-blue glow, multi-cue status (icon + text + color)
+ */
+
+:root {
+  --bg: #06090f;
+  --surface: #0d1424;
+  --surface-2: #121b2f;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --accent: #1466ff;
+  --accent-hi: #2b77ff;
+  --ok: #6fd3a0;
+  --warn: #fb923c;
+  --danger: #f87171;
+  --r-card: 16px;
+  --r-ctrl: 12px;
+  --r-inner: 10px;
+  --r-badge: 6px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bot: env(safe-area-inset-bottom, 0px);
+}
+
+html,
+body {
+  width: 100% !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  min-height: 100dvh !important;
+  margin: 0 auto !important;
+  background: var(--bg) !important;
+  font-family: "Inter", system-ui, -apple-system, sans-serif !important;
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+  overflow-x: hidden !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Tablet centering: clean mobile app column without stretched distortion */
+@media (min-width: 560px) {
+  body {
+    max-width: 480px !important;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    box-shadow: 0 0 48px rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* Topbar with Edge-to-Edge safe area & crisp 48px touch targets */
+.topbar {
+  height: auto !important;
+  min-height: 60px !important;
+  padding: calc(12px + var(--safe-top)) 16px 8px !important;
+  background: rgba(6, 9, 15, 0.94) !important;
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar .icon-btn,
+.topbar .acc-btn,
+.topbar .net-pill {
+  min-height: 40px;
+  border-radius: var(--r-ctrl) !important;
+}
+
+.topbar .icon-btn {
+  min-width: 38px;
+  color: #cbd5e1 !important;
+}
+
+@media (max-width: 380px) {
+  .topbar {
+    padding: calc(12px + var(--safe-top)) 12px 8px !important;
+    gap: 4px !important;
+  }
+  .topbar .icon-btn {
+    min-width: 34px !important;
+    width: 34px !important;
+    padding: 0 !important;
+  }
+  .acc-btn {
+    max-width: 140px !important;
+    font-size: 13px !important;
+  }
+  .topbar .net-pill {
+    padding: 0 8px !important;
+    font-size: 11px !important;
+  }
+}
+
+.acc-btn {
+  max-width: 168px !important;
+  padding: 4px 8px !important;
+}
+
+/* Viewport scrolling */
+.viewport {
+  flex: 1 1 auto !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding: 16px 16px calc(96px + var(--safe-bot)) !important;
+}
+
+/* Rule I: Override blanket pill buttons -> tiered crisp 12px / 6px corners */
+.pill-btn,
+.btn {
+  border-radius: var(--r-ctrl) !important;
+  min-height: 48px !important;
+  font-family: "Inter", system-ui, sans-serif !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+.btn.sm,
+.btn.xs {
+  min-height: 40px !important;
+  border-radius: var(--r-inner) !important;
+}
+
+.pill,
+.row-badge,
+.phase-tag,
+.dex-pill,
+.route-tag {
+  border-radius: var(--r-badge) !important;
+  letter-spacing: 0.04em;
+}
+
+/* Cards: 16px outer radius, subtle border, zero heavy shadow or glow */
+.card,
+.bucket-card,
+.welcome-box,
+.modal-card {
+  border-radius: var(--r-card) !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18) !important;
+  padding: 16px !important;
+}
+
+.welcome-box {
+  margin-top: 24px;
+  padding: 24px 16px !important;
+  gap: 12px;
+}
+
+.welcome-glow {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Inner inputs/selects/rows: nested radius 12px */
+.field input,
+.field select,
+.field textarea {
+  min-height: 48px;
+  border-radius: var(--r-ctrl) !important;
+  padding: 12px !important;
+  font-family: "Inter", system-ui, sans-serif !important;
+  background: #06090f !important;
+  border: 1px solid var(--border-strong) !important;
+}
+
+.field textarea {
+  font-family: ui-monospace, monospace !important;
+}
+
+/* Hero Balance: strong focal point with tabular numerals */
+.hero-bal {
+  padding: 24px 8px 16px !important;
+  gap: 8px !important;
+}
+
+.bal-num {
+  font-size: 40px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.03em !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.tabular,
+.act-amt,
+.tok-right strong,
+.tok-right small {
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* Wallet Mode Segmented Switch (Standard <-> Quantum Vault) */
+.wv-seg {
+  border-radius: var(--r-ctrl) !important;
+  padding: 4px !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+}
+
+.wv-btn {
+  min-height: 48px !important;
+  border-radius: var(--r-inner) !important;
+}
+
+/* Quick Actions Grid: clear 48dp+ touch targets */
+.qa-grid,
+.quick-grid {
+  gap: 8px !important;
+}
+
+.qa-btn,
+.quick-btn {
+  min-height: 60px !important;
+  border-radius: var(--r-ctrl) !important;
+}
+
+/* Mobile Utility Strip (Scan x402 / QR + Air-Gapped Cold Signer) */
+.m-util-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.m-util-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: var(--r-ctrl);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: #f8fafc;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.m-util-btn:active {
+  background: var(--surface-2);
+}
+
+.m-util-btn.is-cold {
+  border-color: rgba(251, 146, 60, 0.36);
+  color: #fed7aa;
+}
+
+.m-util-btn.is-scan {
+  border-color: rgba(20, 102, 255, 0.42);
+  color: #bfdbfe;
+}
+
+/* Offline / Airplane Mode Banner */
+.m-offline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 16px 0;
+  padding: 12px 16px;
+  border-radius: var(--r-ctrl);
+  background: rgba(251, 146, 60, 0.12);
+  border: 1px solid rgba(251, 146, 60, 0.42);
+  color: #ffedd5;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.m-offline-banner strong {
+  display: block;
+  font-size: 13px;
+  color: #fdba74;
+}
+
+.m-offline-banner .btn {
+  min-height: 36px !important;
+  padding: 0 12px !important;
+  font-size: 12px !important;
+  flex-shrink: 0;
+}
+
+/* Bottom Navigation Dock (clean flat bar, safe-area inset, no heavy blur blob) */
+.bottom-fade {
+  display: none !important;
+}
+
+.dock {
+  position: fixed !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  max-width: 480px !important;
+  margin: 0 !important;
+  padding: 8px 12px calc(8px + var(--safe-bot)) !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  border-top: 1px solid var(--border) !important;
+  background: rgba(6, 9, 15, 0.96) !important;
+  box-shadow: none !important;
+  z-index: 40 !important;
+}
+
+.dock-btn {
+  min-height: 48px !important;
+  border-radius: var(--r-inner) !important;
+}
+
+.settings-close-bar {
+  max-width: 480px;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  width: 100% !important;
+  padding: 12px 16px calc(12px + var(--safe-bot)) !important;
+  background: rgba(6, 9, 15, 0.96) !important;
+  border-top: 1px solid var(--border);
+}
+
+/* Settings & List rows: crisp 48px+ targets and hierarchy */
+.set-row,
+.list-item,
+.bucket-asset-row {
+  min-height: 52px;
+}
+
+/* Mobile QR Scanner Modal */
+.m-scan-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(6, 9, 15, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.m-scan-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-card);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.m-scan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.m-tag {
+  display: inline-block;
+  width: fit-content;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  margin-bottom: 8px;
+  border-radius: var(--r-badge);
+  background: rgba(20, 102, 255, 0.16);
+  color: #93c5fd;
+  border: 1px solid rgba(20, 102, 255, 0.36);
+}
+
+.modal-card .m-tag + h3 {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+
+.m-scan-head .m-tag {
+  margin-bottom: 0;
+}
+
+.m-scan-video {
+  width: 100%;
+  height: 240px;
+  border-radius: var(--r-ctrl);
+  background: #000000;
+  object-fit: cover;
+}
+
+.m-scan-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: #94a3b8;
+  line-height: 1.45;
+}
+
+.m-scan-row {
+  display: flex;
+  gap: 8px;
+}
+
+.m-scan-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--r-inner);
+  border: 1px solid var(--border-strong);
+  background: #06090f;
+  color: #f8fafc;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.m-scan-close {
+  margin-top: 4px;
+}
+
+/* x402 Payment Preview Sheet */
+.m-x402-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.m-x402-kv span:first-child {
+  color: #94a3b8;
+}
+
+.m-x402-kv code {
+  color: #e2e8f0;
+  font-size: 11.5px;
+  word-break: break-all;
+  text-align: right;
+}
+
+.m-x402-price {
+  font-size: 20px;
+  font-weight: 700;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+.m-x402-warn {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-inner);
+  border: 1px solid rgba(251, 146, 60, 0.45);
+  background: rgba(251, 146, 60, 0.12);
+  color: #ffedd5;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Android Security & Hardware Card (#1, #4, #5, #6, #7) */
+.m-android-card {
+  margin-top: 16px;
+  margin-bottom: 12px;
+  display: grid;
+  gap: 12px;
+}
+
+.m-hw-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.m-hw-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.m-hw-copy strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.m-hw-copy small {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.m-hw-row .btn {
+  min-width: 84px;
+  flex-shrink: 0;
+}
+
+.m-dapp-box {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.m-dapp-lbl {
+  font-size: 12px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.m-bio-btn {
+  margin-top: 8px;
+}
+
+.m-badge-ok {
+  color: var(--ok) !important;
+  border-color: rgba(111, 211, 160, 0.4) !important;
+  background: rgba(111, 211, 160, 0.12) !important;
+}
+
+.m-badge-warn {
+  color: #fdba74 !important;
+  border-color: rgba(251, 146, 60, 0.4) !important;
+  background: rgba(251, 146, 60, 0.12) !important;
+}
+
+.m-scan-progress {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--r-badge);
+  accent-color: var(--accent);
+}
+
+.m-dapp-sim {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-inner);
+  border: 1px solid rgba(20, 102, 255, 0.35);
+  background: rgba(20, 102, 255, 0.1);
+  color: #bfdbfe;
+  font-family: ui-monospace, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.m-nfc-pulse {
+  width: 84px;
+  height: 84px;
+  margin: 16px auto;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #93c5fd;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  background: rgba(20, 102, 255, 0.08);
+  animation: m-nfc-ring 1.6s ease-in-out infinite;
+}
+
+@keyframes m-nfc-ring {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+/* Onboarding overrides for clean full-screen mobile setup */
+.ob-top {
+  padding: calc(12px + var(--safe-top)) 16px 12px !important;
+}
+
+.ob-wrap {
+  padding: 16px 16px calc(32px + var(--safe-bot)) !important;
+}
+
+.ob-card {
+  border-radius: var(--r-card) !important;
+  padding: 24px 16px !important;
+  box-shadow: none !important;
+}
+
+.hidden {
+  display: none !important;
+}

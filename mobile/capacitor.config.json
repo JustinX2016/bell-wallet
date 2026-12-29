@@ -6,32 +6,28 @@
   "server": {
     "androidScheme": "https",
     "iosScheme": "capacitor",
-    "allowNavigation": [
-      "soroban-testnet.stellar.org",
-      "horizon-testnet.stellar.org",
-      "friendbot.stellar.org",
-      "bell.astroteam.site"
-    ]
+    "allowNavigation": []
   },
   "android": {
-    "backgroundColor": "#050a14",
+    "backgroundColor": "#06090f",
     "allowMixedContent": false,
     "captureInput": true,
     "webContentsDebuggingEnabled": false
   },
   "ios": {
-    "backgroundColor": "#050a14",
+    "backgroundColor": "#06090f",
     "contentInset": "automatic",
     "preferredContentMode": "mobile"
   },
   "plugins": {
     "StatusBar": {
       "style": "DARK",
-      "backgroundColor": "#050a14"
+      "backgroundColor": "#06090f",
+      "overlaysWebView": false
     },
     "SplashScreen": {
-      "launchShowDuration": 900,
-      "backgroundColor": "#050a14",
+      "launchShowDuration": 750,
+      "backgroundColor": "#06090f",
       "showSpinner": false
     }
   }
