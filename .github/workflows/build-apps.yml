@@ -21,6 +21,10 @@ jobs:
         run: |
           node scripts/build-extension.mjs
           node scripts/test-extension.mjs
+      - name: Security audit (runtime dependencies)
+        run: |
+          npm audit --omit=dev
+          npm --prefix packages/bell-agent-mcp audit --omit=dev
       - name: Run SDK & Agent MCP tests
         run: |
           node --test packages/bell-vault-os-sdk/test/vault-os-sdk.test.mjs
@@ -37,8 +41,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Run Soroban workspace tests
-        run: cargo test --workspace
+      - name: Run Soroban workspace & starter template tests
+        run: |
+          cargo test --workspace
+          cargo test --manifest-path templates/vault-os-plugin-starter/Cargo.toml
 
   build-android-apk:
     if: ${{ vars.ENABLE_LEGACY_MOBILE_CI == 'true' }}

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org https://bell.astroteam.site; object-src 'none'; base-uri 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:* https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org https://bell.astroteam.site; object-src 'none'; base-uri 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bell Wallet v4.7.0 - x402 &amp; MCP Interactive Sandbox</title>
   <meta name="description" content="Public interactive x402 &amp; MCP Streamable HTTP (2025-03-26) sandbox for Bell Wallet AI Agent Sub-Cards on Stellar Soroban.">
@@ -183,6 +183,32 @@
           <span class="x4-chip" id="x4-copy-state" data-i18n="x4_copy_hint">Placeholder keys only</span>
         </div>
         <pre class="x4-pre" id="x4-cfg-out">{}</pre>
+      </article>
+    </section>
+
+    <section class="wrap x4-config-sec">
+      <article class="x4-card">
+        <div class="x4-card-head">
+          <h2 data-i18n="x4_hs_h">MCP Streamable HTTP Handshake Tester</h2>
+          <span class="x4-badge is-ok">2025-03-26</span>
+        </div>
+        <p class="x4-muted" data-i18n="x4_hs_p">Test a live Streamable HTTP MCP server (Authorization Bearer + Mcp-Session-Id) or preview the hardened auth/Origin rejection sequence offline.</p>
+        <div class="x4-field-grid">
+          <div class="x4-field">
+            <label for="x4-hs-url" data-i18n="x4_hs_url">MCP HTTP Endpoint</label>
+            <input id="x4-hs-url" type="url" value="http://127.0.0.1:8788/mcp">
+          </div>
+          <div class="x4-field">
+            <label for="x4-hs-token" data-i18n="x4_hs_tok">Bearer Token (RAM only, optional)</label>
+            <input id="x4-hs-token" type="password" autocomplete="off" placeholder="bell_mcp_…">
+          </div>
+        </div>
+        <div class="x4-row">
+          <button type="button" id="btn-x4-hs-live" class="btn primary" data-i18n="x4_btn_hs_live">Run Live Handshake</button>
+          <button type="button" id="btn-x4-hs-sim" class="btn ghost" data-i18n="x4_btn_hs_sim">Simulate Hardened Flow</button>
+          <span class="x4-chip" id="x4-hs-state" data-i18n="x4_hs_idle">Idle</span>
+        </div>
+        <pre class="x4-pre" id="x4-hs-out">{}</pre>
       </article>
     </section>
   </main>

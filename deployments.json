@@ -110,9 +110,9 @@
         "version": 2
       },
       "passkeyValidator": {
-        "id": "CARHNE2LTWHMSVTXBLNTUMBJUNGYEF6DT2X5VM5WZLK4ZFFNGPMFZ6YK",
-        "wasmHash": "650df33666d8824d8d7d214ae93ae8d13bd00a7ef8372316fd7366a69f5f6214",
-        "version": 1
+        "id": "CBTXWQBZ4SVGZ4LF3YFMJLXI3V4SLU4LPY5VCAY2MHLAQOJLST7FZ3ZI",
+        "wasmHash": "f8f4f23fcc735cf0fee569a6edc90fbbe3b3d2241422c3b6af0e5c14819bbf55",
+        "version": 2
       },
       "velocityGuard": {
         "id": "CAGYREVM2EFUEKGYQKZME2LRLK42JDXNDAQREAKK7QUB4RI4ZL42OVDI",
@@ -142,6 +142,21 @@
       "agentEscrowV1": {
         "id": "CCLFWJRPYZJU6N3GIDRJSH7LJBAN6ZI3CBC5DRV6YJ4RJ26HTPQCVAJI",
         "wasmHash": "45239c7b734989bb9fa95bb3157707254032e6fc71994b5e6c8074c4d0380c33"
+      },
+      "timeCapsule": {
+        "id": "CBLVCXEVJJERANVNX3BKIOZDSMNN7NQSMMVXDJ3QJJQHGCCNVHORNRR7",
+        "wasmHash": "0103f8bff15077ca58335315bf92eabeffa41d7448ba9695a3eaf218353103d9",
+        "version": 1
+      },
+      "teamTreasury": {
+        "id": "CAH2WKQVGMVPCITEICHWBOTO4LZONAYW7MROCCPOXCH6COTJZF44QUD7",
+        "wasmHash": "6dd5f6f711778b27a5454caabab219733415003bff6bd5ac1dc4210a8ee77318",
+        "version": 1
+      },
+      "passkeyValidatorV1": {
+        "id": "CARHNE2LTWHMSVTXBLNTUMBJUNGYEF6DT2X5VM5WZLK4ZFFNGPMFZ6YK",
+        "wasmHash": "650df33666d8824d8d7d214ae93ae8d13bd00a7ef8372316fd7366a69f5f6214",
+        "version": 1
       }
     },
     "labeledTxs": [
@@ -584,11 +599,24 @@
       {
         "step": "w1_install_socialrec",
         "hash": "5d604780334e8f9fe8858a9bc3cb8a4b67c829c2bc7a04ece666dd334866f93b"
+      },
+      {
+        "step": "p3_timecap_configure",
+        "hash": "ca9ef66b2eb9e76dbfcb73f4b213e746e73b5329dbee30d7c142058d00e5175d"
+      },
+      {
+        "step": "p3_treasury_configure",
+        "hash": "13f79e37a804a4da9cf1719ba1534c128a87f969d4cffc7364b04939b6fdc3fc"
+      },
+      {
+        "step": "p3_treasury_propose",
+        "hash": "b3b3f9034bcaddbbfe375d4e0ff059672046ea75b97aba0f33db840b72a674da"
       }
     ],
     "hardenedSandboxId": "CBIJR25ECCD3QXLBXW34I4BRYMPTAHSOLG46QGBWRWWAYVYV2IHDD72U",
     "pluginSandboxId": "CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY",
     "abSandboxId": "CBJ5K3G67GK7WUIGH47CV6M5Z4RPHTGPKJ6XCZGVQQLQAWCKO5YN7T27",
-    "cSandboxId": "CABXJ4XZMMI4YBMAGZPITKDQRKXX5RRAHW5D7KTHQNZR4DX5KN4SDDYP"
+    "cSandboxId": "CABXJ4XZMMI4YBMAGZPITKDQRKXX5RRAHW5D7KTHQNZR4DX5KN4SDDYP",
+    "p3SandboxId": "CBNWUMDK4BB7ONZN4XV7GDJU4ANFCK4DFNDWI6RY3CS2KRSUX6ID6GBP"
   }
 }

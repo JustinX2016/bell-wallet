@@ -100,38 +100,109 @@ fn str_end(s: &[u8], i: usize, allow_esc: bool) -> Option<usize> {
     None
 }
 
-fn skip_unknown(s: &[u8], mut i: usize) -> Option<usize> {
-    let n = s.len();
-    let mut depth: u8 = 0;
-    while i < n {
-        let b = s[i];
-        if b == b'"' {
-            i = str_end(s, i, true)?.wrapping_add(1);
-        } else if b == b'{' || b == b'[' {
-            depth = depth.wrapping_add(1);
-            if depth > 8 {
-                return None;
-            }
-            i = i.wrapping_add(1);
-            continue;
-        } else if b == b'}' || b == b']' {
-            if depth == 0 {
-                return Some(i);
-            }
-            depth -= 1;
-            i = i.wrapping_add(1);
-        } else if b == b',' && depth == 0 {
-            return Some(i);
-        } else if b < 0x20 {
+fn skip_unknown(s: &[u8], i: usize) -> Option<usize> {
+    fn skip_val(s: &[u8], mut i: usize, depth: u8) -> Option<usize> {
+        if depth > 8 {
             return None;
-        } else {
-            i = i.wrapping_add(1);
         }
-        if depth == 0 && (i >= n || matches!(s[i], b',' | b'}' | b' ' | b'\t' | b'\r' | b'\n')) {
-            return Some(i);
+        i = ws(s, i);
+        if i >= s.len() {
+            return None;
+        }
+        match s[i] {
+            b'"' => Some(str_end(s, i, true)?.wrapping_add(1)),
+            b'{' => {
+                i = ws(s, i.wrapping_add(1));
+                if i < s.len() && s[i] == b'}' {
+                    return Some(i.wrapping_add(1));
+                }
+                loop {
+                    let ke = str_end(s, i, true)?;
+                    i = ws(s, ke.wrapping_add(1));
+                    if i >= s.len() || s[i] != b':' {
+                        return None;
+                    }
+                    i = skip_val(s, i.wrapping_add(1), depth.wrapping_add(1))?;
+                    i = ws(s, i);
+                    if i >= s.len() {
+                        return None;
+                    }
+                    if s[i] == b'}' {
+                        return Some(i.wrapping_add(1));
+                    }
+                    if s[i] != b',' {
+                        return None;
+                    }
+                    i = ws(s, i.wrapping_add(1));
+                }
+            }
+            b'[' => {
+                i = ws(s, i.wrapping_add(1));
+                if i < s.len() && s[i] == b']' {
+                    return Some(i.wrapping_add(1));
+                }
+                loop {
+                    i = skip_val(s, i, depth.wrapping_add(1))?;
+                    i = ws(s, i);
+                    if i >= s.len() {
+                        return None;
+                    }
+                    if s[i] == b']' {
+                        return Some(i.wrapping_add(1));
+                    }
+                    if s[i] != b',' {
+                        return None;
+                    }
+                    i = ws(s, i.wrapping_add(1));
+                }
+            }
+            b't' if s[i..].starts_with(b"true") => Some(i + 4),
+            b'f' if s[i..].starts_with(b"false") => Some(i + 5),
+            b'n' if s[i..].starts_with(b"null") => Some(i + 4),
+            b'-' | b'0'..=b'9' => {
+                if s[i] == b'-' {
+                    i += 1;
+                }
+                let start = i;
+                while i < s.len() && s[i].is_ascii_digit() {
+                    i += 1;
+                }
+                if i == start {
+                    return None;
+                }
+                if i < s.len() && s[i] == b'.' {
+                    i += 1;
+                    let frac = i;
+                    while i < s.len() && s[i].is_ascii_digit() {
+                        i += 1;
+                    }
+                    if i == frac {
+                        return None;
+                    }
+                }
+                if i < s.len() && (s[i] == b'e' || s[i] == b'E') {
+                    i += 1;
+                    if i < s.len() && (s[i] == b'+' || s[i] == b'-') {
+                        i += 1;
+                    }
+                    let exp = i;
+                    while i < s.len() && s[i].is_ascii_digit() {
+                        i += 1;
+                    }
+                    if i == exp {
+                        return None;
+                    }
+                }
+                Some(i)
+            }
+            _ => None,
         }
     }
-    if depth == 0 { Some(i) } else { None }
+    let end = skip_val(s, i, 0)?;
+    if end < s.len() && !matches!(s[end], b',' | b'}' | b' ' | b'\t' | b'\r' | b'\n') {
+        return None;
+    }
+    Some(end)
 }
 
 fn parse_client_data_json(
@@ -236,7 +307,7 @@ impl PasskeyValidatorModule {
         ModuleManifest {
             abi_version: VAULT_OS_ABI_VERSION,
             id: Symbol::new(&env, "passkey"),
-            version: 1,
+            version: 2,
             kind_mask: MODULE_KIND_VALIDATOR,
             requested_caps: CAP_VALIDATE_AUTH,
         }
@@ -430,5 +501,95 @@ impl PasskeyValidatorModule {
             return true;
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod fuzz_tests {
+    use super::*;
+    extern crate std;
+    use std::vec::Vec as StdVec;
+
+    #[test]
+    fn test_fuzz_passkey_cdj_malformed() {
+        let origin = b"https://bell.astroteam.site";
+        let chal = [b'A'; 43];
+        let mut valid = StdVec::new();
+        valid.extend_from_slice(br#"{"type":"webauthn.get","challenge":""#);
+        valid.extend_from_slice(&chal);
+        valid.extend_from_slice(br#"","origin":"https://bell.astroteam.site","crossOrigin":false}"#);
+        assert!(parse_client_data_json(&valid, origin, &chal));
+
+        // 65 deterministic malformed, truncated, escaped, duplicate-key & injection payloads
+        let mut cases: StdVec<&[u8]> = std::vec![
+            b"",
+            b"{",
+            b"}",
+            b"[]",
+            b"null",
+            b"{}",
+            b"{\"type\":\"webauthn.get\"}",
+            b"{\"type\":\"webauthn.create\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"crossOrigin\":true}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://evil.example\",\"crossOrigin\":false}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site.evil.com\",\"crossOrigin\":false}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\",\"origin\":\"https://bell.astroteam.site\",\"crossOrigin\":false}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"crossOrigin\":false}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"crossOrigin\":false}",
+            b"{\"type\":\"webauthn.get\",\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"origin\":\"https://evil.example\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"crossOrigin\":false,\"crossOrigin\":false}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"} trailing",
+            b"{\"type\":\"webauthn.get\\u0020\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https:\\/\\/bell.astroteam.site\"}",
+            b"{\"t\\u0079pe\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\n\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\t\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\r\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\x00\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"http://bell.astroteam.site\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site:443\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://BELL.ASTROTEAM.SITE\"}",
+            b"{type:\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"}",
+            b"{\"type\":\"webauthn.get\"\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"extra\":[[[[[[[[[1]]]]]]]]]}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"extra\":\"unterminated",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"extra\":\x01}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"extra\":{\"a\":}}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",:1}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"\":1",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":123}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":true,\"origin\":\"https://bell.astroteam.site\"}",
+            b"{\"type\":[\"webauthn.get\"],\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"crossOrigin\":\"false\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"crossOrigin\":0}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"crossOrigin\":fals}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"extra\":{",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"extra\":[",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"extra\":\"a\\\"",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"} {}",
+            b"   {\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"",
+            b"\x00{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\"}",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"a\":1,\"b\":\"x\"}X",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"a\":1} ,",
+            b"{\"type\":\"webauthn.get\",\"challenge\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"origin\":\"https://bell.astroteam.site\",\"a\":1,,}",
+        ];
+        // Truncate valid JSON at 15 distinct cut points
+        let mut owned: StdVec<StdVec<u8>> = StdVec::new();
+        for step in (1..valid.len()).step_by(std::cmp::max(1, valid.len() / 15)) {
+            owned.push(valid[..step].to_vec());
+        }
+        let mut checked = 0usize;
+        for c in cases.drain(..) {
+            assert!(!parse_client_data_json(c, origin, &chal), "accepted malformed payload index {}", checked);
+            checked += 1;
+        }
+        for c in &owned {
+            assert!(!parse_client_data_json(c, origin, &chal), "accepted truncated payload len {}", c.len());
+            checked += 1;
+        }
+        assert!(checked >= 65);
     }
 }

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org https://bell.astroteam.site; object-src 'none'; base-uri 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org https://bell.astroteam.site; object-src 'none'; base-uri 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bell Legacy - Heir Claim Portal</title>
   <meta name="description" content="Bell Legacy standalone heir claim portal for Bell Wallet on Stellar Protocol 30. Connect Bell Wallet Extension, verify Merkle proofs locally, and claim inheritance.">
@@ -89,7 +89,7 @@
             <label for="ck-pass-in" data-i18n="ck_pass_lbl">ClaimKit Passphrase (AES-256-GCM)</label>
             <input id="ck-pass-in" type="password" placeholder="Enter passphrase (min 6 chars)" data-i18n-ph="ck_pass_ph" autocomplete="off">
           </div>
-          <div style="margin-top: 10px;">
+          <div class="ck-mt-sm">
             <button type="button" class="ck-btn primary sm" id="btn-ck-decrypt" data-i18n="ck_btn_decrypt">Decrypt ClaimKit</button>
           </div>
         </div>
@@ -179,7 +179,7 @@
           <button type="button" class="ck-btn ghost" id="btn-ck-extend-ttl" disabled data-i18n="ck_btn_ttl">Extend Heir TTL (0 Gas)</button>
         </div>
 
-        <details class="ck-details" style="margin-top: 14px;">
+        <details class="ck-details ck-mt-md">
           <summary data-i18n="ck_log_sum">Activity log &amp; transaction hashes</summary>
           <pre id="ck-log" class="ck-log">Ready. Load a .claimkit.json file to begin.</pre>
         </details>
@@ -195,7 +195,7 @@
         <a href="./cold-signer.html">Cold Signer</a>
         <a href="./docs/" data-i18n="ck_nav_docs">Docs</a>
         <a href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="ck_nav_ext">Extension</a>
-        <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </footer>
   </main>

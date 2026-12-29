@@ -256,3 +256,76 @@ export function decodeSocialRecoveryConfig(bytes) {
   }
   return { guardians, threshold, timelockLedgers };
 }
+
+/**
+ * Encodes `TimeCapsuleModule` config (4 bytes BE):
+ *   min_inactivity_ledgers (u32)
+ */
+export function encodeTimeCapsuleConfig({ minInactivityLedgers = 17280 } = {}) {
+  const v = Number(minInactivityLedgers);
+  if (!Number.isInteger(v) || v <= 0 || v > 0xffffffff) {
+    throw new RangeError("minInactivityLedgers must be a positive u32");
+  }
+  const out = new Uint8Array(4);
+  new DataView(out.buffer).setUint32(0, v, false);
+  return out;
+}
+
+export function decodeTimeCapsuleConfig(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (u8.length === 0) return { minInactivityLedgers: 1 };
+  if (u8.length !== 4) throw new RangeError(`Expected 0 or 4-byte time capsule config, got ${u8.length}`);
+  return { minInactivityLedgers: new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(0, false) };
+}
+
+/**
+ * Encodes `TeamTreasuryModule` config:
+ *   threshold (u32 BE 4B) || auto_limit (i128 BE 16B) || count (u8 1B) || signer_1..N (56B UTF-8 StrKey each)
+ */
+export function encodeTeamTreasuryConfig({ signers = [], threshold = 2, autoLimit = 0n } = {}) {
+  if (!Array.isArray(signers) || signers.length === 0) return new Uint8Array(0);
+  if (signers.length > 7) throw new RangeError("Maximum 7 treasury signers supported");
+  const th = Number(threshold);
+  const lim = BigInt(autoLimit);
+  if (!Number.isInteger(th) || th <= 0 || th > signers.length) {
+    throw new RangeError("threshold must be between 1 and signers.length");
+  }
+  if (lim < 0n) throw new RangeError("autoLimit must be non-negative");
+  const seen = new Set();
+  const clean = signers.map((s) => {
+    const addr = String(s || "").trim();
+    if (!/^[GC][A-Z2-7]{55}$/.test(addr)) throw new TypeError(`Invalid signer StrKey: ${addr}`);
+    if (seen.has(addr)) throw new RangeError(`Duplicate signer: ${addr}`);
+    seen.add(addr);
+    return addr;
+  });
+  const te = new TextEncoder();
+  const out = new Uint8Array(21 + clean.length * 56);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, th, false);
+  out.set(i128ToBeBytes(lim), 4);
+  out[20] = clean.length;
+  clean.forEach((addr, idx) => {
+    out.set(te.encode(addr), 21 + idx * 56);
+  });
+  return out;
+}
+
+export function decodeTeamTreasuryConfig(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (u8.length === 0) return { signers: [], threshold: 0, autoLimit: 0n };
+  if (u8.length < 21) throw new RangeError(`Invalid team treasury config length: ${u8.length}`);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const threshold = dv.getUint32(0, false);
+  const autoLimit = beBytesToI128(u8, 4);
+  const count = u8[20];
+  if (u8.length !== 21 + count * 56) throw new RangeError(`Team treasury config size mismatch: ${u8.length}`);
+  const td = new TextDecoder();
+  const signers = [];
+  for (let i = 0; i < count; i += 1) {
+    const addr = td.decode(u8.slice(21 + i * 56, 21 + (i + 1) * 56));
+    if (!/^[GC][A-Z2-7]{55}$/.test(addr)) throw new RangeError(`Invalid signer StrKey at index ${i}`);
+    signers.push(addr);
+  }
+  return { signers, threshold, autoLimit };
+}

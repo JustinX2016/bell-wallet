@@ -47,7 +47,7 @@ const mobWww = path.join(root, "mobile", "www");
 // 1. Validate MV3 Manifest, Chrome Web Store compliance & referenced files
 const manifest = JSON.parse(readFileSync(path.join(extDir, "manifest.json"), "utf8"));
 assert.equal(manifest.manifest_version, 3, "manifest_version must be 3");
-assert.equal(manifest.content_security_policy.extension_pages, "script-src 'self'; object-src 'self';");
+assert.equal(manifest.content_security_policy.extension_pages, "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none';");
 assert.ok(manifest.name && manifest.name.length <= 45, `CWS manifest.name must be <= 45 chars (got ${manifest.name?.length})`);
 assert.ok(manifest.short_name && manifest.short_name.length <= 12, `CWS manifest.short_name must be <= 12 chars (got ${manifest.short_name?.length})`);
 assert.ok(manifest.description && manifest.description.length <= 132, `CWS manifest.description must be <= 132 chars (got ${manifest.description?.length})`);

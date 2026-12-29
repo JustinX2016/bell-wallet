@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Bell Wallet — Post-Quantum Stellar Wallet",
+  "name": "Bell Wallet - Post-Quantum Stellar Wallet",
   "short_name": "Bell Wallet",
   "version": "4.7.0",
   "description": "Non-custodial Stellar wallet: Mainnet & Testnet Checking, Post-Quantum ML-DSA-44 Vault, per-asset caps & 1-TX Horizon DEX swap.",
@@ -64,6 +64,6 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self';"
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none';"
   }
 }

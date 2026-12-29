@@ -33,7 +33,7 @@ flowchart TB
   CHK["Checking Account (G...)"]
   QV["Quantum Vault (bell_wallet)"]
   VOS["Vault OS Kernel (BellVaultOs v1.1)"]
-  REG["Module Registry (8 Plugins)"]
+  REG["Module Registry (10 Plugins)"]
   AMM["BellSwapRouter AMM"]
   YLD["BellYieldPool Adapter"]
 
@@ -57,6 +57,15 @@ flowchart LR
 ```
 - **Documentation**: https://bell.astroteam.site/wallet/docs/ | [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) | [`docs/PRIVACY.md`](./docs/PRIVACY.md) | [`docs/CHROME_WEB_STORE_LISTING.md`](./docs/CHROME_WEB_STORE_LISTING.md) | [`docs/DORAHACKS_SUBMISSION.md`](./docs/DORAHACKS_SUBMISSION.md)
 - **SEP-55 Provenance & CI**: [`release.yml`](./.github/workflows/release.yml) | [`build-apps.yml`](./.github/workflows/build-apps.yml)
+
+---
+
+## Phase 1-3 Security Hardening & Vault OS Expansion (2026-12-29)
+
+- **10 Active Vault OS Plugins on Stellar Testnet**: Added [`contracts/bell_mod_time_capsule`](./contracts/bell_mod_time_capsule) (`timecap`, `8,596 B`, dead-man-switch inheritance with cliff and linear vesting) and [`contracts/bell_mod_team_treasury`](./contracts/bell_mod_team_treasury) (`treasury`, `11,196 B`, M-of-N spend approvals with recipient/amount binding and auto-limit hook). Replaced `bell_mod_passkey_validator` v1 (`REVOKED`) with hardened v2 (`9,547 B`) after a 65+ payload WebAuthn `clientDataJSON` fuzz test uncovered a nested-JSON `skip_unknown` edge case.
+- **Starter Template & SDK Codecs**: Added standalone [`templates/vault-os-plugin-starter/`](./templates/vault-os-plugin-starter) (3-function ABI v1 starter crate) and binary config encoders/decoders for `timecap` and `treasury` in [`packages/bell-vault-os-sdk`](./packages/bell-vault-os-sdk).
+- **Camera QR & Streamable HTTP Tester**: Added native `BarcodeDetector` animated `bcs2:` QR scanning inside Extension Vault OS settings (`extension/popup.js`) and an interactive MCP Streamable HTTP (`2025-03-26`) live/offline handshake tester on [`web/x402.html`](./web/x402.html).
+- **Runtime Dependency & CSP Hardening**: Added `axios` override (`^1.23.0`) reaching `0 vulnerabilities` in both root and `packages/bell-agent-mcp` (`v1.1.1` prepared with OIDC Trusted Publishing workflow [`.github/workflows/publish-mcp.yml`](./.github/workflows/publish-mcp.yml)), tightened strict `style-src 'self'` CSP across web portals, removed inline styles (`web/privacy.css`, `web/p.css`), tightened MV3 `extension_pages` CSP, and added [`ops/nginx-wallet-security.conf`](./ops/nginx-wallet-security.conf) for HSTS and HTTP CSP headers on VPS.
 
 ---
 

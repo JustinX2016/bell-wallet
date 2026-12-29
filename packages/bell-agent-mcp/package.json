@@ -1,6 +1,6 @@
 {
   "name": "bell-agent-mcp",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Bell Agent Wallet - Scoped AI Agent Sub-Card MCP Server (Stdio + Streamable HTTP 2025-03-26), x402 Client, CLI, and Merchant Verification Middleware for Stellar Soroban",
   "type": "module",
   "license": "MIT",
@@ -21,7 +21,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/JustinX2016/bell-wallet.git",
+    "url": "git+https://github.com/JustinX2016/bell-wallet.git",
     "directory": "packages/bell-agent-mcp"
   },
   "homepage": "https://bell.astroteam.site/wallet/x402.html",
@@ -47,5 +47,8 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0"
+  },
+  "overrides": {
+    "axios": "^1.23.0"
   }
 }

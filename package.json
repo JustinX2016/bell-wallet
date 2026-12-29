@@ -22,5 +22,8 @@
   "dependencies": {
     "@noble/post-quantum": "^0.8.1",
     "@stellar/stellar-sdk": "17.5.0"
+  },
+  "overrides": {
+    "axios": "^1.23.0"
   }
 }

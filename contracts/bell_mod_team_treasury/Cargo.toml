@@ -1,0 +1,13 @@
+[package]
+name = "bell_mod_team_treasury"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Reference multi-tenant M-of-N Team Treasury plugin for Bell Vault OS with spend-limit policy hook"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+bell_vault_sdk = { path = "../bell_vault_sdk" }

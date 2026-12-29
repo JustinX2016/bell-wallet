@@ -59,7 +59,7 @@ impl BellSwapRouter {
     pub fn add_liquidity(env: Env, provider: Address, amount_a: i128, amount_b: i128) {
         require_init(&env);
         let store = env.storage().instance();
-        let admin: Address = store.get(&Key::Admin).unwrap();
+        let admin = req_addr(&store, &Key::Admin);
         admin.require_auth();
         if provider != admin {
             provider.require_auth();
@@ -68,8 +68,8 @@ impl BellSwapRouter {
             panic!("amount");
         }
         let me = env.current_contract_address();
-        let token_a: Address = store.get(&Key::TokenA).unwrap();
-        let token_b: Address = store.get(&Key::TokenB).unwrap();
+        let token_a = req_addr(&store, &Key::TokenA);
+        let token_b = req_addr(&store, &Key::TokenB);
 
         let got_a = pull_checked(&env, &token_a, &provider, &me, amount_a);
         let got_b = pull_checked(&env, &token_b, &provider, &me, amount_b);
@@ -95,7 +95,7 @@ impl BellSwapRouter {
         }
         let store = env.storage().instance();
         let (_, res_in, res_out) = resolve_pair(&env, &token_in, &token_out);
-        let fee_bps: u32 = store.get(&Key::FeeBps).unwrap();
+        let fee_bps = req_u32(&store, &Key::FeeBps);
         compute_amount_out(&env, amount_in, res_in, res_out, fee_bps)
     }
 
@@ -103,8 +103,8 @@ impl BellSwapRouter {
         require_init(&env);
         let store = env.storage().instance();
         PoolReserves {
-            token_a: store.get(&Key::TokenA).unwrap(),
-            token_b: store.get(&Key::TokenB).unwrap(),
+            token_a: req_addr(&store, &Key::TokenA),
+            token_b: req_addr(&store, &Key::TokenB),
             reserve_a: store.get(&Key::ReserveA).unwrap_or(0),
             reserve_b: store.get(&Key::ReserveB).unwrap_or(0),
             fee_bps: store.get(&Key::FeeBps).unwrap_or(0),
@@ -130,7 +130,7 @@ impl BellSwapRouter {
             panic!("liquidity");
         }
         let store = env.storage().instance();
-        let fee_bps: u32 = store.get(&Key::FeeBps).unwrap();
+        let fee_bps = req_u32(&store, &Key::FeeBps);
         let me = env.current_contract_address();
         if caller == me {
             panic!("caller");
@@ -175,14 +175,14 @@ impl BellSwapRouter {
     pub fn remove_liquidity(env: Env, recipient: Address, amount_a: i128, amount_b: i128) {
         require_init(&env);
         let store = env.storage().instance();
-        let admin: Address = store.get(&Key::Admin).unwrap();
+        let admin = req_addr(&store, &Key::Admin);
         admin.require_auth();
         if amount_a < 0 || amount_b < 0 || (amount_a == 0 && amount_b == 0) {
             panic!("amount");
         }
         let me = env.current_contract_address();
-        let token_a: Address = store.get(&Key::TokenA).unwrap();
-        let token_b: Address = store.get(&Key::TokenB).unwrap();
+        let token_a = req_addr(&store, &Key::TokenA);
+        let token_b = req_addr(&store, &Key::TokenB);
         let res_a: i128 = store.get(&Key::ReserveA).unwrap_or(0);
         let res_b: i128 = store.get(&Key::ReserveB).unwrap_or(0);
         if amount_a > res_a || amount_b > res_b {
@@ -226,6 +226,14 @@ fn require_init(env: &Env) {
     }
 }
 
+fn req_addr(store: &soroban_sdk::storage::Instance, key: &Key) -> Address {
+    store.get(key).unwrap_or_else(|| panic!("init"))
+}
+
+fn req_u32(store: &soroban_sdk::storage::Instance, key: &Key) -> u32 {
+    store.get(key).unwrap_or_else(|| panic!("init"))
+}
+
 fn bump(env: &Env) {
     env.storage()
         .instance()
@@ -234,8 +242,8 @@ fn bump(env: &Env) {
 
 fn resolve_pair(env: &Env, token_in: &Address, token_out: &Address) -> (bool, i128, i128) {
     let store = env.storage().instance();
-    let token_a: Address = store.get(&Key::TokenA).unwrap();
-    let token_b: Address = store.get(&Key::TokenB).unwrap();
+    let token_a = req_addr(&store, &Key::TokenA);
+    let token_b = req_addr(&store, &Key::TokenB);
     let res_a: i128 = store.get(&Key::ReserveA).unwrap_or(0);
     let res_b: i128 = store.get(&Key::ReserveB).unwrap_or(0);
     if *token_in == token_a && *token_out == token_b {

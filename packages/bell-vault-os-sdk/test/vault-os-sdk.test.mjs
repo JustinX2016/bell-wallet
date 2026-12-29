@@ -23,6 +23,10 @@ import {
   decodeMoneyPipesConfig,
   encodeSocialRecoveryConfig,
   decodeSocialRecoveryConfig,
+  encodeTimeCapsuleConfig,
+  decodeTimeCapsuleConfig,
+  encodeTeamTreasuryConfig,
+  decodeTeamTreasuryConfig,
   createVaultOsWalletAdapter,
 } from "../src/index.mjs";
 
@@ -161,4 +165,14 @@ test("velocity, agent escrow, and passkey config codecs round-trip cleanly", () 
   assert.equal(sr.length, 9 + 3 * 56);
   assert.deepEqual(decodeSocialRecoveryConfig(sr), { guardians: [g1, g2, g3], threshold: 2, timelockLedgers: 20 });
   assert.throws(() => encodeSocialRecoveryConfig({ guardians: [g1, g1], threshold: 2, timelockLedgers: 20 }));
+
+  const tc = encodeTimeCapsuleConfig({ minInactivityLedgers: 17280 });
+  assert.equal(tc.length, 4);
+  assert.deepEqual(decodeTimeCapsuleConfig(tc), { minInactivityLedgers: 17280 });
+  assert.deepEqual(decodeTimeCapsuleConfig(new Uint8Array(0)), { minInactivityLedgers: 1 });
+
+  const tr = encodeTeamTreasuryConfig({ signers: [g1, g2, g3], threshold: 2, autoLimit: 500_000_000n });
+  assert.equal(tr.length, 21 + 3 * 56);
+  assert.deepEqual(decodeTeamTreasuryConfig(tr), { signers: [g1, g2, g3], threshold: 2, autoLimit: 500_000_000n });
+  assert.throws(() => encodeTeamTreasuryConfig({ signers: [g1, g2], threshold: 3, autoLimit: 0n }));
 });

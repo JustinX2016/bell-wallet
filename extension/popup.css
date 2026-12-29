@@ -2640,6 +2640,35 @@ h1, h2, h3, h4, button, input, select, textarea,
   display: flex;
   align-items: flex-end;
 }
+.vos-cam-box {
+  padding: 8px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--slab);
+}
+.vos-cam-video {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: var(--r-sm);
+  background: #04060b;
+  display: block;
+}
+.vos-cam-prog {
+  height: 4px;
+  margin-top: 8px;
+  border-radius: var(--r-xs);
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.vos-cam-prog span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 160ms var(--ease);
+}
 .vos-config-box {
   padding: 10px;
   border-radius: 12px;
@@ -2673,3 +2702,27 @@ h1, h2, h3, h4, button, input, select, textarea,
 }
 
 
+
+/* ---------- Cold Signer QR / JSON Textarea ---------- */
+#vos-cs-in {
+  width: 100%;
+  min-height: 76px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--bg-2, #090e1a);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  resize: vertical;
+  outline: none;
+  transition: border-color 140ms var(--ease);
+}
+#vos-cs-in::placeholder {
+  color: var(--text-3);
+}
+#vos-cs-in:focus {
+  border-color: var(--border-accent);
+}

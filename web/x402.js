@@ -54,6 +54,13 @@ const I18N = {
     x4_copy_hint: "Chỉ chứa placeholder an toàn",
     x4_foot: "Sandbox x402 & MCP Streamable HTTP",
     x4_privacy: "Quyền riêng tư",
+    x4_hs_h: "Kiểm Tra Handshake MCP Streamable HTTP",
+    x4_hs_p: "Kiểm tra trực tiếp server MCP Streamable HTTP (Authorization Bearer và Mcp-Session-Id) hoặc mô phỏng offline luồng kiểm tra auth/Origin.",
+    x4_hs_url: "MCP HTTP Endpoint",
+    x4_hs_tok: "Bearer Token (chỉ lưu RAM, tuỳ chọn)",
+    x4_btn_hs_live: "Chạy Handshake Live",
+    x4_btn_hs_sim: "Mô Phỏng Luồng Bảo Mật",
+    x4_hs_idle: "Sẵn sàng",
   },
   en: {
     nav_home: "Homepage",
@@ -102,6 +109,13 @@ const I18N = {
     x4_copy_hint: "Placeholder keys only",
     x4_foot: "x402 & MCP Streamable HTTP Sandbox",
     x4_privacy: "Privacy",
+    x4_hs_h: "MCP Streamable HTTP Handshake Tester",
+    x4_hs_p: "Test a live Streamable HTTP MCP server (Authorization Bearer + Mcp-Session-Id) or preview the hardened auth/Origin rejection sequence offline.",
+    x4_hs_url: "MCP HTTP Endpoint",
+    x4_hs_tok: "Bearer Token (RAM only, optional)",
+    x4_btn_hs_live: "Run Live Handshake",
+    x4_btn_hs_sim: "Simulate Hardened Flow",
+    x4_hs_idle: "Idle",
   },
 };
 
@@ -366,7 +380,111 @@ async function queryLiveAtpEscrow() {
   }
 }
 
+async function runMcpHandshakeLive() {
+  const chip = el("x4-hs-state");
+  const out = el("x4-hs-out");
+  const url = String(el("x4-hs-url")?.value || "").trim();
+  const token = String(el("x4-hs-token")?.value || "").trim();
+  if (!url) {
+    chip.textContent = lang === "vi" ? "Nhập URL MCP" : "Enter MCP URL";
+    chip.className = "x4-chip is-err";
+    return;
+  }
+  chip.textContent = lang === "vi" ? "Đang gửi initialize…" : "Sending initialize…";
+  chip.className = "x4-chip";
+  const headers = {
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+  };
+  if (token) headers.authorization = `Bearer ${token}`;
+  const initPayload = {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "bell-x402-sandbox", version: "1.1.1" },
+    },
+  };
+  try {
+    const initRes = await fetch(url, { method: "POST", headers, body: JSON.stringify(initPayload) });
+    const sessionId = initRes.headers.get("mcp-session-id") || initRes.headers.get("Mcp-Session-Id") || "";
+    const initText = await initRes.text();
+    let initBody = initText;
+    try { initBody = JSON.parse(initText); } catch { /* SSE or plain text */ }
+    const report = {
+      url,
+      protocolVersion: "2025-03-26",
+      initialize: { status: initRes.status, mcpSessionId: sessionId || null, body: initBody },
+      toolsList: null,
+    };
+    if (initRes.ok) {
+      const listHeaders = { ...headers };
+      if (sessionId) listHeaders["Mcp-Session-Id"] = sessionId;
+      const listRes = await fetch(url, {
+        method: "POST",
+        headers: listHeaders,
+        body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+      });
+      const listText = await listRes.text();
+      let listBody = listText;
+      try { listBody = JSON.parse(listText); } catch { /* plain text */ }
+      report.toolsList = { status: listRes.status, body: listBody };
+      chip.textContent = sessionId
+        ? `HTTP ${initRes.status} · Session OK`
+        : `HTTP ${initRes.status} OK`;
+      chip.className = "x4-chip is-ok";
+    } else {
+      chip.textContent = `HTTP ${initRes.status}`;
+      chip.className = "x4-chip is-err";
+    }
+    out.textContent = JSON.stringify(report, null, 2);
+  } catch (err) {
+    out.textContent = JSON.stringify({
+      url,
+      error: err?.message || "Network or CORS error",
+      tip: "Start local server: BELL_MCP_HTTP_TOKEN=demo npx -y -p bell-agent-mcp bell-agent-mcp-http",
+    }, null, 2);
+    chip.textContent = lang === "vi" ? "Không kết nối được" : "Unreachable / CORS";
+    chip.className = "x4-chip is-err";
+  }
+}
+
+function runMcpHandshakeSim() {
+  const url = String(el("x4-hs-url")?.value || "http://127.0.0.1:8788/mcp").trim();
+  const demoSession = "sess_demo_20250326_9f3c";
+  const steps = [
+    {
+      step: "1. Missing Bearer token",
+      request: { method: "POST", url, headers: { "content-type": "application/json" } },
+      response: { status: 401, body: { error: "unauthorized", reason: "Missing Authorization: Bearer <token>" } },
+    },
+    {
+      step: "2. Disallowed Origin header (DNS rebinding guard)",
+      request: { method: "POST", url, headers: { authorization: "Bearer <redacted>", origin: "https://evil.example" } },
+      response: { status: 403, body: { error: "forbidden_origin", reason: "Origin not in localhost/allowlist" } },
+    },
+    {
+      step: "3. Valid initialize handshake",
+      request: { method: "POST", url, protocolVersion: "2025-03-26", headers: { authorization: "Bearer <redacted>" } },
+      response: { status: 200, mcpSessionId: demoSession, serverInfo: { name: "bell-agent-mcp", version: "1.1.1" } },
+    },
+    {
+      step: "4. Follow-up tools/list with Mcp-Session-Id",
+      request: { method: "POST", url, headers: { authorization: "Bearer <redacted>", "Mcp-Session-Id": demoSession } },
+      response: { status: 200, tools: ["wallet_status", "subcard_preflight", "subcard_pay", "escrow_create", "escrow_dispute"] },
+    },
+  ];
+  el("x4-hs-out").textContent = JSON.stringify({ mode: "offline-simulation", steps }, null, 2);
+  const chip = el("x4-hs-state");
+  chip.textContent = lang === "vi" ? "Mô phỏng: 401 -> 403 -> 200" : "Simulated: 401 -> 403 -> 200";
+  chip.className = "x4-chip is-ok";
+}
+
 el("btn-x4-atp-read")?.addEventListener("click", queryLiveAtpEscrow);
+el("btn-x4-hs-live")?.addEventListener("click", runMcpHandshakeLive);
+el("btn-x4-hs-sim")?.addEventListener("click", runMcpHandshakeSim);
 if (el("x4-atp-escrow-id")) el("x4-atp-escrow-id").value = DEFAULT_ESCROW_ID;
 
 const savedLang = (() => {

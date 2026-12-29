@@ -260,6 +260,7 @@ function showView(name) {
   }
   if (name !== "set-recovery") hideRecoverySecrets();
   if (name !== "set-agents") clearEphemeralAgentSecret();
+  if (name !== "set-plugins") stopVosQrCamera();
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `v-${name}`));
   const vp = el("view-main");
   if (vp) vp.scrollTop = 0;
@@ -6317,6 +6318,97 @@ el("btn-vos-cs-import")?.addEventListener("click", () => guard(async () => {
     throw new Error(`Unsupported Cold Signer protocol: ${proto || "unknown"}`);
   }
   box.append(h, det);
+}));
+
+// Animated bcs2: QR Camera Scanner (native BarcodeDetector, zero external library)
+let vosCamStream = null;
+let vosCamActive = false;
+
+function stopVosQrCamera() {
+  vosCamActive = false;
+  if (vosCamStream) {
+    try { vosCamStream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+    vosCamStream = null;
+  }
+  const vid = el("vos-cs-video");
+  if (vid) vid.srcObject = null;
+  el("vos-cs-cam-wrap")?.classList.add("hidden");
+}
+
+window.addEventListener("pagehide", stopVosQrCamera);
+el("btn-vos-cs-stop")?.addEventListener("click", stopVosQrCamera);
+
+el("btn-vos-cs-scan")?.addEventListener("click", () => guard(async () => {
+  if (vosCamActive) { stopVosQrCamera(); return; }
+  if (!("BarcodeDetector" in window)) {
+    throw new Error("Camera QR scanning requires Chrome BarcodeDetector. Paste JSON or bcs2: frames manually above.");
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("Camera access unavailable in this browser context. Paste JSON or bcs2: frames manually.");
+  }
+  const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+  const wrap = el("vos-cs-cam-wrap");
+  const vid = el("vos-cs-video");
+  const statusEl = el("vos-cs-cam-status");
+  const barEl = el("vos-cs-cam-bar");
+  const parts = new Map();
+  let expectedTotal = 0;
+  let expectedSha8 = "";
+  try {
+    vosCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    vosCamActive = true;
+    if (vid) {
+      vid.srcObject = vosCamStream;
+      await vid.play();
+    }
+    wrap?.classList.remove("hidden");
+    if (statusEl) statusEl.textContent = "Scanning…";
+    if (barEl) barEl.style.width = "0%";
+
+    while (vosCamActive) {
+      if (vid && vid.readyState >= 2) {
+        const codes = await detector.detect(vid);
+        for (const c of codes) {
+          const val = String(c.rawValue || "").trim();
+          const m = val.match(/^bcs2:(\d+)\/(\d+):([0-9a-f]{8}):([A-Za-z0-9_-]+)$/);
+          if (m) {
+            const idx = Number(m[1]);
+            const tot = Number(m[2]);
+            if (tot > 0 && idx >= 1 && idx <= tot) {
+              if (!expectedTotal) expectedTotal = tot;
+              if (!expectedSha8) expectedSha8 = m[3];
+              if (tot === expectedTotal && m[3] === expectedSha8 && !parts.has(idx)) {
+                parts.set(idx, m[4]);
+                const pct = Math.round((parts.size / expectedTotal) * 100);
+                if (statusEl) statusEl.textContent = `Frames: ${parts.size}/${expectedTotal}`;
+                if (barEl) barEl.style.width = `${pct}%`;
+                if (parts.size === expectedTotal) {
+                  const lines = [];
+                  for (let i = 1; i <= expectedTotal; i += 1) {
+                    lines.push(`bcs2:${i}/${expectedTotal}:${expectedSha8}:${parts.get(i)}`);
+                  }
+                  if (el("vos-cs-in")) el("vos-cs-in").value = lines.join("\n");
+                  stopVosQrCamera();
+                  el("btn-vos-cs-import")?.click();
+                  toast(`✓ Scanned ${expectedTotal}/${expectedTotal} QR frames`);
+                  return;
+                }
+              }
+            }
+          } else if (val.startsWith("{") && val.includes('"protocol"')) {
+            if (el("vos-cs-in")) el("vos-cs-in").value = val;
+            stopVosQrCamera();
+            el("btn-vos-cs-import")?.click();
+            toast("✓ Scanned signed JSON QR");
+            return;
+          }
+        }
+      }
+      await new Promise((r) => setTimeout(r, 120));
+    }
+  } finally {
+    stopVosQrCamera();
+  }
 }));
 
 el("btn-vos-deploy")?.addEventListener("click", () => guard(async () => {

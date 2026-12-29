@@ -1,0 +1,145 @@
+/* Bell Wallet 0-Gas Passkey Bridge - uses shared ./tokens.css (zero duplicate :root) */
+html, body {
+  min-height: 100dvh;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+}
+.pk-card {
+  width: min(420px, 100%);
+  box-sizing: border-box;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-2);
+  padding: 28px 24px 24px;
+  text-align: center;
+}
+.pk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--r-xs);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-accent);
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: normal;
+  max-width: 100%;
+  line-height: 1.4;
+  margin-bottom: 18px;
+}
+.pk-emblem {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--r-lg);
+  margin: 0 auto 16px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+}
+.pk-emblem img { width: 42px; height: 42px; border-radius: 10px; }
+.pk-emblem.is-done {
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+  color: var(--ok);
+}
+h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--text);
+}
+.pk-sub {
+  margin: 0 0 18px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.pk-info {
+  text-align: left;
+  padding: 14px 15px;
+  border-radius: var(--r-md);
+  background: var(--slab);
+  border: 1px solid var(--border);
+  margin-bottom: 18px;
+  display: grid;
+  gap: 8px;
+}
+.pk-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+}
+.pk-row span { color: var(--text-3); flex-shrink: 0; }
+.pk-row strong {
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: break-word;
+  word-break: normal;
+  line-height: 1.4;
+}
+#pk-wid { font-family: var(--font-mono); font-size: 12px; }
+#pk-chal { font-family: var(--font-mono); font-size: 11px; }
+.pk-actions { display: grid; gap: 10px; }
+.pk-btn {
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), opacity var(--dur) var(--ease);
+}
+.pk-btn:active:not(:disabled) { transform: scale(0.98); }
+.pk-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.pk-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.pk-btn.primary:hover:not(:disabled) {
+  background: var(--accent-hi);
+  border-color: var(--accent-hi);
+}
+.pk-btn.ghost {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text-2);
+  min-height: 42px;
+  font-size: 13px;
+}
+.pk-status {
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  min-height: 20px;
+  color: var(--text-2);
+}
+.pk-foot {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.5;
+}

@@ -1,0 +1,27 @@
+[package]
+name = "bell_vault_os_plugin_starter"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Standalone starter template for building a Bell Vault OS v1 plugin"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = "=30.0.0"
+bell_vault_sdk = { path = "../../contracts/bell_vault_sdk" }
+
+[dev-dependencies]
+soroban-sdk = { version = "=30.0.0", features = ["testutils"] }
+
+[workspace]
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+panic = "abort"
+codegen-units = 1
+lto = true

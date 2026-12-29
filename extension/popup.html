@@ -936,8 +936,8 @@
         <h3 data-i18n="dp_exp_h">Block Explorer</h3>
         <p class="muted card-desc" data-i18n="dp_exp_p">Inspect your Standard account and Quantum Vault directly on Stellar Expert.</p>
         <div class="stack-sm">
-          <a id="expert-link" class="btn secondary pill-btn sm full" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer" data-i18n="dp_exp_chk">Open Standard on Explorer ↗</a>
-          <a id="expert-vault-link" class="btn ghost pill-btn sm full hidden" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer" data-i18n="dp_exp_vlt">Open Quantum Vault on Explorer ↗</a>
+          <a id="expert-link" class="btn secondary pill-btn sm full" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noopener noreferrer" data-i18n="dp_exp_chk">Open Standard on Explorer ↗</a>
+          <a id="expert-vault-link" class="btn ghost pill-btn sm full hidden" href="https://stellar.expert/explorer/testnet" target="_blank" rel="noopener noreferrer" data-i18n="dp_exp_vlt">Open Quantum Vault on Explorer ↗</a>
         </div>
       </div>
     </section>
@@ -1178,7 +1178,18 @@
         </div>
         <div class="cap-divider mt-sm">
           <div class="field"><label for="vos-cs-in" data-i18n="vos_cs_lbl">Import Cold Signer JSON / bcs2: Frames</label><textarea id="vos-cs-in" rows="3" spellcheck="false" placeholder='Paste signed JSON or bcs2:1/N:... lines' data-i18n-ph="vos_cs_ph"></textarea></div>
-          <button type="button" id="btn-vos-cs-import" class="btn ghost pill-btn sm full" data-i18n="vos_btn_cs_import">Verify Cold Signature</button>
+          <div class="grid2">
+            <button type="button" id="btn-vos-cs-scan" class="btn secondary pill-btn sm full" data-i18n="vos_btn_cs_scan">Scan QR Camera</button>
+            <button type="button" id="btn-vos-cs-import" class="btn ghost pill-btn sm full" data-i18n="vos_btn_cs_import">Verify Cold Signature</button>
+          </div>
+          <div id="vos-cs-cam-wrap" class="vos-cam-box hidden mt-sm">
+            <video id="vos-cs-video" class="vos-cam-video" playsinline muted></video>
+            <div class="vos-cam-prog"><span id="vos-cs-cam-bar"></span></div>
+            <div class="row-between mt-xs">
+              <span id="vos-cs-cam-status" class="mono list-sub">0/0</span>
+              <button type="button" id="btn-vos-cs-stop" class="btn danger xs" data-i18n="vos_btn_cs_stop">Stop</button>
+            </div>
+          </div>
           <div id="vos-cs-preview" class="pf-box hidden mt-sm"></div>
         </div>
       </div>

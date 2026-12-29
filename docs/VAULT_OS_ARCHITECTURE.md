@@ -23,8 +23,8 @@ flowchart TB
   KERNEL --> K1
   KERNEL --> REG["BellModuleRegistry (5,476 B)"]
   KERNEL --> P1["Policy Hooks: adaptive, velocity"]
-  KERNEL --> P2["Validators: passkey, socialrec"]
-  KERNEL --> P3["Executors: x402escrow, gassponsor, moneypipes"]
+  KERNEL --> P2["Validators: passkey v2, socialrec v2"]
+  KERNEL --> P3["Executors: x402escrow, gassponsor, moneypipes, timecap, treasury"]
   KERNEL --> P4["Guardians: canary, socialrec"]
 ```
 
@@ -68,19 +68,23 @@ sequenceDiagram
 | `contracts/bell_mod_adaptive_policy` | Reference multi-tenant Adaptive Security Gravity plugin | **6,413 B** | `CDUK2UQPOCNWSBQM5WAVQ66WX57NCHK2ZPZQFZK57D4A7QFJJWLFR5D3` |
 | `contracts/bell_mod_canary_guard` | Reference multi-tenant Canary Honeypot guardian plugin | **3,445 B** | `CC5NKVNLQG4VR5V7L6VNRY6OUBV3XAIFOZ7IPPH46CX53TVDPDRLVNQQ` |
 | `contracts/bell_mod_agent_escrow` | ATP v2: Optimistic AI x402 Escrow, Merchant Bond (20% slash), Dual-Agent Consensus, kill-switch | **18,050 B** | `CDQH37F6UGZ3ZGKVRZVW7GP5RO4YYOUKW3HUEWCIO2UGNW7PISUVILMC` |
-| `contracts/bell_mod_passkey_validator` | WebAuthn P-256 (`0x02`, strict JSON + `signCount`) & Raw P-256 (`0x01` + `network_id`) validator | **8,654 B** | `CARHNE2LTWHMSVTXBLNTUMBJUNGYEF6DT2X5VM5WZLK4ZFFNGPMFZ6YK` |
+| `contracts/bell_mod_passkey_validator` | Passkey Validator v2: WebAuthn P-256 (`0x02`, strict JSON value skipper + `signCount`) & Raw P-256 (`0x01` + `network_id`) validator | **9,547 B** | `CBTXWQBZ4SVGZ4LF3YFMJLXI3V4SLU4LPY5VCAY2MHLAQOJLST7FZ3ZI` (v1 revoked) |
 | `contracts/bell_mod_velocity_guard` | Rolling-window TX-count & volume micro-drain guard (`pre_check` + `post_check`) | **8,544 B** | `CAGYREVM2EFUEKGYQKZME2LRLK42JDXNDAQREAKK7QUB4RI4ZL42OVDI` |
 | `contracts/bell_mod_gas_sponsor` | Gasless USDC/token paymaster reimbursement (replay-safe nonce + Kernel spend cap) | **5,951 B** | `CA55LJQZGXMOMSTHLJPRSW3O6SE72ER7JNYOOSHYCRTEFPMJJMFSYXLB` |
 | `contracts/bell_mod_money_pipes` | Reactive Money-Pipes (permissionless recurring transfers, capped keeper tip ≤5%) | **8,350 B** | `CBHFVOSYJG7S5JYYNAR2CMSKVCQB6Y5LRBQ4TIFRXTRGP5VY522ZOTVQ` |
 | `contracts/bell_mod_social_recovery` | Social Recovery v2 (M-of-N guardian quorum, `CAP_RECOVERY`, timelock, instant freeze) | **10,832 B** | `CDK7ABGJW2F23MRRQYLTAG3F6DV6B5TNLONH2S34LZIMVKMKZLIUC6LK` |
+| `contracts/bell_mod_time_capsule` | Time Capsule & Linear Vesting inheritance (`heartbeat`, cliff, CEI payout, `Gen(vault)`) | **8,596 B** | `CBLVCXEVJJERANVNX3BKIOZDSMNN7NQSMMVXDJ3QJJQHGCCNVHORNRR7` |
+| `contracts/bell_mod_team_treasury` | Team Treasury M-of-N quorum (recipient/amount-bound approvals, `pre_check` auto-limit) | **11,196 B** | `CAH2WKQVGMVPCITEICHWBOTO4LZONAYW7MROCCPOXCH6COTJZF44QUD7` |
+| `templates/vault-os-plugin-starter` | Standalone 3-function community plugin template (`manifest`, `on_install`, `on_uninstall`, `pre_check`) | Template | N/A |
 
 Plugin sandbox instances (live Testnet):
-- Round 1 (`velocity` + `passkey` + `x402escrow v1` dispute refund): `CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY`
+- Round 1 (`velocity` + `passkey` v1 [revoked] + `x402escrow v1` dispute refund): `CA2UPBMLRRGJ56AOQSXLJGYPHMG3J24PR7U6WUAUUIAAVQWCWUUNAUWY`
 - Package A + B (`x402escrow v2` bond slash 24M stroops + `gassponsor v1`): `CBJ5K3G67GK7WUIGH47CV6M5Z4RPHTGPKJ6XCZGVQQLQAWCKO5YN7T27`
 - Package C (`moneypipes` keeper run + `socialrec` 2-of-3 quorum & freeze): `CABXJ4XZMMI4YBMAGZPITKDQRKXX5RRAHW5D7KTHQNZR4DX5KN4SDDYP`
+- Phase 3 (`timecap` linear vesting + `treasury` M-of-N quorum): `CBNWUMDK4BB7ONZN4XV7GDJU4ANFCK4DFNDWI6RY3CS2KRSUX6ID6GBP`
 
 Companion Client Tools:
-- **Vault OS Plugin Store** (`web/plugins/`, reads live `BellModuleRegistry` with 8 internally tested modules).
+- **Vault OS Plugin Store** (`web/plugins/`, reads live `BellModuleRegistry` with 10 active internally tested modules).
 - **Quantum-Readiness & Wallet Health Scanner** (`web/scanner.html`, audits any `G…` or `C…` address live).
 - **Air-Gapped Quantum Cold Signer** (`web/cold-signer.html`, strict `connect-src 'none'` offline CSP, RAM-only ML-DSA-44 + low-S P-256 Tag `0x01`).
 - **Pre-Sign Risk Radar** (`extension/modules/risk-radar.js` wired into `extension/approve.html`).

@@ -65,7 +65,7 @@ const PLUGIN_COPY = {
     name: "Passkey Validator",
     en: "Verifies WebAuthn P-256 (Tag 0x02 with strict JSON + signCount anti-replay) and domain-separated raw P-256 (Tag 0x01 for Air-Gapped Cold Signer).",
     vi: "Xác thực WebAuthn P-256 (Tag 0x02 kiểm soát JSON + signCount chống replay) và Raw P-256 tách domain (Tag 0x01 cho Ví Lạnh ngoại tuyến).",
-    wasmSize: "8,654 B",
+    wasmSize: "9,547 B",
     fields: [
       { key: "pkHex", labelEn: "P-256 Public Key (65B 04… hex)", labelVi: "Khóa công khai P-256 (65B 04… hex)", value: "" },
       { key: "rpId", labelEn: "Relying Party ID", labelVi: "Tên miền RP ID", value: "bell.astroteam.site" },
@@ -110,6 +110,26 @@ const PLUGIN_COPY = {
       { key: "guardians", labelEn: "Guardian Addresses (comma-separated G…)", labelVi: "Địa chỉ Guardian (cách nhau dấu phẩy G…)", value: "" },
       { key: "threshold", labelEn: "Quorum Threshold", labelVi: "Ngưỡng đồng thuận", value: "1" },
       { key: "timelock", labelEn: "Timelock (ledgers)", labelVi: "Thời gian khoá (ledger)", value: "20" },
+    ],
+  },
+  timecap: {
+    name: "Time Capsule",
+    en: "Dead-man-switch inheritance vault with optional cliff and linear vesting. Owner heartbeat resets countdown before claims begin; CEI-hardened claim payout.",
+    vi: "Két thừa kế hẹn giờ kèm cliff và giải ngân tuyến tính (linear vesting). Nhịp tim chủ ví đặt lại bộ đếm trước khi người thừa kế rút tiền.",
+    wasmSize: "8,596 B",
+    fields: [
+      { key: "minInactivity", labelEn: "Min Inactivity (ledgers)", labelVi: "Ngưỡng bất hoạt tối thiểu (ledger)", value: "17280" },
+    ],
+  },
+  treasury: {
+    name: "Team Treasury",
+    en: "M-of-N multi-signer treasury with recipient/amount-bound approvals, permissionless quorum execution, and optional auto-limit policy hook blocking oversized direct spends.",
+    vi: "Ngân quỹ nhóm M-of-N với phê duyệt ràng buộc người nhận/số lượng, thực thi không cần quyền khi đủ chữ ký và hook hạn mức chi tự động.",
+    wasmSize: "11,196 B",
+    fields: [
+      { key: "signers", labelEn: "Signer Addresses (comma-separated G…)", labelVi: "Địa chỉ thành viên (cách nhau dấu phẩy G…)", value: "" },
+      { key: "threshold", labelEn: "Quorum Threshold", labelVi: "Ngưỡng đồng thuận", value: "2" },
+      { key: "autoLimit", labelEn: "Direct Auto-Limit (XLM)", labelVi: "Hạn mức chi trực tiếp (XLM)", value: "10" },
     ],
   },
 };
@@ -245,11 +265,13 @@ function buildSnapshotFallback() {
     const a = m.agentEscrowV2 || m.agentEscrow;
     list.push({ id: "x402escrow", version: a.version || 2, module: a.id, wasm_hash: a.wasmHash, kind_mask: KIND.EXECUTOR | KIND.POLICY, requested_caps: CAP.EXEC_TRANSFER | CAP.PRE_EXEC_HOOK, audit_tier: 2 });
   }
-  if (m.passkeyValidator) list.push({ id: "passkey", version: 1, module: m.passkeyValidator.id, wasm_hash: m.passkeyValidator.wasmHash, kind_mask: KIND.VALIDATOR, requested_caps: CAP.VALIDATE_AUTH, audit_tier: 2 });
+  if (m.passkeyValidator) list.push({ id: "passkey", version: m.passkeyValidator.version || 2, module: m.passkeyValidator.id, wasm_hash: m.passkeyValidator.wasmHash, kind_mask: KIND.VALIDATOR, requested_caps: CAP.VALIDATE_AUTH, audit_tier: 1 });
   if (m.velocityGuard) list.push({ id: "velocity", version: 1, module: m.velocityGuard.id, wasm_hash: m.velocityGuard.wasmHash, kind_mask: KIND.POLICY, requested_caps: CAP.PRE_EXEC_HOOK | CAP.POST_EXEC_HOOK, audit_tier: 2 });
   if (m.gasSponsor) list.push({ id: "gassponsor", version: 1, module: m.gasSponsor.id, wasm_hash: m.gasSponsor.wasmHash, kind_mask: KIND.EXECUTOR, requested_caps: CAP.EXEC_TRANSFER, audit_tier: 2 });
   if (m.moneyPipes) list.push({ id: "moneypipes", version: 1, module: m.moneyPipes.id, wasm_hash: m.moneyPipes.wasmHash, kind_mask: KIND.EXECUTOR, requested_caps: CAP.EXEC_TRANSFER, audit_tier: 2 });
   if (m.socialRecovery) list.push({ id: "socialrec", version: m.socialRecovery.version || 2, module: m.socialRecovery.id, wasm_hash: m.socialRecovery.wasmHash, kind_mask: KIND.GUARDIAN | KIND.VALIDATOR, requested_caps: CAP.EMERGENCY_FREEZE | CAP.VALIDATE_AUTH | CAP.RECOVERY, audit_tier: 1 });
+  if (m.timeCapsule) list.push({ id: "timecap", version: m.timeCapsule.version || 1, module: m.timeCapsule.id, wasm_hash: m.timeCapsule.wasmHash, kind_mask: KIND.EXECUTOR, requested_caps: CAP.EXEC_TRANSFER, audit_tier: 1 });
+  if (m.teamTreasury) list.push({ id: "treasury", version: m.teamTreasury.version || 1, module: m.teamTreasury.id, wasm_hash: m.teamTreasury.wasmHash, kind_mask: KIND.EXECUTOR | KIND.POLICY, requested_caps: CAP.EXEC_TRANSFER | CAP.PRE_EXEC_HOOK, audit_tier: 1 });
   if (m.agentEscrowV1) list.push({ id: "x402escrow", version: 1, module: m.agentEscrowV1.id, wasm_hash: m.agentEscrowV1.wasmHash, kind_mask: KIND.EXECUTOR | KIND.POLICY, requested_caps: CAP.EXEC_TRANSFER | CAP.PRE_EXEC_HOOK, audit_tier: 2 });
   return list;
 }
@@ -322,6 +344,23 @@ function encodeConfigFor(entry) {
     const tl = Math.max(1, Number(s.timelock ?? 20));
     const parts = [u32be(th), u32be(tl), new Uint8Array([unique.length])];
     for (const g of unique) parts.push(te.encode(g));
+    return { bytes: concat(...parts), error: "" };
+  }
+  if (id === "timecap") {
+    return { bytes: u32be(Math.max(1, Number(s.minInactivity ?? 17280))), error: "" };
+  }
+  if (id === "treasury") {
+    const rawList = String(s.signers || "").split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+    if (rawList.length === 0) return { bytes: new Uint8Array(0), error: "" };
+    const valid = rawList.filter((x) => /^[GC][A-Z2-7]{55}$/.test(x));
+    const unique = Array.from(new Set(valid));
+    if (unique.length > 7) return { bytes: null, error: lang === "vi" ? "Tối đa 7 thành viên." : "Maximum 7 signers." };
+    if (valid.length !== rawList.length) return { bytes: null, error: lang === "vi" ? "Một số địa chỉ thành viên không hợp lệ." : "One or more signer addresses are invalid." };
+    const th = Math.max(1, Number(s.threshold ?? 2));
+    if (!Number.isInteger(th) || th > unique.length) return { bytes: null, error: lang === "vi" ? `Ngưỡng phải nằm trong 1..${unique.length}.` : `Threshold must be between 1 and ${unique.length}.` };
+    const lim = BigInt(Math.round(Math.max(0, Number(s.autoLimit ?? 10)) * 1e7));
+    const parts = [u32be(th), i128be(lim), new Uint8Array([unique.length])];
+    for (const addr of unique) parts.push(te.encode(addr));
     return { bytes: concat(...parts), error: "" };
   }
   return { bytes: new Uint8Array(0), error: "" };
@@ -410,7 +449,8 @@ function renderGrid() {
 
   grid.replaceChildren();
   el("ps-empty").classList.toggle("hidden", filtered.length > 0);
-  el("ps-kpi-count").textContent = lang === "vi" ? `${plugins.length} Module` : `${plugins.length} Modules`;
+  const activeCount = plugins.filter((p) => Number(p.audit_tier) !== 3).length;
+  el("ps-kpi-count").textContent = lang === "vi" ? `${activeCount} Module` : `${activeCount} Modules`;
 
   for (const p of filtered) {
     const meta = PLUGIN_COPY[p.id] || { name: p.id, en: "Registered Vault OS plugin.", vi: "Plugin Vault OS đã đăng ký.", wasmSize: "—" };
@@ -521,10 +561,11 @@ async function syncLiveRegistry() {
         audit_tier: Number(e.audit_tier ?? 0),
       }));
       // Put latest audited entries first (v2 before v1)
-      plugins.sort((a, b) => (b.version - a.version) || a.id.localeCompare(b.id));
+      plugins.sort((a, b) => (Number(a.audit_tier) === 3 ? 1 : 0) - (Number(b.audit_tier) === 3 ? 1 : 0) || (b.version - a.version) || a.id.localeCompare(b.id));
+      const activeCount = plugins.filter((p) => Number(p.audit_tier) !== 3).length;
       statusEl.textContent = lang === "vi"
-        ? `Trực tiếp từ Soroban Testnet (${plugins.length} plugin xác thực)`
-        : `Live from Soroban Testnet (${plugins.length} verified entries)`;
+        ? `Trực tiếp từ Soroban Testnet (${activeCount} plugin đang hoạt động)`
+        : `Live from Soroban Testnet (${activeCount} active modules)`;
       statusEl.className = "ps-chip is-ok";
       renderGrid();
       renderInspector();

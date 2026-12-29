@@ -62,6 +62,8 @@
   letter-spacing: 0.06em;
   padding: 4px 8px;
   border-radius: var(--r-xs);
+  white-space: nowrap;
+  flex-shrink: 0;
   background: rgba(56, 189, 248, 0.16);
   color: #7dd3fc;
   border: 1px solid rgba(56, 189, 248, 0.35);
@@ -192,7 +194,14 @@
 
 @media (max-width: 900px) {
   .x4-grid,
-  .x4-cfg-controls {
+  .x4-cfg-controls,
+  .x4-atp-controls {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .x4-field-grid {
     grid-template-columns: 1fr;
   }
 }

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org; object-src 'none'; base-uri 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org; object-src 'none'; base-uri 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bell Wallet v4.7.0 - Documentation</title>
   <meta name="description" content="Official Bell Wallet v4.7.0 documentation: Standard (G…) and Quantum Vault (C…) modes, Vault Swap, live Activity feed, Undo Send, Duress/Travel Mode, Bell Legacy Heir Claim Portal, 0-Gas Passkey Signer, Agent Wallet (x402/MCP), security architecture, developer API, and live Stellar Testnet contract reference.">
@@ -121,7 +121,7 @@
         <div class="docs-side-card">
           <strong data-i18n="docs_side_h">Open source &amp; verified</strong>
           <p data-i18n="docs_side_p">Source code, security audit, SEP-55 provenance, and issues live on GitHub.</p>
-          <a class="docs-side-link" href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer" data-i18n="docs_side_link">github.com/JustinX2016/bell-wallet ↗</a>
+          <a class="docs-side-link" href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noopener noreferrer" data-i18n="docs_side_link">github.com/JustinX2016/bell-wallet ↗</a>
         </div>
       </aside>
 
@@ -232,7 +232,7 @@
               <text class="dg-s" x="279" y="269" text-anchor="middle" data-i18n="dg_arch_qv_s">bell_wallet (C…)</text>
               <rect class="dg-box-blue" x="384" y="232" width="194" height="50" rx="9"/>
               <text class="dg-t" x="481" y="253" text-anchor="middle" data-i18n="dg_arch_vos">Vault OS v1.1</text>
-              <text class="dg-s" x="481" y="269" text-anchor="middle" data-i18n="dg_arch_vos_s">Kernel + 8 Plugins</text>
+              <text class="dg-s" x="481" y="269" text-anchor="middle" data-i18n="dg_arch_vos_s">Kernel + 10 Plugins</text>
               <rect class="dg-box-amber" x="596" y="232" width="196" height="50" rx="9"/>
               <text class="dg-t" x="694" y="253" text-anchor="middle" data-i18n="dg_arch_defi">Swap &amp; Yield</text>
               <text class="dg-s" x="694" y="269" text-anchor="middle" data-i18n="dg_arch_defi_s">Router + YieldPool</text>
@@ -789,7 +789,7 @@ node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs</code></pre>
         <!-- 10 BELL VAULT OS & PLUGINS -->
         <section class="docs-sec" id="vault-os">
           <div class="docs-sec-head"><span class="docs-sec-num">10</span><h2 data-i18n="vos_h2">Bell Vault OS &amp; Modular Plugins</h2></div>
-          <p class="docs-lead-p" data-i18n="vos_lead">Alongside the v4.7.0 bell_wallet contract (64,312 B), Bell Vault OS v1.1.0 introduces a hardened 33,576 B smart-account micro-kernel and an on-chain BellModuleRegistry with 8 internally tested modules covering Packages A, B &amp; C.</p>
+          <p class="docs-lead-p" data-i18n="vos_lead">Alongside the v4.7.0 bell_wallet contract (64,312 B), Bell Vault OS v1.1.0 introduces a hardened 33,576 B smart-account micro-kernel and an on-chain BellModuleRegistry with 10 internally tested modules covering Packages A, B, C &amp; Phase 3.</p>
 
           <div class="docs-table-wrap">
             <table>
@@ -911,8 +911,8 @@ node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs</code></pre>
           </div>
 
           <p class="docs-card-actions">
-            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noreferrer" data-i18n="se_audit_btn">Read Security Audit Report ↗</a>
-            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/PRIVACY.md" target="_blank" rel="noreferrer" data-i18n="se_priv_btn">Privacy Policy ↗</a>
+            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/SECURITY_AUDIT.md" target="_blank" rel="noopener noreferrer" data-i18n="se_audit_btn">Read Security Audit Report ↗</a>
+            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener noreferrer" data-i18n="se_priv_btn">Privacy Policy ↗</a>
           </p>
         </section>
 
@@ -1112,7 +1112,7 @@ npm run deploy:v4</code></pre>
               <div class="cl-meta"><span class="cl-ver">v4.7.0 + Vault OS</span><span class="cl-date">2026-12-28</span></div>
               <div class="cl-body">
                 <h3 data-i18n="cl_470_t">Bell Vault OS v1.0, Packages A/B/C &amp; Full Website Upgrade</h3>
-                <p data-i18n="cl_470_p">Shipped the 31.8 KB modular BellVaultOs micro-kernel, 9 audited plugins on BellModuleRegistry (including ATP Escrow v2 with 20% bond slashing, Gas Sponsor paymaster, Money-Pipes, and Social Recovery), Air-Gapped Cold Signer PWA, Pre-Sign Risk Radar, Plugin Store (/wallet/plugins/), and Quantum Health Scanner (/wallet/scanner.html). Upgraded bell_wallet Testnet WASM to v4.7.0 (63,999 B) and unified all web portals.</p>
+                <p data-i18n="cl_470_p">Shipped the hardened 33.5 KB BellVaultOs v1.1.0 micro-kernel, 10 internally tested plugins on BellModuleRegistry (ATP Escrow v2 with 20% bond slashing, Gas Sponsor, Money-Pipes, Social Recovery v2, Time Capsule, Team Treasury), Air-Gapped Cold Signer PWA (bcs2: animated QR with camera scanner), x402 Streamable HTTP Handshake Tester, Pre-Sign Risk Radar, Starter Template, Plugin Store (/wallet/plugins/), and Quantum Health Scanner (/wallet/scanner.html).</p>
               </div>
             </article>
             <article class="cl-item">
@@ -1146,8 +1146,8 @@ npm run deploy:v4</code></pre>
           </div>
 
           <p class="docs-card-actions">
-            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/releases" target="_blank" rel="noreferrer" data-i18n="cl_btn">All GitHub Releases ↗</a>
-            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/issues" target="_blank" rel="noreferrer" data-i18n="cl_issue_btn">Report an Issue ↗</a>
+            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/releases" target="_blank" rel="noopener noreferrer" data-i18n="cl_btn">All GitHub Releases ↗</a>
+            <a class="btn ghost sm" href="https://github.com/JustinX2016/bell-wallet/issues" target="_blank" rel="noopener noreferrer" data-i18n="cl_issue_btn">Report an Issue ↗</a>
           </p>
         </section>
       </div>
@@ -1169,7 +1169,7 @@ npm run deploy:v4</code></pre>
         <a href="../cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
         <a href="./" data-i18n="ft_docs">Docs</a>
         <a href="../privacy.html" data-i18n="ft_priv">Privacy</a>
-        <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </div>
   </footer>
