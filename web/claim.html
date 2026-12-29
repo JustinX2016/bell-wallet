@@ -7,6 +7,20 @@
   <title>Bell Legacy - Heir Claim Portal</title>
   <meta name="description" content="Bell Legacy standalone heir claim portal for Bell Wallet on Stellar Protocol 30. Connect Bell Wallet Extension, verify Merkle proofs locally, and claim inheritance.">
   <meta name="theme-color" content="#06090f">
+  <link rel="canonical" href="https://bell.astroteam.site/wallet/claim.html">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Bell Wallet">
+  <meta property="og:title" content="Bell Legacy - Heir Claim Portal">
+  <meta property="og:description" content="Standalone zero-trust heir claim portal for Bell Wallet on Stellar Protocol 30. Verify Merkle proofs locally and claim inheritance.">
+  <meta property="og:url" content="https://bell.astroteam.site/wallet/claim.html">
+  <meta property="og:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Bell Legacy - Heir Claim Portal">
+  <meta name="twitter:description" content="Verify encrypted .claimkit.json bundles locally and claim Stellar Quantum Vault inheritance.">
+  <meta name="twitter:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/inter-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/inter-600.woff2" crossorigin>
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
@@ -14,6 +28,7 @@
   <link rel="stylesheet" href="./claim.css?v=4.7.0">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="ck-topbar">
     <div class="ck-wrap ck-topbar-in">
       <a class="ck-brand" href="./">
@@ -27,7 +42,7 @@
         <a href="./x402.html">x402</a>
         <a href="./cold-signer.html">Cold Signer</a>
         <a href="./docs/" data-i18n="ck_nav_docs">Docs</a>
-        <a href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="ck_nav_ext">Extension</a>
+        <a href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-ext-dl data-i18n="ck_nav_ext">Extension</a>
       </nav>
 
       <div class="ck-top-right">
@@ -39,11 +54,22 @@
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="vi">VI</button>
         </div>
+        <button type="button" class="ck-burger" data-nav-toggle aria-expanded="false" aria-label="Open navigation menu">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
       </div>
     </div>
+    <nav class="ck-drawer" data-nav-drawer aria-label="Mobile navigation" hidden>
+      <a href="./plugins/">Plugins</a>
+      <a href="./scanner.html">Scanner</a>
+      <a href="./x402.html">x402</a>
+      <a href="./cold-signer.html">Cold Signer</a>
+      <a href="./docs/" data-i18n="ck_nav_docs">Docs</a>
+      <a href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-ext-dl data-i18n="ck_nav_ext">Extension</a>
+    </nav>
   </header>
 
-  <main id="top" class="ck-wrap">
+  <main id="main" class="ck-wrap">
     <section class="ck-hero">
       <span class="ck-eyebrow" data-i18n="ck_eyebrow">BELL LEGACY - HEIR CLAIM PORTAL</span>
       <h1 data-i18n="ck_h1">Claim your inheritance</h1>
@@ -118,7 +144,7 @@
           </div>
           <div class="ck-ext-actions">
             <button type="button" class="ck-btn primary sm" id="btn-ck-connect-ext" data-i18n="ck_btn_ext">Connect Extension</button>
-            <a id="btn-ck-install-ext" class="ck-btn ghost sm hidden" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="ck_btn_install">Download (.zip)</a>
+            <a id="btn-ck-install-ext" class="ck-btn ghost sm hidden" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-ext-dl data-i18n="ck_btn_install">Download (.zip)</a>
           </div>
         </div>
 
@@ -151,18 +177,18 @@
           </div>
           <div class="ck-stat">
             <span data-i18n="ck_lbl_balances">Vault Balances</span>
-            <strong id="ck-balances" class="mono">—</strong>
+            <strong id="ck-balances" class="mono tabular">—</strong>
           </div>
           <div class="ck-stat">
             <span data-i18n="ck_lbl_share">Your Share</span>
-            <strong id="ck-heir-share" class="mono">—</strong>
+            <strong id="ck-heir-share" class="mono tabular">—</strong>
           </div>
         </div>
 
         <div class="ck-vest">
           <div class="ck-vest-top">
             <span class="is-muted" data-i18n="ck_vest_lbl">Vesting / Drip Progress</span>
-            <strong id="ck-vested-txt" class="mono">—</strong>
+            <strong id="ck-vested-txt" class="mono tabular">—</strong>
           </div>
           <div class="ck-meter"><span id="ck-vested-bar"></span></div>
         </div>
@@ -194,14 +220,15 @@
         <a href="./scanner.html">Scanner</a>
         <a href="./cold-signer.html">Cold Signer</a>
         <a href="./docs/" data-i18n="ck_nav_docs">Docs</a>
-        <a href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="ck_nav_ext">Extension</a>
+        <a href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-ext-dl data-i18n="ck_nav_ext">Extension</a>
         <a href="https://github.com/JustinX2016/bell-wallet" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </footer>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite">OK</div>
-  <script src="./vendor/stellar-sdk.min.js"></script>
+  <script defer src="./vendor/stellar-sdk.min.js"></script>
   <script type="module" src="./claim.js?v=4.7.0"></script>
+  <script type="module" src="./nav-drawer.js?v=4.7.0"></script>
 </body>
 </html>

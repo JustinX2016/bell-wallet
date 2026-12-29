@@ -116,10 +116,10 @@ function extractPk65(response) {
 
 function detectDeviceLabel() {
   const ua = navigator.userAgent || "";
-  if (/iPhone/i.test(ua)) return "iPhone · Face ID / Touch ID";
-  if (/iPad/i.test(ua)) return "iPad · Passkey";
-  if (/Android/i.test(ua)) return "Android · Biometrics";
-  if (/Mac/i.test(ua)) return "Mac · Touch ID";
+  if (/iPhone/i.test(ua)) return "iPhone (Face ID / Touch ID)";
+  if (/iPad/i.test(ua)) return "iPad (Passkey)";
+  if (/Android/i.test(ua)) return "Android (Biometrics)";
+  if (/Mac/i.test(ua)) return "Mac (Touch ID)";
   if (/Windows/i.test(ua)) return isHybridMode ? "Phone Hybrid Passkey" : "Windows Hello";
   return "Mobile Passkey";
 }

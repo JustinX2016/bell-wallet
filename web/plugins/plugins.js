@@ -385,9 +385,12 @@ function renderInspector() {
     if (s[f.key] === undefined) s[f.key] = f.value;
     const wrap = document.createElement("div");
     wrap.className = "ps-field";
+    const fid = `ps-cfg-${entry.id}-${f.key}`;
     const lbl = document.createElement("label");
+    lbl.htmlFor = fid;
     lbl.textContent = lang === "vi" ? f.labelVi : f.labelEn;
     const inp = document.createElement("input");
+    inp.id = fid;
     inp.className = "ps-input";
     inp.value = String(s[f.key]);
     inp.addEventListener("input", () => {

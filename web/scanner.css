@@ -86,8 +86,8 @@
   color: var(--text-2);
   font-family: var(--font-display);
   font-size: 12px;
-  padding: 5px 11px;
-  border-radius: var(--r-pill);
+  padding: 6px 11px;
+  border-radius: var(--r-sm);
   cursor: pointer;
   transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
@@ -183,7 +183,7 @@
   font-size: 11px;
   font-weight: 600;
   padding: 3px 9px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-xs);
   background: var(--accent-soft);
   color: var(--accent-ink);
   border: 1px solid var(--border-accent);
@@ -261,7 +261,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
   padding: 4px 10px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-xs);
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text-2);
@@ -304,7 +304,7 @@
   font-size: 10.5px;
   font-weight: 600;
   padding: 3px 8px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-xs);
   white-space: nowrap;
 }
 
@@ -338,6 +338,7 @@
   .sc-form-row { grid-template-columns: 1fr; }
   .sc-top-grid { grid-template-columns: 1fr; }
   .sc-score-card { flex-direction: column; text-align: center; }
+  .sc-preset { min-height: 40px; padding: 8px 12px; }
 }
 
 @media (max-width: 640px) {

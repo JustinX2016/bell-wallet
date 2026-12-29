@@ -7,6 +7,20 @@
   <title>Bell Wallet v4.7.0 - Documentation</title>
   <meta name="description" content="Official Bell Wallet v4.7.0 documentation: Standard (G…) and Quantum Vault (C…) modes, Vault Swap, live Activity feed, Undo Send, Duress/Travel Mode, Bell Legacy Heir Claim Portal, 0-Gas Passkey Signer, Agent Wallet (x402/MCP), security architecture, developer API, and live Stellar Testnet contract reference.">
   <meta name="theme-color" content="#06090f">
+  <link rel="canonical" href="https://bell.astroteam.site/wallet/docs/">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Bell Wallet">
+  <meta property="og:title" content="Bell Wallet v4.7.0 - Documentation">
+  <meta property="og:description" content="Official Bell Wallet v4.7.0 documentation: Standard (G...) and modular Quantum Vault OS (C...), Vault Swap, Undo Send, Bell Legacy, 0-Gas Passkey, Agent Wallet (x402/MCP), and live contract reference.">
+  <meta property="og:url" content="https://bell.astroteam.site/wallet/docs/">
+  <meta property="og:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Bell Wallet v4.7.0 - Documentation">
+  <meta name="twitter:description" content="Architecture diagrams, security guides, and live Stellar Protocol 30 contract reference for Bell Wallet v4.7.0.">
+  <meta name="twitter:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
+  <link rel="preload" as="font" type="font/woff2" href="../assets/fonts/inter-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="../assets/fonts/inter-600.woff2" crossorigin>
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -15,6 +29,7 @@
   <link rel="stylesheet" href="./docs.css?v=4.7.0">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="nav-wrap" id="site-nav">
     <div class="nav-pill">
       <a class="brand" href="../">
@@ -34,12 +49,23 @@
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="vi">VI</button>
         </div>
-        <a class="btn primary nav-cta" href="../downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="nav_cta">Download Extension</a>
+        <a class="btn primary nav-cta" href="../downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-ext-dl data-i18n="nav_cta">Download Extension</a>
+        <button type="button" class="nav-burger" data-nav-toggle aria-expanded="false" aria-label="Open navigation menu">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
       </div>
     </div>
+    <nav class="nav-drawer" data-nav-drawer aria-label="Mobile navigation" hidden>
+      <a href="../plugins/" data-i18n="nav_plugins">Plugins</a>
+      <a href="../scanner.html" data-i18n="nav_scanner">Scanner</a>
+      <a href="../x402.html" data-i18n="nav_x402">x402</a>
+      <a href="../claim.html" data-i18n="nav_claim">Claim</a>
+      <a href="../cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+      <a href="./" class="active" aria-current="page" data-i18n="nav_docs">Docs</a>
+    </nav>
   </header>
 
-  <main class="docs-main" id="top">
+  <main class="docs-main" id="main">
     <!-- HERO -->
     <section class="docs-hero">
       <div class="wrap">
@@ -54,7 +80,7 @@
             <h1 data-i18n="docs_h1">Bell Wallet Documentation</h1>
             <p class="docs-hero-lead" data-i18n="docs_lead">Everything you need to understand, use, and integrate Bell Wallet v4.7.0: the non-custodial Stellar wallet pairing everyday Standard (G…) payments with the modular Bell Vault OS (C…) on Protocol 30.</p>
             <div class="docs-hero-ctas">
-              <a class="btn primary" href="../downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="docs_cta_dl">Download Extension (v4.7.0)</a>
+              <a class="btn primary" href="../downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-ext-dl data-i18n="docs_cta_dl">Download Extension (v4.7.0)</a>
               <a class="btn secondary" href="../plugins/" data-i18n="docs_cta_plugins">Plugin Store</a>
             </div>
           </div>
@@ -906,7 +932,7 @@ node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs</code></pre>
             <article class="docs-card">
               <span class="d-tag" data-i18n="se_c4_tag">VERIFICATION</span>
               <h3 data-i18n="se_c4_t">Tested &amp; reproducible</h3>
-              <p data-i18n="se_c4_p">Open-source Rust contract with 35 passing workspace tests, adversarial fuzz coverage, documented live Testnet revert proofs, and SEP-55 signed Wasm build provenance.</p>
+              <p data-i18n="se_c4_p">Open-source Rust contracts with 72 passing workspace tests (+ 1 starter template test), adversarial regression tests, documented live Testnet deployments, and SEP-55 signed Wasm build provenance.</p>
             </article>
           </div>
 
@@ -958,7 +984,7 @@ npm run deploy:v4</code></pre>
         <!-- 12 REFERENCE -->
         <section class="docs-sec" id="reference">
           <div class="docs-sec-head"><span class="docs-sec-num">12</span><h2 data-i18n="rf_h2">Contracts &amp; Reference</h2></div>
-          <p class="docs-lead-p" data-i18n="rf_lead">Live Testnet addresses, network endpoints, contract event topics, and entry-point shortcuts for Bell Wallet v4.5.1. All values below are read from the same config.js shipped with the extension and web app.</p>
+          <p class="docs-lead-p" data-i18n="rf_lead">Live Testnet addresses, network endpoints, contract event topics, and entry-point shortcuts for Bell Wallet v4.7.0. All values below are read from the same config.js shipped with the extension and web app.</p>
 
           <h3 class="docs-sub" data-i18n="rf_c_h">Testnet contracts (Protocol 30)</h3>
           <div class="docs-table-wrap">
@@ -1081,7 +1107,7 @@ npm run deploy:v4</code></pre>
             </details>
             <details class="faq-item">
               <summary data-i18n="faq6_q">How do I update the Extension without losing my wallet data?</summary>
-              <p data-i18n="faq6_a">Unzip bell-wallet-extension-v4.7.0-cws.zip directly over your existing unpacked extension folder, then click Reload on chrome://extensions. Overwriting in place keeps the Extension ID and your encrypted vault. Re-download v4.5.1 before scanning a new passkey QR link so the origin and registration checks match.</p>
+              <p data-i18n="faq6_a">Unzip bell-wallet-extension-v4.7.0-cws.zip directly over your existing unpacked extension folder, then click Reload on chrome://extensions. Overwriting in place keeps the Extension ID and your encrypted vault. Re-download v4.7.0 before scanning a new passkey QR link so the origin and registration checks match.</p>
             </details>
             <details class="faq-item">
               <summary data-i18n="faq7_q">What is the difference between Duress PIN and Panic Freeze?</summary>
@@ -1111,8 +1137,8 @@ npm run deploy:v4</code></pre>
             <article class="cl-item">
               <div class="cl-meta"><span class="cl-ver">v4.7.0 + Vault OS</span><span class="cl-date">2026-12-28</span></div>
               <div class="cl-body">
-                <h3 data-i18n="cl_470_t">Bell Vault OS v1.0, Packages A/B/C &amp; Full Website Upgrade</h3>
-                <p data-i18n="cl_470_p">Shipped the hardened 33.5 KB BellVaultOs v1.1.0 micro-kernel, 10 internally tested plugins on BellModuleRegistry (ATP Escrow v2 with 20% bond slashing, Gas Sponsor, Money-Pipes, Social Recovery v2, Time Capsule, Team Treasury), Air-Gapped Cold Signer PWA (bcs2: animated QR with camera scanner), x402 Streamable HTTP Handshake Tester, Pre-Sign Risk Radar, Starter Template, Plugin Store (/wallet/plugins/), and Quantum Health Scanner (/wallet/scanner.html).</p>
+                <h3 data-i18n="cl_470_t">Bell Vault OS v1.1, Extension v4.7.0 &amp; P0 Security Hardening</h3>
+                <p data-i18n="cl_470_p">Shipped the hardened BellVaultOs v1.1.0 micro-kernel (33.6 KB), 10 internally tested plugins on BellModuleRegistry (ATP Escrow v2 with 20% bond slashing, Gas Sponsor, Money-Pipes, Social Recovery v2, Time Capsule, Team Treasury), Extension v4.7.0 (multi-token Send, Token Detail view #v-token, trustline management, USD 24h delta Balance Hero), P0-A..P0-D security hardening, Air-Gapped Cold Signer PWA (animated bcs2: QR with camera scanner), x402 Streamable HTTP Handshake Tester, bell-agent-mcp@1.1.2, Plugin Store (/wallet/plugins/), and Quantum Health Scanner (/wallet/scanner.html).</p>
               </div>
             </article>
             <article class="cl-item">
@@ -1177,5 +1203,6 @@ npm run deploy:v4</code></pre>
   <button type="button" id="docs-to-top" class="docs-to-top hidden" aria-label="Back to top" data-i18n-aria="docs_top_aria">↑</button>
 
   <script type="module" src="./docs.js?v=4.7.0"></script>
+  <script type="module" src="../nav-drawer.js?v=4.7.0"></script>
 </body>
 </html>

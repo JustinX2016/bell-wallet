@@ -180,7 +180,6 @@ a.ps-kpi-v:hover {
 
 .ps-card.is-selected {
   border-color: var(--accent-hi);
-  box-shadow: 0 0 0 1px var(--accent-soft);
 }
 
 .ps-card-top {
@@ -370,6 +369,9 @@ a.ps-kpi-v:hover {
   .ps-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ps-ins-grid,
   .ps-dev { grid-template-columns: 1fr; }
+  .ps-filter { min-height: 40px; padding: 8px 14px; }
+  .ps-search-wrap input,
+  .ps-input { min-height: 44px; height: 44px; }
 }
 
 @media (max-width: 640px) {

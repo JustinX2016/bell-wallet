@@ -5,6 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Bell Air-Gapped Quantum Cold Signer</title>
+  <meta name="description" content="Strict offline browser-enforced Quantum Cold Signer (connect-src 'none') for ML-DSA-44 and P-256 Vault OS governance signing via animated bcs2: QR codes.">
+  <meta name="theme-color" content="#06090f">
+  <link rel="canonical" href="https://bell.astroteam.site/wallet/cold-signer.html">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Bell Wallet">
+  <meta property="og:title" content="Bell Air-Gapped Quantum Cold Signer">
+  <meta property="og:description" content="Turn any offline phone into a $0 post-quantum ML-DSA-44 Cold Signer with animated bcs2: QR frames.">
+  <meta property="og:url" content="https://bell.astroteam.site/wallet/cold-signer.html">
+  <meta property="og:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Bell Air-Gapped Quantum Cold Signer">
+  <meta name="twitter:description" content="Zero-network ML-DSA-44 and P-256 signer with animated QR payloads.">
+  <meta name="twitter:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/inter-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/inter-600.woff2" crossorigin>
   <link rel="icon" type="image/png" href="./assets/icon-32.png">
   <link rel="stylesheet" href="./tokens.css?v=4.7.0">
   <link rel="stylesheet" href="./cold-signer.css?v=4.7.0">
@@ -19,6 +35,11 @@
           <small data-i18n="cs_sub">Air-Gapped Post-Quantum Hardware Mode</small>
         </div>
       </div>
+      <nav class="cs-topnav" aria-label="Quick navigation">
+        <a href="./">← Bell Wallet</a>
+        <a href="./docs/">Docs</a>
+        <a href="./plugins/">Plugins</a>
+      </nav>
       <div class="cs-head-actions">
         <span class="cs-offline-pill" data-i18n="cs_offline_badge">OFFLINE: connect-src 'none'</span>
         <button type="button" id="btn-cs-lang" class="btn ghost sm">VI</button>
@@ -97,7 +118,7 @@
             <button type="button" id="btn-cs-qr-prev" class="btn ghost sm" aria-label="Previous frame">◀</button>
             <button type="button" id="btn-cs-qr-play" class="btn secondary sm">Pause</button>
             <button type="button" id="btn-cs-qr-next" class="btn ghost sm" aria-label="Next frame">▶</button>
-            <span id="cs-qr-frame-lbl" class="cs-chip">1/1</span>
+            <span id="cs-qr-frame-lbl" class="cs-chip tabular">1/1</span>
           </div>
           <p class="cs-note" id="cs-qr-hint"></p>
         </div>
@@ -109,7 +130,7 @@
           </div>
           <div class="cs-kv">
             <span data-i18n="cs_sig_len">Signature Size</span>
-            <code id="cs-sig-len">—</code>
+            <code id="cs-sig-len" class="tabular">—</code>
           </div>
           <div class="cs-btn-row">
             <button type="button" id="btn-cs-copy" class="btn primary" data-i18n="cs_btn_copy">Copy Signed JSON</button>

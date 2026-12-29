@@ -15,7 +15,7 @@ const I18N = {
     nav_claim: "Thừa kế",
     nav_cold: "Cold Signer",
     nav_docs: "Tài liệu",
-    nav_cta: "Thêm vào Chrome",
+    nav_cta: "Tải Extension",
     x4_atp_h: "Kiểm Tra Live Escrow v2 & Merchant Bond",
     x4_atp_p: "Truy vấn trực tiếp hợp đồng x402escrow v2 trên Testnet để xem trạng thái escrow, ký quỹ Merchant Bond, mức phạt slash 20% và kết quả khiếu nại.",
     x4_atp_lbl_esc: "Hợp đồng Escrow (C…)",
@@ -404,7 +404,7 @@ async function runMcpHandshakeLive() {
     params: {
       protocolVersion: "2025-03-26",
       capabilities: {},
-      clientInfo: { name: "bell-x402-sandbox", version: "1.1.1" },
+      clientInfo: { name: "bell-x402-sandbox", version: "1.1.2" },
     },
   };
   try {
@@ -432,7 +432,7 @@ async function runMcpHandshakeLive() {
       try { listBody = JSON.parse(listText); } catch { /* plain text */ }
       report.toolsList = { status: listRes.status, body: listBody };
       chip.textContent = sessionId
-        ? `HTTP ${initRes.status} · Session OK`
+        ? `HTTP ${initRes.status} - Session OK`
         : `HTTP ${initRes.status} OK`;
       chip.className = "x4-chip is-ok";
     } else {
@@ -468,7 +468,7 @@ function runMcpHandshakeSim() {
     {
       step: "3. Valid initialize handshake",
       request: { method: "POST", url, protocolVersion: "2025-03-26", headers: { authorization: "Bearer <redacted>" } },
-      response: { status: 200, mcpSessionId: demoSession, serverInfo: { name: "bell-agent-mcp", version: "1.1.1" } },
+      response: { status: 200, mcpSessionId: demoSession, serverInfo: { name: "bell-agent-mcp", version: "1.1.2" } },
     },
     {
       step: "4. Follow-up tools/list with Mcp-Session-Id",

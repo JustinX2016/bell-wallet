@@ -7,6 +7,20 @@
   <title>Bell Wallet v4.7.0 - x402 &amp; MCP Interactive Sandbox</title>
   <meta name="description" content="Public interactive x402 &amp; MCP Streamable HTTP (2025-03-26) sandbox for Bell Wallet AI Agent Sub-Cards on Stellar Soroban.">
   <meta name="theme-color" content="#06090f">
+  <link rel="canonical" href="https://bell.astroteam.site/wallet/x402.html">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Bell Wallet">
+  <meta property="og:title" content="Bell Wallet v4.7.0 - x402 &amp; MCP Interactive Sandbox">
+  <meta property="og:description" content="Probe HTTP 402 paywalls, inspect live ATP Escrow v2 merchant bonds, and generate MCP Streamable HTTP (2025-03-26) configs for Bell Agent Wallet.">
+  <meta property="og:url" content="https://bell.astroteam.site/wallet/x402.html">
+  <meta property="og:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Bell Wallet v4.7.0 - x402 &amp; MCP Sandbox">
+  <meta name="twitter:description" content="Interactive HTTP 402 &amp; MCP Streamable HTTP sandbox for scoped AI Agent Sub-Cards on Stellar.">
+  <meta name="twitter:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/inter-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/inter-600.woff2" crossorigin>
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
   <link rel="stylesheet" href="./tokens.css?v=4.7.0">
@@ -14,6 +28,7 @@
   <link rel="stylesheet" href="./x402.css?v=4.7.0">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="nav-wrap" id="site-nav">
     <div class="nav-pill">
       <a class="brand" href="./">
@@ -33,12 +48,23 @@
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="vi">VI</button>
         </div>
-        <a class="btn primary nav-cta" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="nav_cta">Download Extension</a>
+        <a class="btn primary nav-cta" href="./downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-ext-dl data-i18n="nav_cta">Download Extension</a>
+        <button type="button" class="nav-burger" data-nav-toggle aria-expanded="false" aria-label="Open navigation menu">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
       </div>
     </div>
+    <nav class="nav-drawer" data-nav-drawer aria-label="Mobile navigation" hidden>
+      <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
+      <a href="./scanner.html" data-i18n="nav_scanner">Scanner</a>
+      <a href="./x402.html" class="active" aria-current="page" data-i18n="nav_x402">x402</a>
+      <a href="./claim.html" data-i18n="nav_claim">Claim</a>
+      <a href="./cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+      <a href="./docs/" data-i18n="nav_docs">Docs</a>
+    </nav>
   </header>
 
-  <main class="x4-main" id="top">
+  <main class="x4-main" id="main">
     <section class="wrap x4-hero">
       <span class="eyebrow" data-i18n="x4_eyebrow">BELL AGENT WALLET (v4.7.0)</span>
       <h1 data-i18n="x4_title">x402 &amp; MCP Interactive Sandbox</h1>
@@ -86,20 +112,20 @@
           </div>
           <div class="x4-field">
             <label for="x4-sim-amt" data-i18n="x4_lbl_amt">Amount</label>
-            <input id="x4-sim-amt" type="number" step="0.1" min="0" value="1.0">
+            <input id="x4-sim-amt" class="tabular" type="number" step="0.1" min="0" value="1.0">
           </div>
           <div class="x4-field">
             <label for="x4-sim-cap" data-i18n="x4_lbl_cap">Sub-Card Limit</label>
-            <input id="x4-sim-cap" type="number" step="0.1" min="0" value="10.0">
+            <input id="x4-sim-cap" class="tabular" type="number" step="0.1" min="0" value="10.0">
           </div>
           <div class="x4-field">
             <label for="x4-sim-spent" data-i18n="x4_lbl_spent">Already Spent</label>
-            <input id="x4-sim-spent" type="number" step="0.1" min="0" value="2.5">
+            <input id="x4-sim-spent" class="tabular" type="number" step="0.1" min="0" value="2.5">
           </div>
         </div>
         <div class="x4-field">
           <label for="x4-sim-ceiling" data-i18n="x4_lbl_ceil">Local Agent Ceiling</label>
-          <input id="x4-sim-ceiling" type="number" step="0.1" min="0" value="2.0">
+          <input id="x4-sim-ceiling" class="tabular" type="number" step="0.1" min="0" value="2.0">
         </div>
         <button type="button" id="btn-x4-sim" class="btn ghost" data-i18n="x4_btn_sim">Run Preflight Simulation</button>
         <div class="x4-status" id="x4-sim-status" data-i18n="x4_sim_idle">Adjust parameters and run simulation.</div>
@@ -122,7 +148,7 @@
           </div>
           <div class="x4-field">
             <label for="x4-atp-id" data-i18n="x4_atp_lbl_id">Escrow ID</label>
-            <input id="x4-atp-id" type="number" min="1" step="1" value="1">
+            <input id="x4-atp-id" class="tabular" type="number" min="1" step="1" value="1">
           </div>
           <div class="x4-field">
             <label for="x4-atp-merchant" data-i18n="x4_atp_lbl_merch">Merchant Address (optional)</label>
@@ -231,7 +257,8 @@
     </div>
   </footer>
 
-  <script src="./vendor/stellar-sdk.min.js"></script>
+  <script defer src="./vendor/stellar-sdk.min.js"></script>
   <script type="module" src="./x402.js?v=4.7.0"></script>
+  <script type="module" src="./nav-drawer.js?v=4.7.0"></script>
 </body>
 </html>

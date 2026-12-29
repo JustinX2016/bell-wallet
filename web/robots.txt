@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /wallet/
+Sitemap: https://bell.astroteam.site/wallet/sitemap.xml

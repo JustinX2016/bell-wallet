@@ -64,15 +64,15 @@
   border-radius: var(--r-xs);
   white-space: nowrap;
   flex-shrink: 0;
-  background: rgba(56, 189, 248, 0.16);
-  color: #7dd3fc;
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border: 1px solid var(--border-accent);
 }
 
 .x4-badge.is-ok {
-  background: rgba(34, 197, 94, 0.14);
-  color: #86efac;
-  border-color: rgba(34, 197, 94, 0.35);
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-color: var(--ok-border);
 }
 
 .x4-badge.is-vio {
@@ -144,38 +144,38 @@
 }
 
 .x4-chip.is-ok {
-  background: rgba(34, 197, 94, 0.16);
-  color: #86efac;
+  background: var(--ok-soft);
+  color: var(--ok);
 }
 
 .x4-chip.is-err {
-  background: rgba(239, 68, 68, 0.16);
-  color: #fca5a5;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .x4-status {
   font-size: 0.86rem;
   font-weight: 600;
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-sm);
   background: rgba(148, 163, 184, 0.1);
-  color: var(--text-secondary, #e2e8f0);
+  color: var(--text-2);
   margin-bottom: 10px;
 }
 
 .x4-status.is-ok {
-  background: rgba(34, 197, 94, 0.14);
-  color: #86efac;
+  background: var(--ok-soft);
+  color: var(--ok);
 }
 
 .x4-status.is-warn {
-  background: rgba(245, 158, 11, 0.14);
-  color: #fcd34d;
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 .x4-status.is-err {
-  background: rgba(239, 68, 68, 0.14);
-  color: #fca5a5;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .x4-pre {
@@ -197,6 +197,13 @@
   .x4-cfg-controls,
   .x4-atp-controls {
     grid-template-columns: 1fr;
+  }
+  .x4-field input,
+  .x4-field select {
+    min-height: 44px;
+  }
+  .x4-row .btn {
+    min-height: 44px;
   }
 }
 

@@ -7,6 +7,20 @@
   <title>Bell Vault OS - Plugin Store &amp; Registry</title>
   <meta name="description" content="Explore modular plugins for Bell Vault OS on Stellar Soroban. Inspect live on-chain WASM hashes, capability risk masks, binary install configs, and developer ABI.">
   <meta name="theme-color" content="#06090f">
+  <link rel="canonical" href="https://bell.astroteam.site/wallet/plugins/">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Bell Wallet">
+  <meta property="og:title" content="Bell Vault OS - Plugin Store &amp; Registry">
+  <meta property="og:description" content="Explore 10 modular plugins for Bell Vault OS on Stellar Soroban. Inspect live on-chain WASM hashes, capability masks, and binary install configs.">
+  <meta property="og:url" content="https://bell.astroteam.site/wallet/plugins/">
+  <meta property="og:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Bell Vault OS - Plugin Store &amp; Registry">
+  <meta name="twitter:description" content="Read-only BellModuleRegistry explorer for Stellar Protocol 30 smart vaults.">
+  <meta name="twitter:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
+  <link rel="preload" as="font" type="font/woff2" href="../assets/fonts/inter-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="../assets/fonts/inter-600.woff2" crossorigin>
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -15,6 +29,7 @@
   <link rel="stylesheet" href="./plugins.css?v=4.7.0">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="nav-wrap" id="site-nav">
     <div class="nav-pill">
       <a class="brand" href="../">
@@ -34,24 +49,35 @@
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="vi">VI</button>
         </div>
-        <a class="btn primary nav-cta" href="../downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-i18n="nav_cta">Download Extension</a>
+        <a class="btn primary nav-cta" href="../downloads/bell-wallet-extension-v4.7.0-cws.zip" download data-ext-dl data-i18n="nav_cta">Download Extension</a>
+        <button type="button" class="nav-burger" data-nav-toggle aria-expanded="false" aria-label="Open navigation menu">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
       </div>
     </div>
+    <nav class="nav-drawer" data-nav-drawer aria-label="Mobile navigation" hidden>
+      <a href="./" class="active" aria-current="page" data-i18n="nav_plugins">Plugins</a>
+      <a href="../scanner.html" data-i18n="nav_scanner">Scanner</a>
+      <a href="../x402.html" data-i18n="nav_x402">x402</a>
+      <a href="../claim.html" data-i18n="nav_claim">Claim</a>
+      <a href="../cold-signer.html" data-i18n="nav_cold">Cold Signer</a>
+      <a href="../docs/" data-i18n="nav_docs">Docs</a>
+    </nav>
   </header>
 
-  <main class="ps-main" id="top">
+  <main class="ps-main" id="main">
     <section class="wrap ps-hero">
       <div class="hero-kicker">
         <span class="live-dot" aria-hidden="true"></span>
         <span data-i18n="ps_kicker">BELL VAULT OS - ON-CHAIN MODULE REGISTRY</span>
       </div>
       <h1 data-i18n="ps_h1">Plugin Store for Modular Stellar Accounts</h1>
-      <p class="ps-sub" data-i18n="ps_sub">Read-only view of BellModuleRegistry on Stellar Testnet. Every plugin is capability-scoped, audited, and hot-swappable without replacing your vault address.</p>
+      <p class="ps-sub" data-i18n="ps_sub">Read-only view of BellModuleRegistry on Stellar Testnet. Every plugin is capability-scoped, internally tested, and hot-swappable without replacing your vault address.</p>
 
       <div class="ps-kpis">
         <div class="ps-kpi">
           <span class="ps-kpi-l" data-i18n="ps_kpi_reg">Registry Contract</span>
-          <a id="ps-reg-link" class="ps-kpi-v mono" href="https://stellar.expert/explorer/testnet/contract/CA3QG4GWFWT4DNB3PMQDDKUHJ73OZWCQMZ4ALYTHEX4YIR5TF72RTZ4E" target="_blank" rel="noopener noreferrer">CA3QG4…TZ4E ↗</a>
+          <a id="ps-reg-link" class="ps-kpi-v mono" href="https://stellar.expert/explorer/testnet/contract/CCP6DIEIX6FMFJAMUTHHWNMZAAZ7HXLWUVI3NYXS7YA6MRWQ7VMBGVPD" target="_blank" rel="noopener noreferrer">CCP6DI…GVPD ↗</a>
         </div>
         <div class="ps-kpi">
           <span class="ps-kpi-l" data-i18n="ps_kpi_count">Registered Modules</span>
@@ -175,7 +201,8 @@ pub fn on_uninstall(env: Env, vault: Address) {
     </div>
   </footer>
 
-  <script src="../vendor/stellar-sdk.min.js"></script>
+  <script defer src="../vendor/stellar-sdk.min.js"></script>
   <script type="module" src="./plugins.js?v=4.7.0"></script>
+  <script type="module" src="../nav-drawer.js?v=4.7.0"></script>
 </body>
 </html>

@@ -34,7 +34,7 @@ body { overflow-x: clip; background: var(--bg); }
   isolation: isolate;
   padding: 28px 0 42px;
   border-bottom: 1px solid var(--border);
-  background: radial-gradient(680px 320px at 18% 0%, rgba(20, 102, 255, 0.16), transparent 70%);
+  background: radial-gradient(640px 280px at 18% 0%, rgba(20, 102, 255, 0.08), transparent 70%);
 }
 .docs-crumbs {
   display: flex;
@@ -772,8 +772,11 @@ code.rf-inline {
     white-space: nowrap;
     border-left: 0;
     border: 1px solid var(--border);
-    border-radius: var(--r-pill);
-    padding: 6px 11px;
+    border-radius: var(--r-xs);
+    padding: 8px 12px;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
     font-size: 12px;
   }
   .docs-toc a.active { border-color: rgba(20, 102, 255, 0.55); }
