@@ -13,9 +13,13 @@ Bell Wallet is an open-source, self-custodial Stellar wallet that pairs everyday
 | Vault OS Plugin Store (Live RPC) | https://bell.astroteam.site/wallet/plugins/ |
 | Quantum-Readiness Health Scanner | https://bell.astroteam.site/wallet/scanner.html |
 | x402 & MCP Interactive Sandbox | https://bell.astroteam.site/wallet/x402.html |
+| Bell 402 Paywall Studio | https://bell.astroteam.site/wallet/paywall.html |
+| AI Tool Marketplace (`MCP + x402`) | https://bell.astroteam.site/wallet/market.html |
+| Bell 402 Live Gateway (`x402 V2`) | https://bell.astroteam.site/402/health (source in [`services/bell-402-gateway/`](./services/bell-402-gateway)) |
 | Bell Legacy Heir Claim Portal | https://bell.astroteam.site/wallet/claim.html |
 | Air-Gapped Quantum Cold Signer | https://bell.astroteam.site/wallet/cold-signer.html |
 | 0-Gas Passkey Signer Bridge | https://bell.astroteam.site/wallet/p.html |
+| Android App (`v4.8.0` Capacitor 6) | Source in [`mobile/`](./mobile) (Debug APK built by GitHub Actions `build-android-debug`) |
 | AI Agent Toolkit (`npm`) | [`bell-agent-mcp`](https://www.npmjs.com/package/bell-agent-mcp) (source in [`packages/bell-agent-mcp/`](./packages/bell-agent-mcp)) |
 | Demo Video (`v4.7.0`) | *Pending public YouTube/Vimeo upload (local render script & captions in [`videos/`](./videos))* |
 
@@ -172,9 +176,9 @@ Additional historical and full Wave 1 deployment transactions are listed in [`de
 - **Rust + `stellar-cli 30+`** (optional, only if you want to run Soroban contract tests or rebuild WASM binaries)
 
 ### Option 1: Try Live in 30 Seconds (Recommended for Judges)
-1. Open the live homepage at **https://bell.astroteam.site/wallet/** and explore the **Plugin Store** (`/plugins/`), **Health Scanner** (`/scanner.html`), **x402 Sandbox** (`/x402.html`), **Claim Portal** (`/claim.html`), and **Cold Signer** (`/cold-signer.html`).
-2. Download [`bell-wallet-extension-v4.7.0-cws.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.0-cws.zip) and unzip it into a permanent folder.
-3. Visit `chrome://extensions`, toggle **Developer mode**, click **Load unpacked**, and select the extracted folder.
+1. Open the live homepage at **https://bell.astroteam.site/wallet/** and explore the **Plugin Store** (`/plugins/`), **Health Scanner** (`/scanner.html`), **x402 Sandbox** (`/x402.html`), **Paywall Studio** (`/paywall.html`), **AI Tool Marketplace** (`/market.html`), **Claim Portal** (`/claim.html`), and **Cold Signer** (`/cold-signer.html`).
+2. Install **Bell Wallet `v4.7.0`** directly from the **[Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj)** (click **Add to Chrome**).
+3. *(Offline / developer fallback)*: Download [`bell-wallet-extension-v4.7.0-cws.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.0-cws.zip), unzip it, open `chrome://extensions`, enable **Developer mode**, and click **Load unpacked**.
 4. Create a new 12-word wallet, switch to **Testnet**, tap **Faucet** to fund via Friendbot, activate your **Quantum Vault (`C...`)**, and test switching **Standard** to **Quantum Vault**, **Vault Swap**, **Undo Send**, and **Vault OS Plugins**.
 
 ### Option 2: Clone, Build & Run Locally
@@ -210,6 +214,12 @@ npx -y -p bell-agent-mcp bell-agent mcp-config --client claude-desktop
 
 # Start the local x402 HTTP 402 demo invoice server on http://127.0.0.1:8799/api/x402/demo
 npx -y -p bell-agent-mcp bell-agent serve-demo --port 8799
+
+# Start the full Bell 402 Paywall-as-a-Service & AI Tool Marketplace gateway locally
+cd services/bell-402-gateway
+npm install
+npm start
+# Health check: http://127.0.0.1:8790/402/health (override via PORT / HOST)
 ```
 
 #### Environment Variables (No Secrets Committed)
@@ -226,6 +236,7 @@ npx -y -p bell-agent-mcp bell-agent serve-demo --port 8799
 | `BELL_AGENT_ALLOWED_MERCHANTS` | No | *(empty)* | Comma-separated local merchant allowlist (intersected with on-chain whitelist) |
 | `BELL_MCP_AUTH_TOKEN` | Streamable HTTP mode | *(none)* | Optional bearer token for authenticating Streamable HTTP MCP clients |
 | `BELL_MCP_PORT` | Streamable HTTP mode | `8788` | Listening port for local MCP HTTP transport |
+| `PORT` / `HOST` | `bell-402-gateway` | `8790` / `127.0.0.1` | Listening port and bind host for `services/bell-402-gateway` |
 
 ### Option 4: Run All Automated Tests
 ```bash
@@ -241,8 +252,14 @@ node scripts/test-extension.mjs
 # 4. Vault OS SDK codec tests (6/6 PASS)
 node --test packages/bell-vault-os-sdk/test/*.test.mjs
 
-# 5. AI Agent MCP & x402 middleware tests (10/10 PASS)
+# 5. AI Agent MCP & x402 middleware tests (14/14 PASS)
 node --test packages/bell-agent-mcp/test/agent-mcp.test.mjs
+
+# 6. Bell 402 Gateway tests (3/3 PASS)
+node --test services/bell-402-gateway/test/gateway.test.mjs
+
+# 7. Android v4.8.0 bundle, security & native plugin patch tests
+node scripts/test-mobile.mjs
 ```
 
 ### Redeploying Contracts to Stellar Testnet (Optional)
@@ -260,7 +277,7 @@ npm run deploy:v4
 
 We disclose these explicitly for hackathon judges:
 - **Protocol 30 Testnet Preview dependency**: Standard (`G...`) accounts work live on both Stellar Mainnet and Testnet today. Quantum Vault (`C...`) and Bell Vault OS rely on native CAP-87 `ML-DSA-44` verification available on Stellar Protocol 30 Testnet Preview; Mainnet activation waits on Protocol 30.
-- **Native mobile wrapper frozen**: The Capacitor project under `mobile/` is intentionally frozen and legacy APK/AAB CI builds are disabled by default. Mobile biometric approvals currently run through the live 0-Gas Passkey Bridge (`p.html`).
+- **Android App `v4.8.0` (Debug APK ready; Play Store release pending)**: The Capacitor 6 Android app under `mobile/` includes 6 native Java plugins (`StrongBox` biometric key wrapping, CameraX + MLKit multi-frame `bcs2:` scanner, NFC Cold Card/Shamir, Play Integrity posture, privacy-safe Home Widget, and `wc:`/`bellwallet://` deep links) and compiles cleanly via GitHub Actions `build-android-debug`. Signed Google Play release AABs await production keystore secrets, replacing the placeholder SHA-256 fingerprint in `web/.well-known/assetlinks.json`, and configuring a WalletConnect v2 relay Project ID for live relay transport.
 - **Chrome Web Store**: Bell Wallet `v4.7.0` is published on the [Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj); direct `.zip` (`Load unpacked`) remains available as a developer fallback.
 - **Security audit status**: Smart contracts and client code have undergone internal adversarial audits, WebAuthn JSON fuzzing (65+ payloads), and `72` passing Rust workspace tests, plus SEP-55 build provenance in CI. No external third-party audit firm report has been commissioned yet.
 - **Testnet demonstration liquidity & sandbox simulations**: `BellSwapRouter` (`100 XLM / 20 USDC`) and `BellYieldPool` are Testnet demonstration contracts (no proprietary Mainnet AMM/yield pools). On `web/x402.html`, the *"Load Demo 402 Invoice"* and *"Simulate Hardened Flow"* buttons run offline client-side simulations so judges can test without running a local server, while the **ATP Escrow v2 Inspector** and **Plugin Store** query live Stellar Testnet RPC directly.
@@ -288,8 +305,11 @@ extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.7.0 (prima
 web/                       Homepage, Docs, Plugin Store, Health Scanner, x402 Sandbox, Claim Portal,
                            Air-Gapped Cold Signer PWA, 0-Gas Passkey Bridge
 ops/                       Production Nginx security, gzip, cache & MIME headers snippet
-scripts/                   build-extension.mjs, test-extension.mjs, deploy-*.mjs, seed-swap-router.mjs
+scripts/                   build-extension.mjs, test-extension.mjs, sync-mobile.mjs, test-mobile.mjs,
+                           prepare-android-native.py, deploy-*.mjs, seed-swap-router.mjs
+services/
+  bell-402-gateway/        Paywall-as-a-Service, x402 V2 Facilitator, live Demo APIs, Marketplace & /402/mcp
 docs/                      PRIVACY.md, SECURITY_AUDIT.md, CHROME_WEB_STORE_LISTING.md, DORAHACKS_SUBMISSION.md
-mobile/                    Frozen Capacitor wrapper (legacy CI disabled)
+mobile/                    Android v4.8.0 Capacitor 6 app + 6 native Java plugins (StrongBox, CameraX/MLKit, NFC, Widget)
 .github/workflows/         SHA-pinned CI, SEP-55 provenance (release.yml) & npm OIDC publish
 ```
