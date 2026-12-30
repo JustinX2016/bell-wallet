@@ -1,6 +1,6 @@
 export const EXT_RELEASE = {
   version: "4.7.0",
-  useCws: false,
+  useCws: true,
   downloadUrl: "./downloads/bell-wallet-extension-v4.7.0-cws.zip",
   downloadUrlNested: "../downloads/bell-wallet-extension-v4.7.0-cws.zip",
   cwsUrl: "https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj",

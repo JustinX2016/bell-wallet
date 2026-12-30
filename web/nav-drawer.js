@@ -35,7 +35,7 @@ function wireDrawer() {
   });
 }
 
-// Centralized Chrome Web Store toggle (defaults to direct .zip while CWS reviews v4.7.0).
+// Centralized Chrome Web Store switch (uses EXT_RELEASE.cwsUrl when useCws is true).
 function syncExtensionLinks() {
   if (!EXT_RELEASE || !EXT_RELEASE.useCws || !EXT_RELEASE.cwsUrl) return;
   document.querySelectorAll("[data-ext-dl]").forEach((a) => {

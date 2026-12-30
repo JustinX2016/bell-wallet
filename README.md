@@ -8,7 +8,7 @@ Bell Wallet is an open-source, self-custodial Stellar wallet that pairs everyday
 | --- | --- |
 | Public GitHub Repository | https://github.com/JustinX2016/bell-wallet |
 | Product Homepage | https://bell.astroteam.site/wallet/ |
-| Browser Extension (`v4.7.0` MV3) | [Direct `.zip` download](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.0-cws.zip) (source in [`extension/`](./extension)) |
+| Browser Extension (`v4.7.0` MV3) | [Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj) · [Direct `.zip` fallback](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.0-cws.zip) (source in [`extension/`](./extension)) |
 | Documentation & Diagrams | https://bell.astroteam.site/wallet/docs/ |
 | Vault OS Plugin Store (Live RPC) | https://bell.astroteam.site/wallet/plugins/ |
 | Quantum-Readiness Health Scanner | https://bell.astroteam.site/wallet/scanner.html |
@@ -19,7 +19,7 @@ Bell Wallet is an open-source, self-custodial Stellar wallet that pairs everyday
 | AI Agent Toolkit (`npm`) | [`bell-agent-mcp`](https://www.npmjs.com/package/bell-agent-mcp) (source in [`packages/bell-agent-mcp/`](./packages/bell-agent-mcp)) |
 | Demo Video (`v4.7.0`) | *Pending public YouTube/Vimeo upload (local render script & captions in [`videos/`](./videos))* |
 
-> Chrome Web Store `v4.7.0` is currently awaiting review. In the meantime, the direct `.zip` link above installs via **Load unpacked** in Chrome, Brave, or Edge in under 30 seconds.
+> Bell Wallet `v4.7.0` is live on the **[Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj)**. The direct `.zip` link above remains available as an offline/developer fallback.
 
 ---
 
@@ -261,7 +261,7 @@ npm run deploy:v4
 We disclose these explicitly for hackathon judges:
 - **Protocol 30 Testnet Preview dependency**: Standard (`G...`) accounts work live on both Stellar Mainnet and Testnet today. Quantum Vault (`C...`) and Bell Vault OS rely on native CAP-87 `ML-DSA-44` verification available on Stellar Protocol 30 Testnet Preview; Mainnet activation waits on Protocol 30.
 - **Native mobile wrapper frozen**: The Capacitor project under `mobile/` is intentionally frozen and legacy APK/AAB CI builds are disabled by default. Mobile biometric approvals currently run through the live 0-Gas Passkey Bridge (`p.html`).
-- **Chrome Web Store review in progress**: `v4.7.0` has been submitted to Chrome Web Store; direct `.zip` installation (`Load unpacked`) is enabled on the homepage until approval.
+- **Chrome Web Store**: Bell Wallet `v4.7.0` is published on the [Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj); direct `.zip` (`Load unpacked`) remains available as a developer fallback.
 - **Security audit status**: Smart contracts and client code have undergone internal adversarial audits, WebAuthn JSON fuzzing (65+ payloads), and `72` passing Rust workspace tests, plus SEP-55 build provenance in CI. No external third-party audit firm report has been commissioned yet.
 - **Testnet demonstration liquidity & sandbox simulations**: `BellSwapRouter` (`100 XLM / 20 USDC`) and `BellYieldPool` are Testnet demonstration contracts (no proprietary Mainnet AMM/yield pools). On `web/x402.html`, the *"Load Demo 402 Invoice"* and *"Simulate Hardened Flow"* buttons run offline client-side simulations so judges can test without running a local server, while the **ATP Escrow v2 Inspector** and **Plugin Store** query live Stellar Testnet RPC directly.
 - **Live RPC fallback snapshot**: `web/plugins/` hydrates from a verified on-chain snapshot while live Soroban RPC sync completes, and displays a clear live sync status badge.

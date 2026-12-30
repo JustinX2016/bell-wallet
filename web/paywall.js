@@ -7,7 +7,7 @@ const API_BASE =
 
 const I18N = {
   en: {
-    nav_plugins: "Plugins", nav_scanner: "Scanner", nav_x402: "x402", nav_claim: "Claim", nav_cold: "Cold Signer", nav_docs: "Docs", nav_cta: "Download Extension",
+    nav_plugins: "Plugins", nav_scanner: "Scanner", nav_x402: "x402", nav_claim: "Claim", nav_cold: "Cold Signer", nav_docs: "Docs", nav_cta: "Add to Chrome",
     sub_sandbox: "x402 Sandbox", sub_paywall: "Paywall Studio", sub_market: "AI Tool Marketplace",
     pw_eyebrow: "BELL 402 GATEWAY (x402 V2)",
     pw_h1: "Paywall-as-a-Service on Stellar",
@@ -25,7 +25,7 @@ const I18N = {
     pw_demo_p: "Probe real HTTP 402 V2 endpoints hosted on Bell 402 Gateway to inspect PAYMENT-REQUIRED headers and pricing.",
   },
   vi: {
-    nav_plugins: "Plugin Store", nav_scanner: "Quét ví", nav_x402: "x402", nav_claim: "Thừa kế", nav_cold: "Cold Signer", nav_docs: "Tài liệu", nav_cta: "Tải Extension",
+    nav_plugins: "Plugin Store", nav_scanner: "Quét ví", nav_x402: "x402", nav_claim: "Thừa kế", nav_cold: "Cold Signer", nav_docs: "Tài liệu", nav_cta: "Thêm vào Chrome",
     sub_sandbox: "Sandbox x402", sub_paywall: "Paywall Studio", sub_market: "Chợ Tool AI",
     pw_eyebrow: "BELL 402 GATEWAY (x402 V2)",
     pw_h1: "Tạo Link Thu Tiền HTTP 402 Trên Stellar",

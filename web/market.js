@@ -7,7 +7,7 @@ const API_BASE =
 
 const I18N = {
   en: {
-    nav_plugins: "Plugins", nav_scanner: "Scanner", nav_x402: "x402", nav_claim: "Claim", nav_cold: "Cold Signer", nav_docs: "Docs", nav_cta: "Download Extension",
+    nav_plugins: "Plugins", nav_scanner: "Scanner", nav_x402: "x402", nav_claim: "Claim", nav_cold: "Cold Signer", nav_docs: "Docs", nav_cta: "Add to Chrome",
     sub_sandbox: "x402 Sandbox", sub_paywall: "Paywall Studio", sub_market: "AI Tool Marketplace",
     mk_eyebrow: "MCP + x402 V2 + ATP ESCROW",
     mk_h1: "Pay-per-Tool AI Agent Marketplace",
@@ -25,7 +25,7 @@ const I18N = {
     btn_copy_cfg: "Copy MCP Config",
   },
   vi: {
-    nav_plugins: "Plugin Store", nav_scanner: "Quét ví", nav_x402: "x402", nav_claim: "Thừa kế", nav_cold: "Cold Signer", nav_docs: "Tài liệu", nav_cta: "Tải Extension",
+    nav_plugins: "Plugin Store", nav_scanner: "Quét ví", nav_x402: "x402", nav_claim: "Thừa kế", nav_cold: "Cold Signer", nav_docs: "Tài liệu", nav_cta: "Thêm vào Chrome",
     sub_sandbox: "Sandbox x402", sub_paywall: "Paywall Studio", sub_market: "Chợ Tool AI",
     mk_eyebrow: "MCP + x402 V2 + ATP ESCROW",
     mk_h1: "Chợ Công Cụ Pay-per-Tool Cho AI Agent",
