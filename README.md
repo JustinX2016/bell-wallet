@@ -309,7 +309,7 @@ scripts/                   build-extension.mjs, test-extension.mjs, sync-mobile.
                            prepare-android-native.py, deploy-*.mjs, seed-swap-router.mjs
 services/
   bell-402-gateway/        Paywall-as-a-Service, x402 V2 Facilitator, live Demo APIs, Marketplace & /402/mcp
-docs/                      PRIVACY.md, SECURITY_AUDIT.md, CHROME_WEB_STORE_LISTING.md, DORAHACKS_SUBMISSION.md
+docs/                      PRIVACY.md, SECURITY_AUDIT.md, CHROME_WEB_STORE_LISTING.md
 mobile/                    Android v4.8.0 Capacitor 6 app + 6 native Java plugins (StrongBox, CameraX/MLKit, NFC, Widget)
 .github/workflows/         SHA-pinned CI, SEP-55 provenance (release.yml) & npm OIDC publish
 ```

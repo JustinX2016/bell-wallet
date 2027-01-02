@@ -19,7 +19,7 @@ html, body {
 }
 html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 /* v4.2: the 384px popup keeps a *thin visible* scroll affordance inside the viewport
-   (never a full hidden scrollbar like Adena — a scrollable list must look scrollable). */
+   (never a completely hidden scrollbar — a scrollable list must look scrollable). */
 .viewport { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.12) transparent; }
 .viewport::-webkit-scrollbar { width: 4px; }
 .viewport::-webkit-scrollbar-track { background: transparent; }
@@ -1892,7 +1892,7 @@ body.approve-page .pf-box { margin-bottom: 10px; padding: 10px 12px; }
 .v45-btn-sm-pad { flex-shrink: 0; }
 
 /* ==========================================================================
-   v4.5.2 — Adena-Inspired Clean Luxury Upgrade (Home, Activity, Settings)
+   v4.5.2 — Clean Luxury Upgrade (Home, Activity, Settings)
    Unified Inter Typography · Bell Website Aurora Midnight/Cobalt Palette
    Self-hosted XLM / USDC SVG Token Icons · Zero duplicate :root
    ========================================================================== */
@@ -1924,7 +1924,7 @@ h1, h2, h3, h4, button, input, select, textarea,
   padding: 4px 16px 92px;
 }
 
-/* ---------- Slim Network Strip (Adena-style) ---------- */
+/* ---------- Slim Network Strip ---------- */
 .net-banner {
   width: 100%;
   height: 28px;
@@ -1973,7 +1973,7 @@ h1, h2, h3, h4, button, input, select, textarea,
   box-shadow: 0 0 8px rgba(111, 211, 160, 0.75);
 }
 
-/* ---------- Home Hero & Action Tiles (Clean Adena Proportions) ---------- */
+/* ---------- Home Hero & Action Tiles (Clean Proportions) ---------- */
 .hero-bal {
   padding: 2px 4px 12px;
 }
@@ -2206,7 +2206,7 @@ h1, h2, h3, h4, button, input, select, textarea,
   background: transparent;
 }
 
-/* ---------- Activity Feed (Adena-inspired Clean Individual Rounded Cards) ---------- */
+/* ---------- Activity Feed (Clean Individual Rounded Cards) ---------- */
 #v-activity .view-head {
   align-items: flex-start;
   margin-bottom: 10px;
@@ -2404,7 +2404,7 @@ h1, h2, h3, h4, button, input, select, textarea,
   color: var(--accent-ink);
 }
 
-/* ---------- Settings (Adena-inspired Individual Pill Rows + Bottom Close) ---------- */
+/* ---------- Settings (Individual Pill Rows + Bottom Close) ---------- */
 #v-settings {
   padding-bottom: 12px;
 }
@@ -3085,7 +3085,7 @@ code, pre, .mono, .pill, .tag, .badge, .net-pill, .act-amt, .act-src, .act-cp, .
 }
 
 /* ==========================================================================
-   Multi-Token Support, Adena-Inspired Token Detail (#v-token) & Add Token
+   Multi-Token Support, Token Detail (#v-token) & Add Token
    Follows design-standards.md: 100% Inter, tabular-nums, flat surfaces,
    concentric 6px / 8px / 12px radii, 4px spacing grid, zero neon glows.
    ========================================================================== */

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Bell Wallet v4.1 Homepage — Adena Restraint x Totient Precision
+   Bell Wallet v4.1 Homepage — Clean Restraint & Hairline Precision
    Uses shared design tokens from ./tokens.css (zero duplicate :root).
    ========================================================================== */
 
@@ -86,7 +86,7 @@ body {
 .hidden { display: none !important; }
 [hidden] { display: none !important; }
 
-/* ---------- Floating Pill Navigation (Adena Style) ---------- */
+/* ---------- Floating Pill Navigation ---------- */
 .nav-wrap {
   position: fixed;
   top: 16px;
@@ -272,7 +272,7 @@ body {
   flex-wrap: wrap;
 }
 
-/* Totient Borderless Hairline Telemetry */
+/* Borderless Hairline Telemetry */
 .telemetry-row {
   margin: 64px auto 0;
   padding: 22px 0 40px;
@@ -307,7 +307,7 @@ body {
   letter-spacing: 0.04em;
 }
 
-/* Totient Flat Hairline Ticker */
+/* Flat Hairline Ticker */
 .ticker-band {
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
@@ -559,7 +559,7 @@ body {
   color: var(--text-2);
 }
 
-/* ---------- Bento Grid (Adena Spacious Cards + Totient Hairline Rows) ---------- */
+/* ---------- Bento Grid (Spacious Cards + Hairline Rows) ---------- */
 .bento {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -734,7 +734,7 @@ body {
 }
 .cc-desc { margin: 0; font-size: 13px; color: var(--text-2); line-height: 1.5; }
 
-/* ---------- Live Verification Lab (Totient Monolith Slab) ---------- */
+/* ---------- Live Verification Lab (Monolith Slab) ---------- */
 .lab-slab {
   padding: 36px;
   border-radius: var(--r-xl);
@@ -839,7 +839,7 @@ body {
   font-size: 11.5px;
 }
 
-/* Totient Hairline-Divided Trust Pillars */
+/* Hairline-Divided Trust Pillars */
 .pillar-grid {
   margin-top: 40px;
   padding-top: 28px;
@@ -907,7 +907,7 @@ body {
   overflow-x: auto;
 }
 
-/* ---------- Download Matrix (Adena 2-Row Matrix) ---------- */
+/* ---------- Download Matrix (2-Row Matrix) ---------- */
 .dl-matrix {
   border-top: 1px solid var(--border);
 }
@@ -1333,7 +1333,7 @@ body {
 }
 
 /* ==========================================================================
-   v4.5.2 — Clean Adena-Style 3D Showcases, Orbital Swap Motion & Inter Font
+   v4.5.2 — Clean 3D Showcases, Orbital Swap Motion & Inter Font
    Zero duplicate :root. Zero external CDNs.
    ========================================================================== */
 
