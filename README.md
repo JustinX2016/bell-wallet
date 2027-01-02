@@ -1,4 +1,4 @@
-# Bell Wallet (`v4.7.0`) - The Guarded Stellar Wallet
+# Bell Wallet (`v4.7.1`) - The Guarded Stellar Wallet
 
 Bell Wallet is an open-source, self-custodial Stellar wallet that pairs everyday **Standard (`G...`)** accounts on Mainnet and Testnet with an opt-in **Quantum Vault (`C...`)** and the modular **Bell Vault OS (`v1.1.0`)** smart account kernel on Soroban Protocol 30. It ships as a Chrome / Brave / Edge Manifest V3 extension (English and Vietnamese) alongside companion zero-CDN web portals and an AI agent toolkit published on npm (`bell-agent-mcp`).
 
@@ -8,7 +8,7 @@ Bell Wallet is an open-source, self-custodial Stellar wallet that pairs everyday
 | --- | --- |
 | Public GitHub Repository | https://github.com/JustinX2016/bell-wallet |
 | Product Homepage | https://bell.astroteam.site/wallet/ |
-| Browser Extension (`v4.7.0` MV3) | [Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj) · [Direct `.zip` fallback](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.0-cws.zip) (source in [`extension/`](./extension)) |
+| Browser Extension (`v4.7.1` MV3) | [Direct `.zip` (`v4.7.1`)](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.1-cws.zip) · [Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj) (source in [`extension/`](./extension)) |
 | Documentation & Diagrams | https://bell.astroteam.site/wallet/docs/ |
 | Vault OS Plugin Store (Live RPC) | https://bell.astroteam.site/wallet/plugins/ |
 | Quantum-Readiness Health Scanner | https://bell.astroteam.site/wallet/scanner.html |
@@ -23,7 +23,7 @@ Bell Wallet is an open-source, self-custodial Stellar wallet that pairs everyday
 | AI Agent Toolkit (`npm`) | [`bell-agent-mcp`](https://www.npmjs.com/package/bell-agent-mcp) (source in [`packages/bell-agent-mcp/`](./packages/bell-agent-mcp)) |
 | Demo Video (`v4.7.0`) | *Pending public YouTube/Vimeo upload (local render script & captions in [`videos/`](./videos))* |
 
-> Bell Wallet `v4.7.0` is live on the **[Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj)**. The direct `.zip` link above remains available as an offline/developer fallback.
+> Bell Wallet **`v4.7.1`** is available as a verified **[direct `.zip` download](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.1-cws.zip)** and on the **[GitHub Releases page](https://github.com/JustinX2016/bell-wallet/releases/tag/v4.7.1)** (`SHA-256: 65DD30A5813AA10957D4747CE316DC42BB9274980F68D5CE1225A6B47E581B09`). The **[Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj)** listing may lag behind direct releases during store review.
 
 ---
 
@@ -94,9 +94,22 @@ flowchart LR
   FRZ -.->|"Blocks All Outflows"| EXEC
 ```
 
-### Core Capabilities (`v4.7.0` + Vault OS `v1.1.0`)
+### What's New in `v4.7.1` (vs `v4.7.0`)
+- **Passkey-Gated Shield Exits, Swaps & Yield Recall (`bell_wallet`)**: In `MODE_SHIELD`, an owner Ed25519 key (`G...`) alone can no longer drain the vault — `request_fast_exit`, `execute_fast_exit`, `yield_recall`, and `swap_vault` all require a verified WebAuthn Passkey proof.
+- **Queued `send_pq` & `instant_exit_all` with Passkey Veto**: Neither ML-DSA-44 action transfers funds immediately anymore. `send_pq` queues into pending sends (`execute_after = ledger + max(undo_delay, exit_cooldown)`), enforces daily and untrusted caps at queue time, and settles via `execute_pending_send_pq` after the delay; `instant_exit_all` records a single `PendingExit` (`exit_cooldown`). Passkey alone can cancel both without owner auth.
+- **Passkey Emergency Entrypoints**: Added `panic_freeze_webauthn` and `cancel_fast_exit_webauthn` (no `owner.require_auth()` required). `unfreeze_pq` in `MODE_SHIELD` now requires **both** ML-DSA-44 and WebAuthn Passkey.
+- **Unified `admin_exec` & WASM Size Reduction**: Consolidated 21 sensitive admin entrypoints (`set_passkey`, `set_passkey_policy`, `set_webauthn_rp_id`, `set_undo_delay`, `set_trusted_contact`, `set_swap_router`, `set_asset_limit`, `set_swap_limit`, `disable_pq_shield`, `set_guardians`, `set_subcard`, `set_subcard_asset_limit`, `set_yield_adapter`, `set_duress_key`, `set_schedule`, `rotate_mldsa`, `set_heir_root`, `add_asset`, `propose_upgrade`, `cancel_upgrade`, `lock_upgrades_permanently`) into a single Passkey-gated, freeze-blocked `admin_exec(action, payload, sig_mldsa, webauthn)` dispatcher. Optimized WASM size is **`63,839 B`** (under Soroban's `65,536 B` limit), with `require_not_frozen` enforced across both Standard and Shield modes.
+- **Stricter Recovery & Payload Validation**: Blocked solo `propose_recovery` when a Passkey is linked in Shield, bumped `GuardianEpoch` on Passkey changes (invalidating pre-Passkey recovery proposals), added trailing-byte length checks on `ACT_CANCEL_UPGRADE` / `ACT_LOCK_UPGRADES` / `ACT_SET_SUBCARD`, and removed legacy `send_passkey_raw`, `set_daily_limit`, `set_untrusted_limit`, `cancel_pending_send`, `execute_pending_send`, and `WalletAuthSig::Mldsa` paths.
+- **Extension, Mobile & Web `v4.7.1`**:
+  - Decoupled **ML-DSA-44** key generation from the 12-word BIP-39 mnemonic.
+  - Added **2-of-3 Guardian** setup & recovery UI.
+  - Fixed **Swap quick-balance buttons** (`25%` / `50%` / `Max`) and balance label to follow the selected source (`Quantum Vault` without the `1.5 XLM` reserve deduction vs `Standard` with `1.5 XLM` reserved).
+  - Updated Extension/Web/MCP call sites to `admin_exec` and `*_pending_send_by_id`, added a direct `v4.7.1` `.zip` download link next to "Add to Chrome" in `web/index.html`, and synced the mobile bundle (`npm run sync:mobile`).
+- **Vault OS, Plugins & Gateway Hardening**: Additional defensive checks across `bell_vault_os`, `bell_mod_agent_escrow`, `bell_mod_social_recovery`, `bell_mod_velocity_guard`, `bell-agent-mcp` (`x402-middleware.mjs`, `soroban-subcard.mjs`), and `bell-402-gateway` (`facilitator.mjs`), plus fresh Testnet `bell_wallet` deployment (`CCOGKP...CO6M`, `wasmHash: 2a51ccf13165…`).
+
+### Core Capabilities (`v4.7.1` + Vault OS `v1.1.0`)
 - **Dual-Bucket Architecture (One 12-Word Seed)**: Deterministically derives both an everyday **Standard (`G...`)** Ed25519 account (`SEP-0005`) and an opt-in **Quantum Vault (`C...`)** Soroban contract using a deterministic salt. Restoring the 12 words recovers both automatically without copying contract IDs.
-- **Extension `v4.7.0` UX & Risk Radar**: Unified Inter typography, USD Balance Hero with 24h delta, multi-token Send (XLM, USDC, and custom trustlines), Token Detail view (`#v-token`) with deposit/send/swap/history, Add Token (`#v-add-token`), date-grouped Activity feed reading Horizon `asset_balance_changes` and recent-first Soroban `getEvents`, and local Pre-Sign Risk Radar in `approve.html`.
+- **Extension `v4.7.1` UX & Risk Radar**: Unified Inter typography, USD Balance Hero with 24h delta, multi-token Send (XLM, USDC, and custom trustlines), Token Detail view (`#v-token`) with deposit/send/swap/history, Add Token (`#v-add-token`), date-grouped Activity feed reading Horizon `asset_balance_changes` and recent-first Soroban `getEvents`, and local Pre-Sign Risk Radar in `approve.html`.
 - **Bell Vault OS `v1.1.0` (Modular Plug-In Kernel)**: A `33,576 B` smart account micro-kernel paired with `BellModuleRegistry` (`5,476 B`) hosting **10 active, capability-scoped Soroban plugins** that can be installed or uninstalled without changing the vault address.
 - **Atomic Vault Swap (`BellSwapRouter`)**: Swap XLM and USDC directly from Quantum Vault with zero lingering token allowance, post-swap balance-delta checks, mandatory `min_out` and `deadline_ledger`, plus daily cap and Passkey 2FA enforcement.
 - **Undo Send, Panic Freeze, Duress PIN & Travel Mode**: Queue sends on-chain with up to `720` ledgers (~1 hour) to cancel mistakes before settlement. Panic Freeze locks all outflows until unlocked with ML-DSA-44. Duress PIN reveals a harmless decoy slot containing zero real secrets, while a zero-privilege Duress Key can lock the real vault even under 2-of-3 Guardians. Travel Mode temporarily clamps daily caps and restores your exact prior snapshot on return.
@@ -177,8 +190,8 @@ Additional historical and full Wave 1 deployment transactions are listed in [`de
 
 ### Option 1: Try Live in 30 Seconds (Recommended for Judges)
 1. Open the live homepage at **https://bell.astroteam.site/wallet/** and explore the **Plugin Store** (`/plugins/`), **Health Scanner** (`/scanner.html`), **x402 Sandbox** (`/x402.html`), **Paywall Studio** (`/paywall.html`), **AI Tool Marketplace** (`/market.html`), **Claim Portal** (`/claim.html`), and **Cold Signer** (`/cold-signer.html`).
-2. Install **Bell Wallet `v4.7.0`** directly from the **[Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj)** (click **Add to Chrome**).
-3. *(Offline / developer fallback)*: Download [`bell-wallet-extension-v4.7.0-cws.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.0-cws.zip), unzip it, open `chrome://extensions`, enable **Developer mode**, and click **Load unpacked**.
+2. Install **Bell Wallet `v4.7.1`** via the direct download [`bell-wallet-extension-v4.7.1-cws.zip`](https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.1-cws.zip) (or from the [Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj) once store review catches up).
+3. *(Manual install)*: Unzip `bell-wallet-extension-v4.7.1-cws.zip`, open `chrome://extensions`, enable **Developer mode**, and click **Load unpacked**.
 4. Create a new 12-word wallet, switch to **Testnet**, tap **Faucet** to fund via Friendbot, activate your **Quantum Vault (`C...`)**, and test switching **Standard** to **Quantum Vault**, **Vault Swap**, **Undo Send**, and **Vault OS Plugins**.
 
 ### Option 2: Clone, Build & Run Locally
@@ -187,7 +200,7 @@ git clone https://github.com/JustinX2016/bell-wallet.git
 cd bell-wallet
 npm install
 
-# Sync shared web/tokens.css + soroban-client.js into extension/ and package v4.7.0 ZIPs
+# Sync shared web/tokens.css + soroban-client.js into extension/ and package v4.7.1 ZIPs
 node scripts/build-extension.mjs
 
 # Run automated extension, crypto, KDF, Merkle, ClaimKit, and EN/VI i18n parity tests
@@ -278,7 +291,7 @@ npm run deploy:v4
 We disclose these explicitly for hackathon judges:
 - **Protocol 30 Testnet Preview dependency**: Standard (`G...`) accounts work live on both Stellar Mainnet and Testnet today. Quantum Vault (`C...`) and Bell Vault OS rely on native CAP-87 `ML-DSA-44` verification available on Stellar Protocol 30 Testnet Preview; Mainnet activation waits on Protocol 30.
 - **Android App `v4.8.0` (Debug APK ready; Play Store release pending)**: The Capacitor 6 Android app under `mobile/` includes 6 native Java plugins (`StrongBox` biometric key wrapping, CameraX + MLKit multi-frame `bcs2:` scanner, NFC Cold Card/Shamir, Play Integrity posture, privacy-safe Home Widget, and `wc:`/`bellwallet://` deep links) and compiles cleanly via GitHub Actions `build-android-debug`. Signed Google Play release AABs await production keystore secrets, replacing the placeholder SHA-256 fingerprint in `web/.well-known/assetlinks.json`, and configuring a WalletConnect v2 relay Project ID for live relay transport.
-- **Chrome Web Store**: Bell Wallet `v4.7.0` is published on the [Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj); direct `.zip` (`Load unpacked`) remains available as a developer fallback.
+- **Chrome Web Store**: Direct `.zip` (`v4.7.1`, `622,178 B`, `Load unpacked`) is live on [GitHub Releases](https://github.com/JustinX2016/bell-wallet/releases/tag/v4.7.1) and the homepage; the [Chrome Web Store](https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj) listing may temporarily serve `v4.7.0` until the `v4.7.1` submission is reviewed.
 - **Security audit status**: Smart contracts and client code have undergone internal adversarial audits, WebAuthn JSON fuzzing (65+ payloads), and `72` passing Rust workspace tests, plus SEP-55 build provenance in CI. No external third-party audit firm report has been commissioned yet.
 - **Testnet demonstration liquidity & sandbox simulations**: `BellSwapRouter` (`100 XLM / 20 USDC`) and `BellYieldPool` are Testnet demonstration contracts (no proprietary Mainnet AMM/yield pools). On `web/x402.html`, the *"Load Demo 402 Invoice"* and *"Simulate Hardened Flow"* buttons run offline client-side simulations so judges can test without running a local server, while the **ATP Escrow v2 Inspector** and **Plugin Store** query live Stellar Testnet RPC directly.
 - **Live RPC fallback snapshot**: `web/plugins/` hydrates from a verified on-chain snapshot while live Soroban RPC sync completes, and displays a clear live sync status badge.
@@ -301,7 +314,7 @@ templates/
 packages/
   bell-vault-os-sdk/       JS binary config encoders/decoders for Vault OS plugins
   bell-agent-mcp/          Zero-dependency MCP server (Stdio + Streamable HTTP), x402 client & CLI
-extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.7.0 (primary product)
+extension/                 Chrome/Brave/Edge Manifest V3 Extension v4.7.1 (primary product)
 web/                       Homepage, Docs, Plugin Store, Health Scanner, x402 Sandbox, Claim Portal,
                            Air-Gapped Cold Signer PWA, 0-Gas Passkey Bridge
 ops/                       Production Nginx security, gzip, cache & MIME headers snippet
