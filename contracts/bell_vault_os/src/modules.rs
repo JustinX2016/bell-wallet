@@ -10,8 +10,9 @@ use soroban_sdk::{Address, Bytes, BytesN, Env, Vec};
 
 use crate::storage::{
     auth_owner_or_pq, bump, enter_exec, exit_exec, find_module, push_i128, push_u32,
-    read_module_gen, read_modules, read_owner, read_u32_or, require_not_frozen, strkey_bytes,
-    write_modules, DataKey, ModuleInstalled, ModuleToggled, ModuleUninstalled,
+    read_module_gen, read_modules, read_owner, read_pending_actions, read_u32_or,
+    require_not_frozen, strkey_bytes, write_modules, write_pending_actions, DataKey,
+    ModuleInstalled, ModuleToggled, ModuleUninstalled,
     ACT_CANCEL_MOD_INSTALL, ACT_INSTALL_MOD, ACT_SET_MOD_CAP, ACT_SET_MOD_ENABLED,
     ACT_UNINSTALL_MOD,
 };
@@ -202,6 +203,20 @@ pub fn uninstall_module(
     let ps = env.storage().persistent();
     ps.set(&gkey, &next_gen);
     ps.extend_ttl(&gkey, TTL_THRESHOLD, TTL_EXTEND_TO);
+    // VOS-01: Purge any delayed PendingActions queued by the removed module.
+    let pending = read_pending_actions(env);
+    if !pending.is_empty() {
+        let mut kept = Vec::new(env);
+        for i in 0..pending.len() {
+            let p = pending.get(i).unwrap();
+            if p.initiated_by != module {
+                kept.push_back(p);
+            }
+        }
+        if kept.len() != pending.len() {
+            write_pending_actions(env, &kept);
+        }
+    }
     if !emergency {
         let me = env.current_contract_address();
         enter_exec(env);

@@ -61,38 +61,109 @@ fn str_end(s: &[u8], i: usize, allow_esc: bool) -> Option<usize> {
     None
 }
 
-fn skip_unknown(s: &[u8], mut i: usize) -> Option<usize> {
-    let n = s.len();
-    let mut depth: u8 = 0;
-    while i < n {
-        let b = s[i];
-        if b == b'"' {
-            i = str_end(s, i, true)?.wrapping_add(1);
-        } else if b == b'{' || b == b'[' {
-            depth = depth.wrapping_add(1);
-            if depth > 8 {
-                return None;
-            }
-            i = i.wrapping_add(1);
-            continue;
-        } else if b == b'}' || b == b']' {
-            if depth == 0 {
-                return Some(i);
-            }
-            depth -= 1;
-            i = i.wrapping_add(1);
-        } else if b == b',' && depth == 0 {
-            return Some(i);
-        } else if b < 0x20 {
+fn skip_unknown(s: &[u8], i: usize) -> Option<usize> {
+    fn skip_val(s: &[u8], mut i: usize, depth: u8) -> Option<usize> {
+        if depth > 8 {
             return None;
-        } else {
-            i = i.wrapping_add(1);
         }
-        if depth == 0 && (i >= n || matches!(s[i], b',' | b'}' | b' ' | b'\t' | b'\r' | b'\n')) {
-            return Some(i);
+        i = ws(s, i);
+        if i >= s.len() {
+            return None;
+        }
+        match s[i] {
+            b'"' => Some(str_end(s, i, true)?.wrapping_add(1)),
+            b'{' => {
+                i = ws(s, i.wrapping_add(1));
+                if i < s.len() && s[i] == b'}' {
+                    return Some(i.wrapping_add(1));
+                }
+                loop {
+                    let ke = str_end(s, i, true)?;
+                    i = ws(s, ke.wrapping_add(1));
+                    if i >= s.len() || s[i] != b':' {
+                        return None;
+                    }
+                    i = skip_val(s, i.wrapping_add(1), depth.wrapping_add(1))?;
+                    i = ws(s, i);
+                    if i >= s.len() {
+                        return None;
+                    }
+                    if s[i] == b'}' {
+                        return Some(i.wrapping_add(1));
+                    }
+                    if s[i] != b',' {
+                        return None;
+                    }
+                    i = ws(s, i.wrapping_add(1));
+                }
+            }
+            b'[' => {
+                i = ws(s, i.wrapping_add(1));
+                if i < s.len() && s[i] == b']' {
+                    return Some(i.wrapping_add(1));
+                }
+                loop {
+                    i = skip_val(s, i, depth.wrapping_add(1))?;
+                    i = ws(s, i);
+                    if i >= s.len() {
+                        return None;
+                    }
+                    if s[i] == b']' {
+                        return Some(i.wrapping_add(1));
+                    }
+                    if s[i] != b',' {
+                        return None;
+                    }
+                    i = ws(s, i.wrapping_add(1));
+                }
+            }
+            b't' if s[i..].starts_with(b"true") => Some(i + 4),
+            b'f' if s[i..].starts_with(b"false") => Some(i + 5),
+            b'n' if s[i..].starts_with(b"null") => Some(i + 4),
+            b'-' | b'0'..=b'9' => {
+                if s[i] == b'-' {
+                    i += 1;
+                }
+                let start = i;
+                while i < s.len() && s[i].is_ascii_digit() {
+                    i += 1;
+                }
+                if i == start {
+                    return None;
+                }
+                if i < s.len() && s[i] == b'.' {
+                    i += 1;
+                    let frac = i;
+                    while i < s.len() && s[i].is_ascii_digit() {
+                        i += 1;
+                    }
+                    if i == frac {
+                        return None;
+                    }
+                }
+                if i < s.len() && (s[i] == b'e' || s[i] == b'E') {
+                    i += 1;
+                    if i < s.len() && (s[i] == b'+' || s[i] == b'-') {
+                        i += 1;
+                    }
+                    let exp = i;
+                    while i < s.len() && s[i].is_ascii_digit() {
+                        i += 1;
+                    }
+                    if i == exp {
+                        return None;
+                    }
+                }
+                Some(i)
+            }
+            _ => None,
         }
     }
-    if depth == 0 { Some(i) } else { None }
+    let end = skip_val(s, i, 0)?;
+    if end < s.len() && !matches!(s[end], b',' | b'}' | b' ' | b'\t' | b'\r' | b'\n') {
+        return None;
+    }
+    Some(end)
 }
 
 /// Strict WebAuthn `clientDataJSON` parser: tolerates arbitrary whitespace/key order,

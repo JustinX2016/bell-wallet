@@ -4,7 +4,7 @@
 import crypto from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { Networks, rpc } from "@stellar/stellar-sdk";
+import { Networks, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
 import {
   ADDRESS_RE,
   CONTRACT_ID_RE,
@@ -13,6 +13,7 @@ import {
   TX_HASH_RE,
   extractEscrowOpenedFromTx,
   extractPaidStroopsFromTx,
+  parsePositiveStroops,
   resolveTokenSac,
   stroopsToDecimal,
   toCaip2Network,
@@ -193,6 +194,9 @@ export function createBellX402Middleware(options = {}) {
   const mode = String(options.mode || "direct").toLowerCase();
   const escrowContract = options.escrowContract || DEFAULT_ESCROW_ID;
   const facilitatorUrl = options.facilitatorUrl || null;
+  if (mode === "facilitator" && !options.verifyPayment && !facilitatorUrl) {
+    throw new Error('facilitatorUrl is required when mode is "facilitator"');
+  }
   const x402Version = Number(options.x402Version || 2);
   const replayStore = options.replayStore || null;
   const rpcUrl = options.rpcUrl || DEFAULT_TESTNET_RPC;
@@ -201,7 +205,8 @@ export function createBellX402Middleware(options = {}) {
   const maxAgeLedgers = options.maxAgeLedgers === undefined ? 120 : Number(options.maxAgeLedgers);
   const invoiceSecret = options.invoiceSecret ? String(options.invoiceSecret) : crypto.randomBytes(32).toString("hex");
   const requireInvoiceBinding = Boolean(options.requireInvoiceBinding);
-  const usedInvoices = new Set();
+  const maxTrackedInvoices = Math.max(1, Math.floor(Number(options.maxTrackedInvoices || 10_000)));
+  const usedInvoices = new Map();
   if (!options.verifyPayment && options.requireSubcard && !options.allowAnyWalletId && (!allowedWalletIds || allowedWalletIds.length === 0)) {
     throw new Error("allowedWalletIds is required when requireSubcard is true (prevents spoofed subcard_paid events from arbitrary contracts)");
   }
@@ -253,6 +258,29 @@ export function createBellX402Middleware(options = {}) {
     return `${nonce}.${exp}.${mac}`;
   }
 
+  function pruneUsedInvoices(nowSec = Math.floor(Date.now() / 1000)) {
+    for (const [invId, invExp] of usedInvoices.entries()) {
+      if (invExp < nowSec) {
+        usedInvoices.delete(invId);
+      }
+    }
+  }
+
+  function markUsedInvoice(invoiceId) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expStr = String(invoiceId).split(".")[1];
+    const exp = Number.isFinite(Number(expStr)) ? Number(expStr) : nowSec + maxTimeoutSeconds;
+    if (usedInvoices.size >= maxTrackedInvoices) {
+      pruneUsedInvoices(nowSec);
+    }
+    while (usedInvoices.size >= maxTrackedInvoices) {
+      const oldestKey = usedInvoices.keys().next().value;
+      if (oldestKey === undefined) break;
+      usedInvoices.delete(oldestKey);
+    }
+    usedInvoices.set(invoiceId, exp);
+  }
+
   function verifyInvoice(invoiceId, resource) {
     if (!invoiceId || typeof invoiceId !== "string") return { ok: false, error: "Missing X-Payment-Invoice" };
     const parts = invoiceId.split(".");
@@ -262,7 +290,8 @@ export function createBellX402Middleware(options = {}) {
     if (!/^[0-9a-f]{24}$/.test(nonce) || !Number.isFinite(exp) || !/^[0-9a-f]{32}$/.test(mac)) {
       return { ok: false, error: "Malformed X-Payment-Invoice fields" };
     }
-    if (Math.floor(Date.now() / 1000) > exp) return { ok: false, error: "Invoice expired" };
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (nowSec > exp) return { ok: false, error: "Invoice expired" };
     if (usedInvoices.has(invoiceId)) return { ok: false, error: "Invoice already redeemed" };
     const payload = `${resource}|${payTo}|${requiredStroops.toString()}|${asset}|${exp}|${nonce}`;
     const expected = crypto.createHmac("sha256", invoiceSecret).update(payload).digest("hex").slice(0, 32);
@@ -345,7 +374,7 @@ export function createBellX402Middleware(options = {}) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          txHash,
+          txHash: txHash || undefined,
           transactionXdr: proof.transactionXdr || undefined,
           authEntryXdr: proof.authEntryXdr || undefined,
           payTo,
@@ -353,21 +382,70 @@ export function createBellX402Middleware(options = {}) {
           asset,
           assetContractId,
           network: caip2Network,
+          maxAgeLedgers,
         }),
+        redirect: "error",
         signal: AbortSignal.timeout(15_000),
       });
       const json = await resp.json().catch(() => ({}));
-      if (!resp.ok || !json.ok) {
-        return { ok: false, status: json.error || `FACILITATOR_${resp.status}`, paidStroops: 0n, ledger: null };
+      if (!resp.ok || !json.ok || json.success !== true) {
+        return {
+          ok: false,
+          status: json.error || json.invalidReason || `FACILITATOR_${resp.status}`,
+          paidStroops: 0n,
+          ledger: null,
+        };
+      }
+      if (json.paidStroops === undefined || json.paidStroops === null) {
+        return {
+          ok: false,
+          status: "FACILITATOR_MISSING_PAID_STROOPS",
+          paidStroops: 0n,
+          ledger: null,
+        };
+      }
+      let facilitatorPaid;
+      try {
+        facilitatorPaid = parsePositiveStroops(json.paidStroops, "facilitator paidStroops");
+      } catch {
+        return {
+          ok: false,
+          status: "FACILITATOR_INVALID_PAID_STROOPS",
+          paidStroops: 0n,
+          ledger: null,
+        };
+      }
+      const settledHash = String(json.txHash || txHash || "").trim().toLowerCase();
+      if (!TX_HASH_RE.test(settledHash)) {
+        return {
+          ok: false,
+          status: "FACILITATOR_INVALID_TX_HASH",
+          paidStroops: 0n,
+          ledger: null,
+        };
+      }
+      if (facilitatorPaid < requiredStroops) {
+        return {
+          ok: true,
+          status: "SUCCESS",
+          ledger: json.ledger ?? null,
+          paidStroops: facilitatorPaid,
+          hasSubcardEvent: false,
+          subcardMeta: null,
+          txHash: settledHash,
+        };
       }
       return {
         ok: true,
         status: "SUCCESS",
         ledger: json.ledger ?? null,
-        paidStroops: BigInt(json.paidStroops ?? requiredStroops),
+        paidStroops: facilitatorPaid,
+        ...(json.subcardPaidStroops !== undefined && /^\d+$/.test(String(json.subcardPaidStroops))
+          ? { subcardPaidStroops: BigInt(json.subcardPaidStroops) }
+          : {}),
         hasSubcardEvent: Boolean(json.subcardVerified),
         subcardMeta: json.subcardMeta || null,
-        txHash: json.txHash || txHash,
+        txHash: settledHash,
       };
     }
 
@@ -449,9 +527,22 @@ export function createBellX402Middleware(options = {}) {
       };
     }
 
-    const replayKey = txHash || "";
+    let derivedXdrHash = "";
+    if (!txHash && proof.transactionXdr) {
+      try {
+        derivedXdrHash = TransactionBuilder.fromXDR(proof.transactionXdr, networkPassphrase)
+          .hash()
+          .toString("hex")
+          .toLowerCase();
+      } catch {
+        derivedXdrHash = `xdr:${crypto.createHash("sha256").update(proof.transactionXdr).digest("hex")}`;
+      }
+    }
+
+    const replayKey = txHash || derivedXdrHash;
     if (replayKey) {
-      const alreadyUsed = usedTxs.has(replayKey) || (replayStore && (await replayStore.has(replayKey)));
+      const checkStore = TX_HASH_RE.test(replayKey) && replayStore;
+      const alreadyUsed = usedTxs.has(replayKey) || (checkStore && (await replayStore.has(replayKey)));
       if (alreadyUsed || inFlight.has(replayKey)) {
         return {
           ok: false,
@@ -483,102 +574,26 @@ export function createBellX402Middleware(options = {}) {
       inFlight.add(replayKey);
     }
 
-    let verified;
     try {
-      verified = await verifyOnChain(txHash, proof);
-    } catch (err) {
-      if (replayKey) inFlight.delete(replayKey);
-      return {
-        ok: false,
-        status: 502,
-        headers: {},
-        body: {
-          ok: false,
-          error: `On-chain payment verification error: ${err instanceof Error ? err.message : String(err)}`,
-        },
-      };
-    }
-
-    if (!verified || !verified.ok) {
-      if (replayKey) inFlight.delete(replayKey);
-      const ch = buildChallenge(
-        resource,
-        `Transaction not confirmed on Stellar (status=${verified?.status || "NOT_FOUND"})`,
-      );
-      return {
-        ok: false,
-        status: 402,
-        headers: {
-          "payment-required": ch.paymentRequiredHeader,
-          "www-authenticate": ch.wwwAuthenticate,
-        },
-        body: ch.body,
-      };
-    }
-
-    const effectiveHash = String(verified.txHash || txHash).toLowerCase();
-    const paidStroops = BigInt(verified.paidStroops ?? 0);
-    if (paidStroops < requiredStroops) {
-      if (replayKey) inFlight.delete(replayKey);
-      const ch = buildChallenge(
-        resource,
-        `Insufficient payment: tx ${effectiveHash.slice(0, 10)}... paid ${paidStroops.toString()} stroops to ${payTo}; required >= ${requiredStroops.toString()} stroops`,
-      );
-      return {
-        ok: false,
-        status: 402,
-        headers: {
-          "payment-required": ch.paymentRequiredHeader,
-          "www-authenticate": ch.wwwAuthenticate,
-        },
-        body: ch.body,
-      };
-    }
-
-    if (maxAgeLedgers > 0 && verified.ledger && !options.verifyPayment && mode !== "facilitator") {
+      let verified;
       try {
-        const latest = await rpcServer.getLatestLedger();
-        const latestSeq = Number(latest?.sequence || 0);
-        if (latestSeq > 0 && latestSeq - Number(verified.ledger) > maxAgeLedgers) {
-          if (replayKey) inFlight.delete(replayKey);
-          const ch = buildChallenge(
-            resource,
-            `Payment transaction ledger ${verified.ledger} is too old (maxAgeLedgers=${maxAgeLedgers})`,
-          );
-          return {
-            ok: false,
-            status: 402,
-            headers: {
-              "payment-required": ch.paymentRequiredHeader,
-              "www-authenticate": ch.wwwAuthenticate,
-            },
-            body: ch.body,
-          };
-        }
+        verified = await verifyOnChain(txHash, proof);
       } catch (err) {
-        if (replayKey) inFlight.delete(replayKey);
         return {
           ok: false,
           status: 502,
           headers: {},
           body: {
             ok: false,
-            error: `Could not verify payment recency: ${err instanceof Error ? err.message : String(err)}`,
+            error: `On-chain payment verification error: ${err instanceof Error ? err.message : String(err)}`,
           },
         };
       }
-    }
 
-    if (requireSubcard) {
-      const subcardPaid =
-        verified.subcardPaidStroops !== undefined
-          ? BigInt(verified.subcardPaidStroops)
-          : (verified.hasSubcardEvent ? paidStroops : 0n);
-      if (subcardPaid < requiredStroops) {
-        if (replayKey) inFlight.delete(replayKey);
+      if (!verified || !verified.ok) {
         const ch = buildChallenge(
           resource,
-          `Payment tx ${effectiveHash.slice(0, 10)}... has only ${subcardPaid.toString()} stroops attributed to a verified Bell Wallet subcard_pay (required >= ${requiredStroops.toString()})`,
+          `Transaction not confirmed on Stellar (status=${verified?.status || "NOT_FOUND"})`,
         );
         return {
           ok: false,
@@ -590,12 +605,101 @@ export function createBellX402Middleware(options = {}) {
           body: ch.body,
         };
       }
-    }
 
-    // Mark redeemed atomically before handing off to route handler
-    if (replayKey) inFlight.delete(replayKey);
-    if (effectiveHash) {
-      if (replayStore) {
+      const effectiveHash = String(
+        verified.txHash || txHash || (TX_HASH_RE.test(derivedXdrHash) ? derivedXdrHash : ""),
+      ).toLowerCase();
+      if (!TX_HASH_RE.test(effectiveHash)) {
+        return {
+          ok: false,
+          status: 400,
+          headers: {},
+          body: { ok: false, error: "Invalid settled payment transaction hash" },
+        };
+      }
+      const paidStroops = BigInt(verified.paidStroops ?? 0);
+      if (paidStroops < requiredStroops) {
+        const ch = buildChallenge(
+          resource,
+          `Insufficient payment: tx ${effectiveHash.slice(0, 10)}... paid ${paidStroops.toString()} stroops to ${payTo}; required >= ${requiredStroops.toString()} stroops`,
+        );
+        return {
+          ok: false,
+          status: 402,
+          headers: {
+            "payment-required": ch.paymentRequiredHeader,
+            "www-authenticate": ch.wwwAuthenticate,
+          },
+          body: ch.body,
+        };
+      }
+
+      if (maxAgeLedgers > 0 && verified.ledger && !options.verifyPayment && mode !== "facilitator") {
+        try {
+          const latest = await rpcServer.getLatestLedger();
+          const latestSeq = Number(latest?.sequence || 0);
+          if (latestSeq > 0 && latestSeq - Number(verified.ledger) > maxAgeLedgers) {
+            const ch = buildChallenge(
+              resource,
+              `Payment transaction ledger ${verified.ledger} is too old (maxAgeLedgers=${maxAgeLedgers})`,
+            );
+            return {
+              ok: false,
+              status: 402,
+              headers: {
+                "payment-required": ch.paymentRequiredHeader,
+                "www-authenticate": ch.wwwAuthenticate,
+              },
+              body: ch.body,
+            };
+          }
+        } catch (err) {
+          return {
+            ok: false,
+            status: 502,
+            headers: {},
+            body: {
+              ok: false,
+              error: `Could not verify payment recency: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          };
+        }
+      }
+
+      if (requireSubcard) {
+        const subcardPaid =
+          verified.subcardPaidStroops !== undefined
+            ? BigInt(verified.subcardPaidStroops)
+            : (verified.hasSubcardEvent ? paidStroops : 0n);
+        if (subcardPaid < requiredStroops) {
+          const ch = buildChallenge(
+            resource,
+            `Payment tx ${effectiveHash.slice(0, 10)}... has only ${subcardPaid.toString()} stroops attributed to a verified Bell Wallet subcard_pay (required >= ${requiredStroops.toString()})`,
+          );
+          return {
+            ok: false,
+            status: 402,
+            headers: {
+              "payment-required": ch.paymentRequiredHeader,
+              "www-authenticate": ch.wwwAuthenticate,
+            },
+            body: ch.body,
+          };
+        }
+      }
+
+      // Mark redeemed atomically before handing off to route handler.
+      // Note: in facilitator mode, the facilitator's /settle endpoint shares the gateway store
+      // and already recorded the tx before returning; in-memory `usedTxs` still guards same-middleware replay.
+      if (usedTxs.has(effectiveHash)) {
+        return {
+          ok: false,
+          status: 409,
+          headers: {},
+          body: { ok: false, error: "Payment transaction already redeemed (anti-replay guard)" },
+        };
+      }
+      if (replayStore && mode !== "facilitator") {
         try {
           await replayStore.add(effectiveHash, { resource, payTo, asset, paidStroops: paidStroops.toString() });
         } catch (err) {
@@ -611,38 +715,40 @@ export function createBellX402Middleware(options = {}) {
         }
       }
       usedTxs.add(effectiveHash);
-    }
-    if (invoiceHeader) usedInvoices.add(invoiceHeader);
-    persistUsed();
+      if (invoiceHeader) markUsedInvoice(invoiceHeader);
+      persistUsed();
 
-    const receipt = {
-      success: true,
-      x402Version: 2,
-      txHash: effectiveHash,
-      network: caip2Network,
-      ledger: verified.ledger ?? null,
-      paidTo: payTo,
-      asset,
-      ...(assetContractId ? { assetContractId } : {}),
-      paidStroops: paidStroops.toString(),
-      requiredStroops: requiredStroops.toString(),
-      mode,
-      ...(verified.escrowId ? { escrowId: String(verified.escrowId), escrowMeta: verified.escrowMeta || null } : {}),
-      subcardVerified: Boolean(verified.hasSubcardEvent),
-      subcardMeta: verified.subcardMeta || null,
-      verifiedOnChain: true,
-      redeemedAt: new Date().toISOString(),
-    };
-    const paymentResponseHeader = Buffer.from(JSON.stringify(receipt), "utf8").toString("base64");
-    return {
-      ok: true,
-      status: 200,
-      receipt,
-      headers: {
-        "payment-response": paymentResponseHeader,
-        "x-payment-receipt": `${effectiveHash}:${receipt.ledger ?? 0}`,
-      },
-    };
+      const receipt = {
+        success: true,
+        x402Version: 2,
+        txHash: effectiveHash,
+        network: caip2Network,
+        ledger: verified.ledger ?? null,
+        paidTo: payTo,
+        asset,
+        ...(assetContractId ? { assetContractId } : {}),
+        paidStroops: paidStroops.toString(),
+        requiredStroops: requiredStroops.toString(),
+        mode,
+        ...(verified.escrowId ? { escrowId: String(verified.escrowId), escrowMeta: verified.escrowMeta || null } : {}),
+        subcardVerified: Boolean(verified.hasSubcardEvent),
+        subcardMeta: verified.subcardMeta || null,
+        verifiedOnChain: true,
+        redeemedAt: new Date().toISOString(),
+      };
+      const paymentResponseHeader = Buffer.from(JSON.stringify(receipt), "utf8").toString("base64");
+      return {
+        ok: true,
+        status: 200,
+        receipt,
+        headers: {
+          "payment-response": paymentResponseHeader,
+          "x-payment-receipt": `${effectiveHash}:${receipt.ledger ?? 0}`,
+        },
+      };
+    } finally {
+      if (replayKey) inFlight.delete(replayKey);
+    }
   }
 
   /**
@@ -667,6 +773,7 @@ export function createBellX402Middleware(options = {}) {
   }
 
   middleware.usedTxs = usedTxs;
+  middleware.usedInvoices = usedInvoices;
   middleware.verifyRequest = verifyRequest;
   middleware.buildChallenge = buildChallenge;
   middleware.config = {

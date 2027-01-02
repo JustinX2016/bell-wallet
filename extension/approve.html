@@ -55,9 +55,13 @@
     </div>
 
     <div id="approve-auth-card" class="card hidden">
-      <div class="field">
+      <div id="approve-pass-wrap" class="field">
         <label for="approve-pass">Confirm Wallet Passcode to Sign</label>
         <input id="approve-pass" type="password" autocomplete="current-password" placeholder="Enter your passcode or 6-digit PIN">
+      </div>
+      <div id="approve-pq-wrap" class="field hidden">
+        <label for="approve-pq-pass">Quantum Vault Passphrase (ML-DSA-44)</label>
+        <input id="approve-pq-pass" type="password" autocomplete="off" placeholder="Enter PQ Vault Passphrase for ML-DSA-44">
       </div>
       <p id="approve-err" class="err-line hidden"></p>
     </div>
@@ -66,7 +70,7 @@
   <footer class="approve-actions">
     <div class="grid2">
       <button type="button" id="btn-reject" class="btn secondary pill-btn">Reject</button>
-      <button type="button" id="btn-approve" class="btn primary pill-btn">Approve &amp; Sign</button>
+      <button type="button" id="btn-approve" class="btn primary pill-btn" disabled>Approve &amp; Sign</button>
     </div>
   </footer>
 

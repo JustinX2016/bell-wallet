@@ -65,6 +65,31 @@ function isTrustedExtensionSender(sender) {
   );
 }
 
+function isApprovalWindowSender(sender, entry) {
+  if (!isTrustedExtensionSender(sender)) return false;
+  const approvePrefix = chrome.runtime.getURL("approve.html");
+  const senderUrl = String((sender && sender.url) || "");
+  if (!senderUrl.startsWith(approvePrefix)) return false;
+  const senderWinId = sender?.tab?.windowId;
+  if (entry && entry.windowId !== null && entry.windowId !== undefined && senderWinId !== undefined) {
+    if (senderWinId !== entry.windowId) return false;
+  } else if (entry && (entry.windowId === null || entry.windowId === undefined) && typeof senderWinId === "number") {
+    entry.windowId = senderWinId;
+  }
+  return true;
+}
+
+function pruneExpiredApprovals() {
+  const now = Date.now();
+  for (const [id, entry] of pendingApprovals.entries()) {
+    if (entry.createdAt && now - entry.createdAt > 300_000) {
+      pendingApprovals.delete(id);
+      try { entry.sendResponse({ ok: false, error: "Bell Wallet approval request expired" }); } catch {}
+    }
+  }
+  if (lastApprovalAt.size > 256) lastApprovalAt.clear();
+}
+
 function isTrustedPasskeyBridgeUrl(rawUrl) {
   try {
     const u = new URL(String(rawUrl || ""));
@@ -103,6 +128,7 @@ function sanitizeSessionWallet(w) {
     vaultIndex: Number(w.vaultIndex ?? 0),
     hasMnemonic: Boolean(w.hasMnemonic || w.mnemonic),
     hasPqKey: Boolean(w.hasPqKey || w.pqSkHex || w.pqEncryptedVault),
+    hasPqEncryptedVault: Boolean(w.hasPqEncryptedVault || w.pqEncryptedVault),
   };
 }
 
@@ -122,6 +148,7 @@ function sanitizePublicWallet(w) {
     coldPqMode: Boolean(w.coldPqMode),
     network: w.network === "mainnet" ? "mainnet" : "testnet",
     vaultIndex: Number(w.vaultIndex ?? 0),
+    hasPqEncryptedVault: Boolean(w.hasPqEncryptedVault || w.pqEncryptedVault),
   };
 }
 
@@ -205,12 +232,18 @@ async function getApprovedOrigins() {
 async function setApprovedOrigin(origin, meta) {
   const map = await getApprovedOrigins();
   const net = await getActiveNetwork();
-  // v4.1.0: approvals are scoped to the network they were granted on (testnet approval can no
-  // longer silently authorize mainnet signing).
+  const netId = meta?.networkId === "mainnet" || meta?.networkId === "testnet" ? meta.networkId : net.id;
+  const ownerPub = String(meta?.ownerPub || "").trim();
+  if (!ownerPub || !/^G[A-Z2-7]{55}$/.test(ownerPub)) return map;
+  const prev = map[origin] && typeof map[origin] === "object" ? map[origin] : {};
+  const accounts = prev.accounts && typeof prev.accounts === "object" ? { ...prev.accounts } : {};
+  accounts[ownerPub] = netId;
+  // v4.1.0 / HIGH-02: scope approvals to both network AND connected account ownerPub.
   map[origin] = {
     origin,
-    title: meta.title || origin,
-    network: net.id,
+    title: String(meta?.title || origin).slice(0, 120),
+    network: netId,
+    accounts,
     connectedAt: new Date().toISOString(),
   };
   await chrome.storage.local.set({ approvedOrigins: map });
@@ -352,7 +385,7 @@ chrome.windows.onRemoved.addListener((windowId) => {
 });
 
 async function openApprovalWindow(reqId, reqData, sendResponse) {
-  pendingApprovals.set(reqId, { ...reqData, sendResponse, windowId: null });
+  pendingApprovals.set(reqId, { ...reqData, sendResponse, windowId: null, secretConsumed: false, createdAt: Date.now() });
   const url = chrome.runtime.getURL(`approve.html?reqId=${encodeURIComponent(reqId)}`);
   try {
     const win = await chrome.windows.create({ url, type: "popup", width: 416, height: 620, focused: true });
@@ -391,13 +424,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // re-broadcasts its sanitized session on every refreshAll(). Only EXT_LOCK_SESSION clears.
         for (const a of (Array.isArray(msg.accounts) ? msg.accounts : [])) {
           const k = secretKeyOf(a);
+          const pub = String((a && a.ownerPub) || "").trim();
           const secret = String((a && a.ownerSecret) || "");
-          if (k && /^S[A-Z2-7]{55}$/.test(secret)) sessionSecrets.set(k, secret);
+          if (/^S[A-Z2-7]{55}$/.test(secret)) {
+            if (k) sessionSecrets.set(k, secret);
+            if (pub) sessionSecrets.set(pub, secret);
+          }
         }
         if (msg.wallet && msg.wallet.ownerSecret) {
           const k = secretKeyOf(msg.wallet);
+          const pub = String(msg.wallet.ownerPub || "").trim();
           const secret = String(msg.wallet.ownerSecret);
-          if (k && /^S[A-Z2-7]{55}$/.test(secret)) sessionSecrets.set(k, secret);
+          if (/^S[A-Z2-7]{55}$/.test(secret)) {
+            if (k) sessionSecrets.set(k, secret);
+            if (pub) sessionSecrets.set(pub, secret);
+          }
         }
         await chrome.storage.session.set({
           activeWallet: cleanActive,
@@ -414,7 +455,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // Never caches or returns the plaintext master passcode over IPC.
         const { activeWallet } = await getSessionWallet();
         const k = activeWallet ? secretKeyOf(activeWallet) : "";
-        const secret = k ? String(sessionSecrets.get(k) || "") : "";
+        const secret = (k && sessionSecrets.get(k))
+          || (activeWallet?.ownerPub ? String(sessionSecrets.get(activeWallet.ownerPub) || "") : "");
         if (!secret) {
           sendResponse({ ok: false, error: "No signing secret in worker memory", secret: "" });
           return;
@@ -454,8 +496,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg.type === "EXT_GET_PENDING") {
         const entry = pendingApprovals.get(msg.reqId);
         if (!entry) { sendResponse({ ok: false, error: "Request expired or not found" }); return; }
+        if (!isApprovalWindowSender(sender, entry)) {
+          sendResponse({ ok: false, error: "Unauthorized approval window" });
+          return;
+        }
         const { activeWallet } = await getSessionWallet();
         const netDetails = await getActiveNetwork();
+        if (entry.expectedNetworkId && netDetails.id !== entry.expectedNetworkId) {
+          sendResponse({ ok: false, error: "Active network changed while approval was opening — please retry." });
+          return;
+        }
+        if (entry.expectedOwnerPub && activeWallet?.ownerPub && activeWallet.ownerPub !== entry.expectedOwnerPub) {
+          sendResponse({ ok: false, error: "Active account changed while approval was opening — please retry." });
+          return;
+        }
+        if (!entry.expectedOwnerPub && entry.method === "requestAccess" && activeWallet?.ownerPub) {
+          entry.expectedOwnerPub = activeWallet.ownerPub;
+        }
         // v4.1.0: no private key ever travels with the pending request, for ANY method.
         sendResponse({
           ok: true,
@@ -469,17 +526,43 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg.type === "EXT_GET_SIGNING_SECRET") {
         const entry = pendingApprovals.get(String(msg.reqId || ""));
         if (!entry) { sendResponse({ ok: false, error: "Request expired or not found" }); return; }
+        if (!isApprovalWindowSender(sender, entry)) {
+          sendResponse({ ok: false, error: "Unauthorized approval window" });
+          return;
+        }
+        if (entry.secretConsumed) {
+          sendResponse({ ok: false, error: "Signing secret already issued for this request" });
+          return;
+        }
         if (entry.method !== "signTransaction" && entry.method !== "signMessage" && entry.method !== "signAuthEntry") {
           sendResponse({ ok: false, error: "No signing secret required for this request" });
           return;
         }
         const { activeWallet } = await getSessionWallet();
+        const netInfo = await getActiveNetwork();
+        if (!activeWallet || !activeWallet.ownerPub) {
+          sendResponse({ ok: false, error: "Wallet locked — reopen the extension popup to unlock again" });
+          return;
+        }
+        if (activeWallet.frozen) {
+          sendResponse({ ok: false, error: "Quantum Vault is frozen — signing blocked." });
+          return;
+        }
+        if (!entry.expectedOwnerPub || activeWallet.ownerPub !== entry.expectedOwnerPub) {
+          sendResponse({ ok: false, error: "Active account changed while approval was open — rejected." });
+          return;
+        }
+        if (entry.expectedNetworkId && netInfo.id !== entry.expectedNetworkId) {
+          sendResponse({ ok: false, error: "Active network changed while approval was open — rejected." });
+          return;
+        }
         const k = secretKeyOf(activeWallet);
-        const secret = k ? sessionSecrets.get(k) : "";
+        const secret = (k && sessionSecrets.get(k)) || sessionSecrets.get(activeWallet.ownerPub) || "";
         if (!secret) {
           sendResponse({ ok: false, error: "Wallet locked — reopen the extension popup to unlock again" });
           return;
         }
+        entry.secretConsumed = true;
         sendResponse({ ok: true, ownerSecret: secret });
         return;
       }
@@ -487,11 +570,47 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg.type === "EXT_RESOLVE_PENDING") {
         const entry = pendingApprovals.get(msg.reqId);
         if (!entry) { sendResponse({ ok: false, error: "Request already handled" }); return; }
-        pendingApprovals.delete(msg.reqId);
-        if (msg.approved && entry.method === "requestAccess") {
-          await setApprovedOrigin(entry.origin, { title: entry.title });
+        if (!isApprovalWindowSender(sender, entry)) {
+          sendResponse({ ok: false, error: "Unauthorized approval window" });
+          return;
         }
-        entry.sendResponse(msg.approved ? { ok: true, result: msg.result } : { ok: false, error: msg.error || "User rejected request" });
+        pendingApprovals.delete(msg.reqId);
+        if (msg.approved) {
+          const { activeWallet } = await getSessionWallet();
+          const netInfo = await getActiveNetwork();
+          let driftError = "";
+          if (!activeWallet || !activeWallet.ownerPub) {
+            driftError = "Wallet locked while approval was open — request cancelled.";
+          } else if (!entry.expectedOwnerPub || activeWallet.ownerPub !== entry.expectedOwnerPub) {
+            driftError = "Active account changed while approval was open — rejected.";
+          } else if (entry.expectedNetworkId && netInfo.id !== entry.expectedNetworkId) {
+            driftError = "Active network changed while approval was open — rejected.";
+          } else if (entry.method !== "requestAccess" && activeWallet.frozen) {
+            driftError = "Quantum Vault is frozen — signing blocked.";
+          } else if (entry.method === "requestAccess" && msg.result?.address && msg.result.address !== activeWallet.ownerPub) {
+            driftError = "Approved account address mismatch — rejected.";
+          } else if (msg.result?.signerAddress && msg.result.signerAddress !== activeWallet.ownerPub) {
+            driftError = "Signature signerAddress mismatch — rejected.";
+          } else if (msg.result?.publicKey && msg.result.publicKey !== activeWallet.ownerPub) {
+            driftError = "Signature publicKey mismatch — rejected.";
+          }
+          if (driftError) {
+            entry.sendResponse({ ok: false, error: driftError });
+            sendResponse({ ok: false, error: driftError });
+            return;
+          }
+          if (entry.method === "requestAccess") {
+            await setApprovedOrigin(entry.origin, {
+              title: entry.title,
+              ownerPub: activeWallet.ownerPub,
+              networkId: netInfo.id,
+            });
+          }
+          entry.sendResponse({ ok: true, result: msg.result });
+          sendResponse({ ok: true });
+          return;
+        }
+        entry.sendResponse({ ok: false, error: msg.error || "User rejected request" });
         sendResponse({ ok: true });
         return;
       }
@@ -641,16 +760,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
     // 2. dApp Inpage Requests (content.js -> service worker): ALWAYS derive origin from sender.url, NEVER trust msg.origin!
     if (msg.type === "DAPP_REQUEST" || msg.type === "BELL_WALLET_INPAGE_REQ") {
-      // v4.1.0: only the top-level frame of a page may talk to the wallet (no iframe phishing).
-      if (!sender || sender.id !== chrome.runtime.id || !sender.url || Number(sender.frameId || 0) !== 0) {
+      // v4.1.0 / MED-02: strictly require top-level frame (frameId === 0) and block non-local http:// origins.
+      if (!sender || sender.id !== chrome.runtime.id || !sender.url || sender.frameId !== 0) {
         sendResponse({ ok: false, error: "Untrusted dApp sender" });
         return;
       }
       let origin = "";
       try {
         const parsed = new URL(sender.url);
-        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-          sendResponse({ ok: false, error: "Unsupported dApp origin protocol" });
+        const isLocalHttp = parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+        if (parsed.protocol !== "https:" && !isLocalHttp) {
+          sendResponse({ ok: false, error: "Unsupported dApp origin protocol (HTTPS required)" });
           return;
         }
         origin = parsed.origin;
@@ -660,15 +780,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
 
       const { method, params } = msg;
-      const title = String(sender.tab?.title || msg.title || origin).slice(0, 120);
+      // MED-02: Never trust page-supplied msg.title on the approval card.
+      const title = String(sender.tab?.title || origin).slice(0, 120);
       const { activeWallet } = await getSessionWallet();
       const approved = await getApprovedOrigins();
       const netInfo = await getActiveNetwork();
       const originMeta = approved[origin];
-      // v4.1.0 / v4.7.1: a connection is only trusted on the network it was approved on.
-      // Legacy records without `.network` are restricted strictly to Testnet (never auto-trusted on Mainnet).
-      const isTrustedSite = Boolean(originMeta)
-        && (originMeta.network === netInfo.id || (!originMeta.network && netInfo.id === "testnet"));
+      const accountAllowed = Boolean(
+        activeWallet?.ownerPub
+        && originMeta?.accounts
+        && typeof originMeta.accounts === "object"
+        && originMeta.accounts[activeWallet.ownerPub] === netInfo.id,
+      );
+      // v4.1.0 / HIGH-02: a connection is only trusted on the exact network + account it was approved for.
+      const isTrustedSite = Boolean(originMeta) && accountAllowed;
 
       if (method === "getNetwork" || method === "getNetworkDetails") {
         sendResponse({ ok: true, result: netInfo });
@@ -701,6 +826,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: false, error: "Site not authorized. Call bellWallet.requestAccess() first." });
           return;
         }
+        pruneExpiredApprovals();
         const reqId = `req_${Date.now()}_${secureReqId()}`;
         // v4.1.0: throttle approval popups per origin + bound the number of concurrent requests.
         const nowMs = Date.now();
@@ -714,7 +840,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           return;
         }
         lastApprovalAt.set(origin, nowMs);
-        await openApprovalWindow(reqId, { method, params, origin, title }, sendResponse);
+        await openApprovalWindow(reqId, {
+          method,
+          params,
+          origin,
+          title,
+          expectedOwnerPub: activeWallet?.ownerPub || "",
+          expectedNetworkId: netInfo.id,
+        }, sendResponse);
         return;
       }
       sendResponse({ ok: false, error: `Unsupported Bell Wallet method: ${method}` });

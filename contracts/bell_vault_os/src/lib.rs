@@ -43,6 +43,9 @@ impl BellVaultOs {
         if store.has(&DataKey::Owner) {
             panic!("init");
         }
+        if owner == env.current_contract_address() {
+            panic!("self_owner");
+        }
         owner.require_auth();
         if require_registry && registry.is_none() {
             panic!("no_registry");
@@ -120,9 +123,16 @@ impl BellVaultOs {
     pub fn rotate_owner(env: Env, new_owner: Address, sig_mldsa: Option<BytesN<2420>>) {
         require_init(&env);
         require_not_frozen(&env);
+        if new_owner == env.current_contract_address() {
+            panic!("self_owner");
+        }
         let p = strkey_bytes(&new_owner);
         auth_owner_or_pq(&env, ACT_ROTATE_OWNER, &p, sig_mldsa);
-        env.storage().instance().set(&DataKey::Owner, &new_owner);
+        let store = env.storage().instance();
+        store.set(&DataKey::Owner, &new_owner);
+        store.remove(&DataKey::PendingActions);
+        store.remove(&DataKey::PendingInstall);
+        store.remove(&DataKey::PendingUpgrade);
         bump(&env);
     }
 
@@ -174,8 +184,11 @@ impl BellVaultOs {
     pub fn freeze(env: Env) {
         require_init(&env);
         read_owner(&env).require_auth();
-        env.storage().instance().set(&DataKey::Frozen, &true);
-        env.storage().instance().remove(&DataKey::PendingActions);
+        let store = env.storage().instance();
+        store.set(&DataKey::Frozen, &true);
+        store.remove(&DataKey::PendingActions);
+        store.remove(&DataKey::PendingInstall);
+        store.remove(&DataKey::PendingUpgrade);
         bump(&env);
         VaultFrozen {
             frozen: true,

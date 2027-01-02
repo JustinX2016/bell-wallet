@@ -446,6 +446,12 @@ impl SocialRecoveryModule {
         prop.executed = true;
         ps.set(&pkey, &prop);
         ps.extend_ttl(&pkey, TTL_THRESHOLD, TTL_EXTEND_TO);
+        // VOS-04: Bump generation on recovery finalization to atomically invalidate all other
+        // concurrent recovery proposals and digest-validator approvals from the old owner epoch.
+        let next_gen = gen.wrapping_add(1);
+        let gkey = DataKey::Gen(vault.clone());
+        ps.set(&gkey, &next_gen);
+        ps.extend_ttl(&gkey, TTL_THRESHOLD, TTL_EXTEND_TO);
 
         let me = env.current_contract_address();
         invoke_module_unfreeze(&env, &vault, &me);

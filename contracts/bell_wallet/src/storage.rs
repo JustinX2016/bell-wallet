@@ -78,6 +78,14 @@ pub const ACT_SET_SWAP_LIMIT: u32 = 32;
 pub const ACT_PROPOSE_UPGRADE: u32 = 33;
 pub const ACT_CANCEL_UPGRADE: u32 = 34;
 pub const ACT_LOCK_UPGRADES: u32 = 35;
+// --- Passkey-gated Shield & PQ queue actions ---
+pub const ACT_PASSKEY_YIELD_RECALL: u32 = 36;
+pub const ACT_PASSKEY_FREEZE: u32 = 37;
+pub const ACT_PASSKEY_CANCEL_EXIT: u32 = 38;
+pub const ACT_PASSKEY_UNFREEZE: u32 = 39;
+pub const ACT_EXEC_PENDING_PQ: u32 = 40;
+
+pub const CHANNEL_SEND_PQ: u32 = 3;
 
 #[allow(non_upper_case_globals, non_snake_case)]
 pub mod DataKey {
@@ -232,7 +240,6 @@ pub enum WalletAuthError {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WalletAuthSig {
-    Mldsa(BytesN<2420>),
     PasskeyRaw(BytesN<64>),
     PasskeyWebAuthn(Bytes, Bytes, BytesN<64>),
 }
@@ -655,6 +662,7 @@ pub fn require_shield_solo_owner(env: &Env) {
     require_init(env);
     require_shield(env);
     require_solo(env);
+    require_not_frozen(env);
     only_owner_window(env);
 }
 
@@ -728,6 +736,36 @@ pub fn parse_address(env: &Env, raw: &Bytes) -> Address {
     }
     raw.copy_into_slice(&mut buf[..len]);
     Address::from_string(&String::from_bytes(env, &buf[..len]))
+}
+
+#[inline(never)]
+pub fn read_u32_be(b: &Bytes, off: u32) -> u32 {
+    if b.len() < off.saturating_add(4) {
+        panic!("payload");
+    }
+    let mut buf = [0u8; 4];
+    b.slice(off..off + 4).copy_into_slice(&mut buf);
+    u32::from_be_bytes(buf)
+}
+
+#[inline(never)]
+pub fn read_i128_be(b: &Bytes, off: u32) -> i128 {
+    if b.len() < off.saturating_add(16) {
+        panic!("payload");
+    }
+    let mut buf = [0u8; 16];
+    b.slice(off..off + 16).copy_into_slice(&mut buf);
+    i128::from_be_bytes(buf)
+}
+
+#[inline(never)]
+pub fn read_bytes32(env: &Env, b: &Bytes, off: u32) -> BytesN<32> {
+    if b.len() < off.saturating_add(32) {
+        panic!("payload");
+    }
+    let mut buf = [0u8; 32];
+    b.slice(off..off + 32).copy_into_slice(&mut buf);
+    BytesN::from_array(env, &buf)
 }
 
 pub(crate) fn budget_epoch(now: u32, start: u32, window: u32) -> u32 {
@@ -958,29 +996,56 @@ pub fn authorize_guardian(
 }
 
 #[inline(never)]
-pub fn auth_owner_or_pq(env: &Env, action: u32, payload: &Bytes, sig_mldsa: Option<BytesN<2420>>) {
+pub fn require_admin_passkey(
+    env: &Env,
+    action: u32,
+    payload: &Bytes,
+    webauthn: Option<WebAuthnProof>,
+) {
+    if read_mode(env) == MODE_SHIELD && inst_has(env, DataKey::PasskeyPk) {
+        let p = webauthn.unwrap_or_else(|| panic!("webauthn"));
+        verify_passkey_webauthn(
+            env,
+            action,
+            payload,
+            &p.auth_data,
+            &p.client_data_json,
+            &p.sig,
+        );
+    }
+}
+
+#[inline(never)]
+pub fn auth_shield_admin(
+    env: &Env,
+    action: u32,
+    payload: &Bytes,
+    sig_mldsa: &BytesN<2420>,
+    webauthn: Option<WebAuthnProof>,
+) {
+    require_shield_solo_owner(env);
+    authorize_guardian(env, 0, action, payload, sig_mldsa);
+    require_admin_passkey(env, action, payload, webauthn);
+}
+
+#[inline(never)]
+pub fn auth_owner_or_pq(
+    env: &Env,
+    action: u32,
+    payload: &Bytes,
+    sig_mldsa: Option<BytesN<2420>>,
+    webauthn: Option<WebAuthnProof>,
+) {
+    require_not_frozen(env);
     if read_mode(env) == MODE_SHIELD {
         require_solo(env);
         only_owner_window(env);
         let sig = sig_mldsa.unwrap_or_else(|| panic!("sig"));
         authorize_guardian(env, 0, action, payload, &sig);
+        require_admin_passkey(env, action, payload, webauthn);
     } else {
         read_owner(env).require_auth();
     }
-}
-
-pub fn verify_passkey_raw(env: &Env, action: u32, payload: &Bytes, sig: &BytesN<64>) {
-    let pk: BytesN<65> = env
-        .storage()
-        .instance()
-        .get(&DataKey::PasskeyPk)
-        .unwrap_or_else(|| panic!("passkey"));
-    let nonce = read_u64(env, &DataKey::PasskeyNonce);
-    let msg = wallet_message(env, action, nonce, payload);
-    let digest = env.crypto().sha256(&msg);
-    env.crypto().secp256r1_verify(&pk, &digest, sig);
-    let next = nonce.checked_add(1).unwrap_or_else(|| panic!("nonce"));
-    env.storage().instance().set(&DataKey::PasskeyNonce, &next);
 }
 
 #[inline(never)]

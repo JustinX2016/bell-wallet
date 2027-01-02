@@ -17,7 +17,7 @@
   }
 
   window.addEventListener("message", (event) => {
-    if (event.source !== window || !event.data || typeof event.data !== "object") return;
+    if (event.source !== window || event.origin !== window.location.origin || !event.data || typeof event.data !== "object") return;
     if (event.data.channel !== RES_CH) return;
     const { id, ok, result, error, broadcastEvent, broadcastData } = event.data;
     if (broadcastEvent) { emit(broadcastEvent, broadcastData); return; }
@@ -46,7 +46,7 @@
 
   const provider = Object.freeze({
     isBellWallet: true,
-    version: "4.7.0",
+    version: "4.7.1",
     protocol: "stellar-protocol-30",
     isConnected: () => request("isConnected"),
     isAllowed: async () => Boolean((await request("isConnected")).connected),
@@ -57,9 +57,9 @@
     getNetwork: () => request("getNetwork"),
     getNetworkDetails: () => request("getNetwork"),
     getWalletState: () => request("getWalletState"),
-    signTransaction: (xdr, opts = {}) => request("signTransaction", { xdr: String(xdr || ""), ...opts }),
-    signAuthEntry: (entryPreimageXdr, opts = {}) => request("signAuthEntry", { entryPreimageXdr: String(entryPreimageXdr || ""), ...opts }),
-    signMessage: (message, opts = {}) => request("signMessage", { message: String(message || ""), ...opts }),
+    signTransaction: (xdr, opts = {}) => request("signTransaction", { ...(opts && typeof opts === "object" ? opts : {}), xdr: String(xdr || "") }),
+    signAuthEntry: (entryPreimageXdr, opts = {}) => request("signAuthEntry", { ...(opts && typeof opts === "object" ? opts : {}), entryPreimageXdr: String(entryPreimageXdr || "") }),
+    signMessage: (message, opts = {}) => request("signMessage", { ...(opts && typeof opts === "object" ? opts : {}), message: String(message || "") }),
     on(event, cb) {
       if (!listeners.has(event)) listeners.set(event, new Set());
       listeners.get(event).add(cb);
@@ -86,15 +86,15 @@
       getNetwork: async () => { const n = await request("getNetwork"); return { network: n.network, networkPassphrase: n.networkPassphrase }; },
       getNetworkDetails: () => request("getNetwork"),
       signTransaction: async (xdr, opts = {}) => {
-        const res = await request("signTransaction", { xdr: String(xdr || ""), ...opts });
+        const res = await request("signTransaction", { ...(opts && typeof opts === "object" ? opts : {}), xdr: String(xdr || "") });
         return { signedTxXdr: res.signedXdr, signerAddress: res.signerAddress };
       },
       signAuthEntry: async (authEntry, opts = {}) => {
-        const res = await request("signAuthEntry", { entryPreimageXdr: String(authEntry || ""), ...opts });
+        const res = await request("signAuthEntry", { ...(opts && typeof opts === "object" ? opts : {}), entryPreimageXdr: String(authEntry || "") });
         return { signedAuthEntry: res.signedAuthEntry, signerAddress: res.signerAddress };
       },
     });
   }
 
-  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "4.7.0" } }));
+  window.dispatchEvent(new CustomEvent("bellWallet#initialized", { detail: { version: "4.7.1" } }));
 })();

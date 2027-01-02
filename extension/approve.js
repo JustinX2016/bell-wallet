@@ -1,5 +1,5 @@
 import { ml_dsa44 } from "./vendor/pq-bundle.js";
-import { fromHex, getAccountKey, hasPinVault, toHex, unlockPinVault } from "./crypto-ux.js";
+import { decryptPqSecret, fromHex, getAccountKey, hasPinVault, toHex, unlockPinVault } from "./crypto-ux.js";
 import { CONTEXT_BYTES, CONTEXT_STR, getNet } from "./soroban-client.js";
 import { WALLET_CONFIG } from "./config.js";
 import { assessApprovalRisk } from "./modules/risk-radar.js";
@@ -72,6 +72,28 @@ function describeTx(tx) {
           if (o.signer) out.signer = o.signer;
         }
         if (o.type === "accountMerge") out.dangerous = "MERGES ACCOUNT — 100% OF FUNDS LEAVE";
+        if (o.type === "beginSponsoringFutureReserves") {
+          out.dangerous = "SPONSORS ANOTHER ACCOUNT'S RESERVES (LOCKED XLM)";
+          if (o.sponsoredId) out.sponsoredId = String(o.sponsoredId);
+        }
+        if (o.type === "createClaimableBalance") {
+          out.dangerous = "LOCKS FUNDS IN CLAIMABLE BALANCE";
+          if (Array.isArray(o.claimants)) {
+            out.claimants = o.claimants.map((c) => String(c?.destination || c));
+          }
+        }
+        if (o.type === "liquidityPoolDeposit" || o.type === "liquidityPoolWithdraw") {
+          if (o.liquidityPoolId) out.liquidityPoolId = String(o.liquidityPoolId);
+          if (o.maxAmountA !== undefined) out.maxAmountA = String(o.maxAmountA);
+          if (o.maxAmountB !== undefined) out.maxAmountB = String(o.maxAmountB);
+          if (o.minAmountA !== undefined) out.minAmountA = String(o.minAmountA);
+          if (o.minAmountB !== undefined) out.minAmountB = String(o.minAmountB);
+        }
+        if (o.type === "manageData") {
+          if (o.name !== undefined) out.dataName = String(o.name);
+          if (o.value !== undefined) out.dataValue = o.value === null ? null : "[bytes]";
+        }
+        if (o.type === "bumpSequence" && o.bumpTo !== undefined) out.bumpTo = String(o.bumpTo);
         if (o.type === "clawback" || o.type === "clawbackClaimableBalance") out.dangerous = "CLAWS BACK ASSET BALANCE";
         if (String(o.type).startsWith("revoke")) out.dangerous = "REVOKES LEDGER SPONSORSHIP";
         if (o.type === "invokeHostFunction") {
@@ -82,8 +104,21 @@ function describeTx(tx) {
               out.contractId = window.StellarSdk.Address.fromScAddress(cf.contractAddress()).toString();
               out.functionName = cf.functionName().toString("utf8");
               out.args = (cf.args() || []).map(safeScValToJs);
+            } else {
+              const hostFnName = o.func?.switch?.()?.name || "";
+              if (hostFnName) out.functionName = hostFnName;
             }
           } catch { /* non-invokeContract host fn */ }
+          // CRIT-02: Decode embedded SorobanAuthorizationEntry trees so dApps cannot hide `approve`/`upgrade` inside `o.auth`.
+          if (Array.isArray(o.auth) && o.auth.length > 0) {
+            out.authEntries = o.auth.map((entry) => {
+              try {
+                return decodeInvocationNode(entry.rootInvocation?.(), 0);
+              } catch {
+                return { functionName: "unparseable_auth_entry" };
+              }
+            }).filter(Boolean);
+          }
         }
         if (o.type === "changeTrust") out.note = o.limit === "0" ? "Removes a trustline" : "Adds/updates a trustline";
         if (o.type === "payment" || o.type === "createAccount") out.note = "Moves funds";
@@ -132,21 +167,21 @@ function renderRiskRadar(input) {
   const box = el("risk-radar-box");
   if (!box) return;
   const known = {
-    walletId: WALLET_CONFIG.walletId,
-    nativeSac: WALLET_CONFIG.nativeSac,
-    circleUsdcSac: WALLET_CONFIG.circleUsdcSac,
-    swapRouterId: WALLET_CONFIG.swapRouterId,
-    yieldPoolId: WALLET_CONFIG.yieldPoolId,
-    kernelId: WALLET_CONFIG.vaultOs?.kernelId,
-    registryId: WALLET_CONFIG.vaultOs?.registryId,
-    adaptive: WALLET_CONFIG.vaultOs?.modules?.adaptivePolicy?.id,
-    canary: WALLET_CONFIG.vaultOs?.modules?.canaryGuard?.id,
-    escrow: WALLET_CONFIG.vaultOs?.modules?.agentEscrow?.id,
-    passkey: WALLET_CONFIG.vaultOs?.modules?.passkeyValidator?.id,
-    velocity: WALLET_CONFIG.vaultOs?.modules?.velocityGuard?.id,
-    gasSponsor: WALLET_CONFIG.vaultOs?.modules?.gasSponsor?.id,
-    moneyPipes: WALLET_CONFIG.vaultOs?.modules?.moneyPipes?.id,
-    socialRecovery: WALLET_CONFIG.vaultOs?.modules?.socialRecovery?.id,
+    walletId: activeNet.id === "testnet" ? WALLET_CONFIG.walletId : undefined,
+    nativeSac: activeNet.nativeSac,
+    circleUsdcSac: activeNet.usdcSac,
+    swapRouterId: activeNet.swapRouterId || (activeNet.id === "testnet" ? WALLET_CONFIG.swapRouterId : undefined),
+    yieldPoolId: activeNet.yieldPoolId || (activeNet.id === "testnet" ? WALLET_CONFIG.yieldPoolId : undefined),
+    kernelId: activeNet.id === "testnet" ? WALLET_CONFIG.vaultOs?.kernelId : undefined,
+    registryId: activeNet.id === "testnet" ? WALLET_CONFIG.vaultOs?.registryId : undefined,
+    adaptive: activeNet.id === "testnet" ? WALLET_CONFIG.vaultOs?.modules?.adaptivePolicy?.id : undefined,
+    canary: activeNet.id === "testnet" ? WALLET_CONFIG.vaultOs?.modules?.canaryGuard?.id : undefined,
+    escrow: activeNet.id === "testnet" ? WALLET_CONFIG.vaultOs?.modules?.agentEscrow?.id : undefined,
+    passkey: activeNet.id === "testnet" ? WALLET_CONFIG.vaultOs?.modules?.passkeyValidator?.id : undefined,
+    velocity: activeNet.id === "testnet" ? WALLET_CONFIG.vaultOs?.modules?.velocityGuard?.id : undefined,
+    gasSponsor: activeNet.id === "testnet" ? WALLET_CONFIG.vaultOs?.modules?.gasSponsor?.id : undefined,
+    moneyPipes: activeNet.id === "testnet" ? WALLET_CONFIG.vaultOs?.modules?.moneyPipes?.id : undefined,
+    socialRecovery: activeNet.id === "testnet" ? WALLET_CONFIG.vaultOs?.modules?.socialRecovery?.id : undefined,
   };
   const res = assessApprovalRisk({ ...input, knownContracts: known });
   box.classList.remove("hidden", "is-safe", "is-caution", "is-danger");
@@ -185,158 +220,192 @@ function init() {
     return;
   }
   chrome.runtime.sendMessage({ type: "EXT_GET_PENDING", reqId }, async (resp) => {
-    if (!resp || !resp.ok) {
-      el("req-origin").textContent = resp?.error || "Request expired";
-      el("btn-approve").disabled = true;
-      return;
-    }
-    pending = resp.request;
-    wallet = resp.wallet;
-    activeNet = getNet(resp.network?.id || resp.network?.network || "testnet");
-
-    el("req-origin").textContent = pending.origin;
-    el("req-title").textContent = pending.title || "";
-    const av = el("origin-avatar");
-    if (av) {
-      try { av.textContent = (new URL(pending.origin).hostname.replace(/^www\./, "")[0] || "D").toUpperCase(); } catch { av.textContent = "D"; }
-    }
-
-    const isHttps = pending.origin.startsWith("https://")
-      || pending.origin.startsWith("http://localhost")
-      || pending.origin.startsWith("http://127.0.0.1");
-    const isSigning = pending.method === "signTransaction" || pending.method === "signMessage" || pending.method === "signAuthEntry";
-    const walletSummaryLines = [];
-    if (wallet) {
-      walletSummaryLines.push(`Network:  Stellar ${activeNet.label} (${activeNet.network})`);
-      walletSummaryLines.push(`Checking: ${wallet.ownerPub || "—"}`);
-      if (wallet.walletId) walletSummaryLines.push(`Vault:    ${wallet.walletId}`);
-    }
-
-    if (!wallet) {
-      el("guard-status").textContent = "Wallet Locked";
-      el("guard-status").className = "is-warn";
-      el("guard-msg").textContent = "Open the Bell Wallet extension icon on your toolbar to unlock or complete setup first.";
-      el("wallet-info").textContent = "Locked";
-      el("btn-approve").disabled = true;
-    } else if (wallet.frozen) {
-      el("guard-status").textContent = "BLOCKED · Quantum Vault is Frozen";
-      el("guard-status").className = "is-danger";
-      el("guard-msg").textContent = "Pre-Flight Guard blocks dApp signing requests while the wallet is frozen.";
-      el("wallet-info").textContent = `${walletSummaryLines.join("\n")}\nStatus:   FROZEN`;
-      el("btn-approve").disabled = pending.method !== "requestAccess";
-    } else if (!isHttps) {
-      el("guard-status").textContent = "WARNING · Non-HTTPS Origin";
-      el("guard-status").className = "is-warn";
-      el("guard-msg").textContent = "Approve only if this is a trusted local development environment.";
-      el("wallet-info").textContent = walletSummaryLines.join("\n");
-    } else {
-      const shieldTag = wallet.walletId && wallet.mode === 1 ? "Checking + Quantum Shield (ML-DSA-44)" : "Checking (G…) Direct";
-      el("guard-status").textContent = `Pre-Flight Guard: ${shieldTag}`;
-      el("guard-status").className = "is-ok";
-      el("guard-msg").textContent = isSigning
-        ? "Confirm your Browser Passcode before signing. Private keys never leave Bell Wallet."
-        : "Shares public addresses only. Private keys never leave Bell Wallet Extension.";
-      el("wallet-info").textContent = walletSummaryLines.join("\n");
-    }
-
-    if (wallet && isSigning && !wallet.frozen) {
-      needPasscode = await hasPinVault();
-      if (needPasscode) el("approve-auth-card").classList.remove("hidden");
-    }
-
-    if (pending.method === "requestAccess") {
-      el("req-action-title").textContent = "Connect Bell Wallet";
-      el("req-badge").textContent = "CONNECT";
-      el("req-payload").textContent = JSON.stringify({
-        permissions: [
-          "View Stellar Checking Address (G…) & Vault ID (C…)",
-          "View active network & Quantum Shield status",
-          "Request transaction/message signatures with explicit confirmation",
-        ],
-        network: `Stellar ${activeNet.label} (${activeNet.network})`,
-      }, null, 2);
-      el("btn-approve").textContent = "Connect";
-    } else if (pending.method === "signTransaction") {
-      el("req-action-title").textContent = "Sign Stellar Transaction (XDR)";
-      el("req-badge").textContent = "SIGN TX";
-      const xdrStr = String(pending.params?.xdr || "");
-      // v4.1.0: the wallet's own network is authoritative — a dApp can no longer force a
-      // different network passphrase (e.g. sign a Mainnet TX while the wallet shows Testnet).
-      const netMismatch = Boolean(pending.params?.networkPassphrase)
-        && pending.params.networkPassphrase !== activeNet.passphrase;
-      if (netMismatch) {
-        el("req-badge").textContent = "NETWORK BLOCK";
-        el("guard-status").textContent = "BLOCKED · Network Passphrase Mismatch";
-        el("guard-status").className = "is-danger";
-        el("req-payload").textContent = `The dApp requested "${pending.params.networkPassphrase}" but this wallet is on "${activeNet.passphrase}". Signing is disabled.`;
+    try {
+      if (!resp || !resp.ok) {
+        el("req-origin").textContent = resp?.error || "Request expired";
         el("btn-approve").disabled = true;
         return;
       }
-      let decoded = null;
-      let parseError = "";
+      pending = resp.request;
+      wallet = resp.wallet;
+      activeNet = getNet(resp.network?.id || resp.network?.network || "testnet");
+
+      el("req-origin").textContent = pending.origin;
+      el("req-title").textContent = pending.title || "";
+      const av = el("origin-avatar");
+      if (av) {
+        try { av.textContent = (new URL(pending.origin).hostname.replace(/^www\./, "")[0] || "D").toUpperCase(); } catch { av.textContent = "D"; }
+      }
+
+      let isHttps = false;
       try {
-        decoded = window.StellarSdk.TransactionBuilder.fromXDR(xdrStr, activeNet.passphrase);
-      } catch (e) {
-        parseError = e?.message || "unparseable XDR";
+        const parsedOrigin = new URL(pending.origin);
+        isHttps = parsedOrigin.protocol === "https:"
+          || (parsedOrigin.protocol === "http:" && (parsedOrigin.hostname === "localhost" || parsedOrigin.hostname === "127.0.0.1"));
+      } catch {
+        isHttps = false;
       }
-      if (parseError) {
-        // v4.1.0: an undecodable XDR used to leave the Sign button clickable after `catch {}`.
-        el("req-badge").textContent = "UNDECODABLE";
-        el("guard-status").textContent = "BLOCKED · Transaction Cannot Be Decoded";
-        el("guard-status").className = "is-danger";
-        el("req-payload").textContent = `Refusing to sign a transaction that cannot be decoded (${parseError}).\nRaw XDR (truncated): ${xdrStr.slice(0, 200)}`;
+      const isSigning = pending.method === "signTransaction" || pending.method === "signMessage" || pending.method === "signAuthEntry";
+      const walletSummaryLines = [];
+      if (wallet) {
+        walletSummaryLines.push(`Network:  Stellar ${activeNet.label} (${activeNet.network})`);
+        walletSummaryLines.push(`Checking: ${wallet.ownerPub || "—"}`);
+        if (wallet.walletId) walletSummaryLines.push(`Vault:    ${wallet.walletId}`);
+      }
+
+      if (!wallet) {
+        el("guard-status").textContent = "Wallet Locked";
+        el("guard-status").className = "is-warn";
+        el("guard-msg").textContent = "Open the Bell Wallet extension icon on your toolbar to unlock or complete setup first.";
+        el("wallet-info").textContent = "Locked";
         el("btn-approve").disabled = true;
         return;
-      }
-      const preview = describeTx(decoded);
-      el("req-payload").textContent = JSON.stringify(preview, null, 2);
-      renderRiskRadar({ method: "signTransaction", origin: pending.origin, network: activeNet.id, preview });
-      if (Array.isArray(preview.warnings) && preview.warnings.length) {
-        el("guard-status").textContent = "DANGER · Ownership-Altering Operation";
+      } else if (wallet.frozen) {
+        el("guard-status").textContent = "BLOCKED · Quantum Vault is Frozen";
         el("guard-status").className = "is-danger";
-        el("guard-msg").textContent = `This transaction ${preview.warnings.join(" | ")}. Approve only if you fully trust this dApp.`;
+        el("guard-msg").textContent = "Pre-Flight Guard blocks dApp signing requests while the wallet is frozen.";
+        el("wallet-info").textContent = `${walletSummaryLines.join("\n")}\nStatus:   FROZEN`;
+        el("btn-approve").disabled = pending.method !== "requestAccess";
+        if (pending.method !== "requestAccess") return;
+      } else if (!isHttps) {
+        el("guard-status").textContent = "WARNING · Non-HTTPS Origin";
+        el("guard-status").className = "is-warn";
+        el("guard-msg").textContent = "Approve only if this is a trusted local development environment.";
+        el("wallet-info").textContent = walletSummaryLines.join("\n");
+      } else {
+        const shieldTag = wallet.walletId && wallet.mode === 1 ? "Checking + Quantum Shield (ML-DSA-44)" : "Checking (G…) Direct";
+        el("guard-status").textContent = `Pre-Flight Guard: ${shieldTag}`;
+        el("guard-status").className = "is-ok";
+        el("guard-msg").textContent = isSigning
+          ? "Confirm your Browser Passcode before signing. Private keys never leave Bell Wallet."
+          : "Shares public addresses only. Private keys never leave Bell Wallet Extension.";
+        el("wallet-info").textContent = walletSummaryLines.join("\n");
       }
-      el("btn-approve").textContent = "Sign TX";
-      const hasSorobanOp = (preview.operations || []).some((o) => o.type === "invokeHostFunction");
-      if (hasSorobanOp && wallet && !wallet.frozen) {
-        el("btn-approve").disabled = true;
-        el("btn-approve").textContent = "Simulating…";
-        simulateSorobanPreview(decoded, xdrStr, preview).catch(() => {});
+
+      if (wallet && isSigning && !wallet.frozen) {
+        needPasscode = await hasPinVault();
+        if (needPasscode) {
+          el("approve-pass-wrap")?.classList.remove("hidden");
+          el("approve-auth-card").classList.remove("hidden");
+          const reqAlgInit = String(pending.params?.algorithm || "").trim().toLowerCase();
+          if (pending.method === "signMessage" && wallet.hasPqEncryptedVault && !wallet.coldPqMode && reqAlgInit !== "ed25519") {
+            el("approve-pq-wrap")?.classList.remove("hidden");
+          }
+        }
       }
-    } else if (pending.method === "signAuthEntry") {
-      el("req-action-title").textContent = "Sign Soroban Auth Entry (SEP-43)";
-      el("req-badge").textContent = "AUTH ENTRY";
-      const netMismatch = Boolean(pending.params?.networkPassphrase)
-        && pending.params.networkPassphrase !== activeNet.passphrase;
-      if (netMismatch) {
-        el("req-badge").textContent = "NETWORK BLOCK";
-        el("guard-status").textContent = "BLOCKED · Network Passphrase Mismatch";
-        el("guard-status").className = "is-danger";
-        el("req-payload").textContent = `The dApp requested "${pending.params.networkPassphrase}" but this wallet is on "${activeNet.passphrase}". Signing is disabled.`;
-        el("btn-approve").disabled = true;
-        return;
+
+      if (pending.method === "requestAccess") {
+        el("req-action-title").textContent = "Connect Bell Wallet";
+        el("req-badge").textContent = "CONNECT";
+        el("req-payload").textContent = safeStringify({
+          permissions: [
+            "View Stellar Checking Address (G…) & Vault ID (C…)",
+            "View active network & Quantum Shield status",
+            "Request transaction/message signatures with explicit confirmation",
+          ],
+          network: `Stellar ${activeNet.label} (${activeNet.network})`,
+        });
+        el("btn-approve").textContent = "Connect";
+        el("btn-approve").disabled = false;
+      } else if (pending.method === "signTransaction") {
+        el("req-action-title").textContent = "Sign Stellar Transaction (XDR)";
+        el("req-badge").textContent = "SIGN TX";
+        const xdrStr = String(pending.params?.xdr || "");
+        const netMismatch = Boolean(pending.params?.networkPassphrase)
+          && pending.params.networkPassphrase !== activeNet.passphrase;
+        if (netMismatch) {
+          el("req-badge").textContent = "NETWORK BLOCK";
+          el("guard-status").textContent = "BLOCKED · Network Passphrase Mismatch";
+          el("guard-status").className = "is-danger";
+          el("req-payload").textContent = `The dApp requested "${pending.params.networkPassphrase}" but this wallet is on "${activeNet.passphrase}". Signing is disabled.`;
+          el("btn-approve").disabled = true;
+          return;
+        }
+        let decoded = null;
+        let parseError = "";
+        try {
+          decoded = window.StellarSdk.TransactionBuilder.fromXDR(xdrStr, activeNet.passphrase);
+        } catch (e) {
+          parseError = e?.message || "unparseable XDR";
+        }
+        if (parseError) {
+          el("req-badge").textContent = "UNDECODABLE";
+          el("guard-status").textContent = "BLOCKED · Transaction Cannot Be Decoded";
+          el("guard-status").className = "is-danger";
+          el("req-payload").textContent = `Refusing to sign a transaction that cannot be decoded (${parseError}).\nRaw XDR (truncated): ${xdrStr.slice(0, 200)}`;
+          el("btn-approve").disabled = true;
+          return;
+        }
+        const preview = describeTx(decoded);
+        el("req-payload").textContent = safeStringify(preview);
+        renderRiskRadar({ method: "signTransaction", origin: pending.origin, network: activeNet.id, preview });
+        if (Array.isArray(preview.warnings) && preview.warnings.length) {
+          el("guard-status").textContent = "DANGER · Ownership-Altering Operation";
+          el("guard-status").className = "is-danger";
+          el("guard-msg").textContent = `This transaction ${preview.warnings.join(" | ")}. Approve only if you fully trust this dApp.`;
+        }
+        el("btn-approve").textContent = "Sign TX";
+        const hasSorobanOp = (preview.operations || []).some((o) => o.type === "invokeHostFunction");
+        if (hasSorobanOp && wallet && !wallet.frozen) {
+          el("btn-approve").disabled = true;
+          el("btn-approve").textContent = "Simulating…";
+          simulateSorobanPreview(decoded, xdrStr, preview).catch(() => {
+            el("btn-approve").disabled = true;
+            el("btn-approve").textContent = "Simulation Error";
+          });
+        } else {
+          el("btn-approve").disabled = false;
+        }
+      } else if (pending.method === "signAuthEntry") {
+        el("req-action-title").textContent = "Sign Soroban Auth Entry (SEP-43)";
+        el("req-badge").textContent = "AUTH ENTRY";
+        const netMismatch = Boolean(pending.params?.networkPassphrase)
+          && pending.params.networkPassphrase !== activeNet.passphrase;
+        if (netMismatch) {
+          el("req-badge").textContent = "NETWORK BLOCK";
+          el("guard-status").textContent = "BLOCKED · Network Passphrase Mismatch";
+          el("guard-status").className = "is-danger";
+          el("req-payload").textContent = `The dApp requested "${pending.params.networkPassphrase}" but this wallet is on "${activeNet.passphrase}". Signing is disabled.`;
+          el("btn-approve").disabled = true;
+          return;
+        }
+        const entryB64 = String(pending.params?.entryPreimageXdr || pending.params?.authEntryXdr || "");
+        const parsedEntry = await describeAuthEntry(entryB64, { fetchLedger: true });
+        el("req-payload").textContent = safeStringify(parsedEntry);
+        renderRiskRadar({
+          method: "signAuthEntry",
+          origin: pending.origin,
+          network: activeNet.id,
+          authEntry: parsedEntry,
+          simResult: parsedEntry.latestLedger ? { latestLedger: parsedEntry.latestLedger } : null,
+        });
+        if (!parsedEntry.parsed || parsedEntry.error || parsedEntry.networkMatch === false) {
+          el("req-badge").textContent = parsedEntry.networkMatch === false ? "NETWORK BLOCK" : "UNDECODABLE";
+          el("guard-status").textContent = parsedEntry.networkMatch === false
+            ? "BLOCKED · Auth Entry Network ID Mismatch"
+            : "BLOCKED · Invalid Soroban Auth Entry";
+          el("guard-status").className = "is-danger";
+          el("guard-msg").textContent = parsedEntry.error || "Refusing to blind-sign an unverified HashIdPreimage.";
+          el("btn-approve").disabled = true;
+          return;
+        }
+        el("btn-approve").textContent = "Sign Auth Entry";
+        el("btn-approve").disabled = false;
+      } else if (pending.method === "signMessage") {
+        el("req-action-title").textContent = "Sign Message (Ed25519 / ML-DSA-44)";
+        el("req-badge").textContent = "SIGN MSG";
+        el("req-payload").textContent = String(pending.params?.message || "");
+        renderRiskRadar({ method: "signMessage", origin: pending.origin, network: activeNet.id });
+        el("btn-approve").textContent = "Sign Message";
+        el("btn-approve").disabled = false;
       }
-      const entryB64 = String(pending.params?.entryPreimageXdr || pending.params?.authEntryXdr || "");
-      const parsedEntry = await describeAuthEntry(entryB64);
-      el("req-payload").textContent = JSON.stringify(parsedEntry, null, 2);
-      renderRiskRadar({ method: "signAuthEntry", origin: pending.origin, network: activeNet.id, authEntry: parsedEntry });
-      if (!parsedEntry.parsed || parsedEntry.error || parsedEntry.networkMatch === false) {
-        el("req-badge").textContent = parsedEntry.networkMatch === false ? "NETWORK BLOCK" : "UNDECODABLE";
-        el("guard-status").textContent = parsedEntry.networkMatch === false
-          ? "BLOCKED · Auth Entry Network ID Mismatch"
-          : "BLOCKED · Invalid Soroban Auth Entry";
-        el("guard-status").className = "is-danger";
-        el("guard-msg").textContent = parsedEntry.error || "Refusing to blind-sign an unverified HashIdPreimage.";
-        el("btn-approve").disabled = true;
-        return;
-      }
-      el("btn-approve").textContent = "Sign Auth Entry";
-    } else if (pending.method === "signMessage") {
-      el("req-action-title").textContent = "Sign Message (Ed25519 / ML-DSA-44)";
-      el("req-badge").textContent = "SIGN MSG";
-      el("req-payload").textContent = String(pending.params?.message || "");
-      renderRiskRadar({ method: "signMessage", origin: pending.origin, network: activeNet.id });
-      el("btn-approve").textContent = "Sign Message";
+    } catch (err) {
+      // CRIT-01: Fail closed — any rendering/parsing error MUST keep Approve disabled.
+      el("btn-approve").disabled = true;
+      el("req-badge").textContent = "BLOCKED";
+      el("guard-status").textContent = "BLOCKED · Approval Preview Error";
+      el("guard-status").className = "is-danger";
+      el("guard-msg").textContent = err?.message || "Failed to safely inspect request.";
     }
   });
 }
@@ -365,7 +434,11 @@ el("btn-approve").addEventListener("click", async () => {
     }
 
     let decryptedAccount = null;
-    if (needPasscode) {
+    const mustVerifyPasscode = needPasscode || (await hasPinVault());
+    if (mustVerifyPasscode) {
+      needPasscode = true;
+      el("approve-pass-wrap")?.classList.remove("hidden");
+      el("approve-auth-card")?.classList.remove("hidden");
       const entered = el("approve-pass").value || "";
       if (!entered) {
         errEl.textContent = "Enter your Browser Passcode before signing.";
@@ -374,8 +447,9 @@ el("btn-approve").addEventListener("click", async () => {
         return;
       }
       okBtn.disabled = true;
+      let unlocked = null;
       try {
-        const unlocked = await unlockPinVault(entered);
+        unlocked = await unlockPinVault(entered);
         // HIGH-01: Duress PIN MUST lock session and reject dApp signing — NEVER fall back to RAM key!
         if (!unlocked || unlocked.mode !== "normal") {
           el("approve-pass").value = "";
@@ -387,13 +461,6 @@ el("btn-approve").addEventListener("click", async () => {
           }
           throw new Error("Unlock returned non-normal mode");
         }
-        const accounts = Array.isArray(unlocked.snapshot?.accounts) ? unlocked.snapshot.accounts : [];
-        const targetKey = getAccountKey(wallet);
-        decryptedAccount = accounts.find((a) => getAccountKey(a) === targetKey || (wallet.ownerPub && a.ownerPub === wallet.ownerPub))
-          || unlocked.snapshot;
-        if (!decryptedAccount?.ownerSecret) {
-          throw new Error("Passcode verification did not yield a signing key.");
-        }
       } catch {
         okBtn.disabled = false;
         errEl.textContent = "Incorrect passcode — signature blocked.";
@@ -401,10 +468,21 @@ el("btn-approve").addEventListener("click", async () => {
         el("approve-pass").select();
         return;
       }
+      const accounts = Array.isArray(unlocked.snapshot?.accounts) ? unlocked.snapshot.accounts : [];
+      const targetKey = getAccountKey(wallet);
+      // HIGH-02: Never fall back to Account #0 (`unlocked.snapshot`) — require exact account match.
+      decryptedAccount = accounts.find((a) => getAccountKey(a) === targetKey || (wallet.ownerPub && a.ownerPub === wallet.ownerPub)) || null;
+      if (!decryptedAccount?.ownerSecret) {
+        throw new Error("Active account key not found in passcode vault — refusing cross-account sign.");
+      }
+      const verifyKp = window.StellarSdk.Keypair.fromSecret(decryptedAccount.ownerSecret);
+      if (wallet.ownerPub && verifyKp.publicKey() !== wallet.ownerPub) {
+        throw new Error("Vault account key mismatch — ownerSecret does not match active ownerPub.");
+      }
     }
 
     let ownerSecret = decryptedAccount?.ownerSecret || "";
-    if (!ownerSecret && !needPasscode) ownerSecret = await requestSigningSecret();
+    if (!ownerSecret && !mustVerifyPasscode) ownerSecret = await requestSigningSecret();
     if (!ownerSecret) throw new Error("Signing secret unavailable — unlock Bell Wallet again.");
 
     if (pending.method === "signTransaction") {
@@ -412,6 +490,9 @@ el("btn-approve").addEventListener("click", async () => {
         throw new Error("Network passphrase mismatch — signing blocked.");
       }
       const kp = window.StellarSdk.Keypair.fromSecret(ownerSecret);
+      if (wallet.ownerPub && kp.publicKey() !== wallet.ownerPub) {
+        throw new Error("Signing key mismatch — refusing to sign for a different account.");
+      }
       const tx = window.StellarSdk.TransactionBuilder.fromXDR(String(pending.params?.xdr || ""), activeNet.passphrase);
       tx.sign(kp);
       resolveAndClose({ approved: true, result: { signedXdr: tx.toXDR(), signerAddress: kp.publicKey() } });
@@ -431,6 +512,9 @@ el("btn-approve").addEventListener("click", async () => {
       const rawBytes = b64ToBytes(preimageB64);
       const hashBuf = new Uint8Array(await crypto.subtle.digest("SHA-256", rawBytes));
       const kp = window.StellarSdk.Keypair.fromSecret(ownerSecret);
+      if (wallet.ownerPub && kp.publicKey() !== wallet.ownerPub) {
+        throw new Error("Signing key mismatch — refusing to sign auth entry for a different account.");
+      }
       const sigBytes = new Uint8Array(kp.sign(hashBuf));
       resolveAndClose({
         approved: true,
@@ -445,11 +529,55 @@ el("btn-approve").addEventListener("click", async () => {
     if (pending.method === "signMessage") {
       // v4.1.0: SEP-0053 domain prefix + dedicated ML-DSA context (no on-chain replay).
       const signedBytes = sep53Payload(pending.params?.message || "");
-      const pqSkHex = decryptedAccount?.pqSkHex || "";
-      const pqPkHex = decryptedAccount?.pqPkHex || wallet.pqPkHex || "";
-      const wantPq = Boolean(pqSkHex && !wallet.coldPqMode && pending.params?.algorithm !== "ed25519");
+      const reqAlg = String(pending.params?.algorithm || "").trim().toLowerCase();
+      if (reqAlg && !["ed25519", "ml-dsa-44", "mldsa44"].includes(reqAlg)) {
+        throw new Error(`Unsupported signature algorithm "${reqAlg}".`);
+      }
+      const explicitPq = reqAlg === "ml-dsa-44" || reqAlg === "mldsa44";
+      const explicitEd = reqAlg === "ed25519";
+
+      let pqSkHex = (!wallet.coldPqMode && decryptedAccount?.pqSkHex) ? String(decryptedAccount.pqSkHex).trim() : "";
+      if (!pqSkHex && !explicitEd && !wallet.coldPqMode && decryptedAccount?.pqEncryptedVault) {
+        const pqWrap = el("approve-pq-wrap");
+        const pqInput = el("approve-pq-pass");
+        const pqPass = pqInput?.value || "";
+        if (pqPass) {
+          pqSkHex = await decryptPqSecret(decryptedAccount.pqEncryptedVault, pqPass);
+        } else if (explicitPq || (wallet.mode === 1 && pqWrap?.classList.contains("hidden"))) {
+          pqWrap?.classList.remove("hidden");
+          el("approve-auth-card")?.classList.remove("hidden");
+          pqInput?.focus();
+          throw new Error("Enter your Quantum Vault Passphrase to unlock ML-DSA-44 signing.");
+        }
+      }
+
+      if (explicitPq && (!pqSkHex || wallet.coldPqMode)) {
+        throw new Error(
+          wallet.coldPqMode
+            ? "Cold-PQ Mode is active — ML-DSA-44 key is offline (refusing downgrade to Ed25519)."
+            : "ML-DSA-44 signing key unavailable — unlock passcode vault first (refusing downgrade to Ed25519).",
+        );
+      }
+
+      const pqPkHex = String(decryptedAccount?.pqPkHex || wallet.pqPkHex || "").trim();
+      const wantPq = Boolean(pqSkHex && !wallet.coldPqMode && !explicitEd);
       if (wantPq) {
-        const sig = ml_dsa44.sign(signedBytes, fromHex(pqSkHex), { context: OFFCHAIN_CONTEXT });
+        if (wallet.pqPkHex && pqPkHex && pqPkHex.toLowerCase() !== String(wallet.pqPkHex).trim().toLowerCase()) {
+          throw new Error("ML-DSA-44 public key mismatch — refusing cross-account PQ signature.");
+        }
+        const skBytes = fromHex(pqSkHex);
+        let sig;
+        try {
+          if (skBytes.length !== 2560) {
+            throw new Error("Invalid ML-DSA-44 secret key length.");
+          }
+          sig = ml_dsa44.sign(signedBytes, skBytes, { context: OFFCHAIN_CONTEXT });
+        } finally {
+          skBytes.fill(0);
+        }
+        if (!pqPkHex || !ml_dsa44.verify(sig, signedBytes, fromHex(pqPkHex), { context: OFFCHAIN_CONTEXT })) {
+          throw new Error("ML-DSA-44 key mismatch — secret key does not match public key.");
+        }
         resolveAndClose({
           approved: true,
           result: {
@@ -462,6 +590,9 @@ el("btn-approve").addEventListener("click", async () => {
         });
       } else {
         const kp = window.StellarSdk.Keypair.fromSecret(ownerSecret);
+        if (wallet.ownerPub && kp.publicKey() !== wallet.ownerPub) {
+          throw new Error("Signing key mismatch — refusing to sign message for a different account.");
+        }
         resolveAndClose({
           approved: true,
           result: {
@@ -475,8 +606,14 @@ el("btn-approve").addEventListener("click", async () => {
     }
   } catch (err) {
     okBtn.disabled = false;
-    errEl.textContent = err?.message || "Signing failed";
+    const msgText = err?.message || "Signing failed";
+    errEl.textContent = msgText;
     errEl.classList.remove("hidden");
+    const authCard = el("approve-auth-card");
+    if (authCard?.classList.contains("hidden")) {
+      el("approve-pass-wrap")?.classList.add("hidden");
+      authCard.classList.remove("hidden");
+    }
   }
 });
 
@@ -493,11 +630,35 @@ function bytesToB64(bytes) {
   return btoa(s);
 }
 
+function normalizeJsValue(v, depth = 0) {
+  if (depth > 12) return "[max depth]";
+  if (typeof v === "bigint") return v.toString();
+  if (v instanceof Uint8Array) return toHex(v);
+  if (ArrayBuffer.isView(v)) return toHex(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+  if (v instanceof Map) {
+    const out = {};
+    for (const [k, val] of v.entries()) out[String(k)] = normalizeJsValue(val, depth + 1);
+    return out;
+  }
+  if (v instanceof Set) {
+    return Array.from(v, (item) => normalizeJsValue(item, depth + 1));
+  }
+  if (Array.isArray(v)) return v.map((item) => normalizeJsValue(item, depth + 1));
+  if (v && typeof v === "object") {
+    const out = {};
+    for (const [k, val] of Object.entries(v)) out[k] = normalizeJsValue(val, depth + 1);
+    return out;
+  }
+  return v;
+}
+
+function safeStringify(val) {
+  return JSON.stringify(val, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
+}
+
 function safeScValToJs(scVal) {
   try {
-    const v = window.StellarSdk.scValToNative(scVal);
-    if (typeof v === "bigint") return v.toString();
-    return v;
+    return normalizeJsValue(window.StellarSdk.scValToNative(scVal));
   } catch {
     return "[complex ScVal]";
   }
@@ -531,7 +692,28 @@ function decodeInvocationNode(inv, depth = 0) {
   return node;
 }
 
-async function describeAuthEntry(entryB64) {
+async function fetchLatestRpcLedger() {
+  const rpcUrl = activeNet.rpcUrl || (activeNet.id === "mainnet" ? "https://mainnet.sorobanrpc.com" : "https://soroban-testnet.stellar.org");
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+  try {
+    const res = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }),
+      ...(ctrl ? { signal: ctrl.signal } : {}),
+    });
+    const data = await res.json();
+    const seq = Number(data?.result?.sequence || 0);
+    return Number.isFinite(seq) && seq > 0 ? seq : 0;
+  } catch {
+    return 0;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function describeAuthEntry(entryB64, opts = {}) {
   const out = { network: `${activeNet.label} (${activeNet.network})`, bytes: 0, parsed: false };
   if (!entryB64) return { ...out, error: "Empty auth entry preimage" };
   try {
@@ -565,6 +747,13 @@ async function describeAuthEntry(entryB64) {
     }
     out.nonce = auth.nonce()?.toString?.() || "";
     out.signatureExpirationLedger = auth.signatureExpirationLedger?.() || 0;
+    if (opts.fetchLedger && Number(out.signatureExpirationLedger) > 0) {
+      const latestLedger = await fetchLatestRpcLedger();
+      if (latestLedger > 0) {
+        out.latestLedger = latestLedger;
+        out.expirationDeltaLedgers = Number(out.signatureExpirationLedger) - latestLedger;
+      }
+    }
     const rootNode = decodeInvocationNode(auth.invocation?.(), 0);
     if (!rootNode) {
       return { ...out, error: "Auth entry missing root invocation" };
@@ -624,7 +813,7 @@ async function simulateSorobanPreview(decodedTx, txXdr, preview = null) {
   } catch (err) {
     st.textContent = "Simulation unavailable (RPC unreachable — inspect carefully)";
     st.className = "is-warn";
-    det.textContent = JSON.stringify({ calls, error: err?.message || "network error" }, null, 2);
+    det.textContent = safeStringify({ calls, error: err?.message || "network error" });
     if (preview) {
       renderRiskRadar({
         method: "signTransaction",
@@ -648,7 +837,7 @@ async function simulateSorobanPreview(decodedTx, txXdr, preview = null) {
     el("guard-status").className = "is-danger";
     el("btn-approve").disabled = true;
     el("btn-approve").textContent = "Simulation Failed";
-    det.textContent = JSON.stringify({ calls, error: msg }, null, 2);
+    det.textContent = safeStringify({ calls, error: msg });
     if (preview) {
       renderRiskRadar({
         method: "signTransaction",
@@ -662,19 +851,25 @@ async function simulateSorobanPreview(decodedTx, txXdr, preview = null) {
   }
 
   const balanceChanges = [];
+  const WATCHED_SAC_EVENTS = new Set(["transfer", "approve", "burn", "burn_from", "clawback"]);
   for (const evB64 of (sim.events || [])) {
     try {
       const diag = window.StellarSdk.xdr.DiagnosticEvent.fromXDR(evB64, "base64");
       const ev = diag.event();
       const body = ev.body().v0();
       const topics = (body.topics() || []).map(safeScValToJs);
-      if (topics[0] === "transfer" && topics.length >= 3) {
-        const amt = safeScValToJs(body.data());
+      const evName = String(topics[0] || "");
+      if (WATCHED_SAC_EVENTS.has(evName) && topics.length >= 2) {
+        const rawData = safeScValToJs(body.data());
+        // CAP-67 muxed transfer events wrap amount in { amount, to_muxed_id }.
+        const amt = rawData && typeof rawData === "object" && !Array.isArray(rawData) && rawData.amount !== undefined
+          ? rawData.amount
+          : rawData;
         balanceChanges.push({
-          event: "transfer",
-          from: String(topics[1]),
-          to: String(topics[2]),
-          amountRaw: String(amt),
+          event: evName,
+          from: String(topics[1] ?? ""),
+          to: String(topics[2] ?? ""),
+          amountRaw: safeStringify(amt),
         });
       }
     } catch { /* ignore non-SAC events */ }
@@ -684,19 +879,19 @@ async function simulateSorobanPreview(decodedTx, txXdr, preview = null) {
 
   st.textContent = `Simulation OK · minResourceFee: ${sim.minResourceFee || "0"} stroops`;
   st.className = "is-ok";
-  det.textContent = JSON.stringify({
+  det.textContent = safeStringify({
     rpc: rpcUrl,
     minResourceFee: sim.minResourceFee || "0",
     calls,
     projectedTransfers: balanceChanges,
-  }, null, 2);
+  });
   if (preview) {
     renderRiskRadar({
       method: "signTransaction",
       origin: pending.origin,
       network: activeNet.id,
       preview,
-      simResult: { projectedTransfers: balanceChanges, hasUnexpectedOutflow },
+      simResult: { projectedTransfers: balanceChanges, hasUnexpectedOutflow, latestLedger: sim.latestLedger || 0 },
     });
   }
   el("btn-approve").disabled = false;

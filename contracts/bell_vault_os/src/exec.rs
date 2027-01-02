@@ -7,7 +7,9 @@ use bell_vault_sdk::{
     CAP_EMERGENCY_FREEZE, CAP_EXEC_CALL, CAP_EXEC_TRANSFER, CAP_POST_EXEC_HOOK, CAP_PRE_EXEC_HOOK,
     CAP_RECOVERY, MAX_PENDING_ACTIONS, TTL_EXTEND_TO, TTL_THRESHOLD,
 };
-use soroban_sdk::{token, xdr::ToXdr, Address, Bytes, BytesN, Env, Symbol, TryFromVal, Val, Vec};
+use soroban_sdk::{
+    token, xdr::ToXdr, Address, Bytes, BytesN, Env, Map, Symbol, TryFromVal, Val, Vec,
+};
 
 use crate::storage::{
     auth_owner_or_pq, bump, enter_exec, exit_exec, find_module, has_pq, push_i128,
@@ -60,7 +62,10 @@ pub fn parse_sep41_action(
     let amt = args
         .get(amt_idx)
         .and_then(|v| i128::try_from_val(env, &v).ok())
-        .unwrap_or(0);
+        .unwrap_or_else(|| panic!("bad_sep41_amt"));
+    if amt < 0 {
+        panic!("bad_sep41_amt");
+    }
     Some((to, amt))
 }
 
@@ -360,6 +365,8 @@ pub fn execute_batch(env: &Env, execs: Vec<Execution>, sig_mldsa: Option<BytesN<
         }
     };
     let mut out = Vec::new(env);
+    let mut approved_cumulative: Map<Address, i128> = Map::new(env);
+    let s_approve = Symbol::new(env, "approve");
     for i in 0..execs.len() {
         let exec = execs.get(i).unwrap();
         if exec.target == me {
@@ -367,7 +374,12 @@ pub fn execute_batch(env: &Env, execs: Vec<Execution>, sig_mldsa: Option<BytesN<
         }
         let (tok_opt, to_opt, amt) = match parse_sep41_action(env, &exec.target, &exec.fn_name, &exec.args) {
             Some((to, a)) => {
-                check_sep41_reserve(env, &exec.target, a);
+                let prev_app = approved_cumulative.get(exec.target.clone()).unwrap_or(0);
+                let needed = prev_app.checked_add(a).unwrap_or_else(|| panic!("overflow"));
+                check_sep41_reserve(env, &exec.target, needed);
+                if exec.fn_name == s_approve && a > 0 {
+                    approved_cumulative.set(exec.target.clone(), needed);
+                }
                 (Some(exec.target.clone()), to, a.max(0))
             }
             None => (None, None, 0),
@@ -474,11 +486,18 @@ pub fn module_execute(env: &Env, module: Address, exec: Execution) -> Val {
 
 pub fn module_rotate_owner(env: &Env, module: Address, new_owner: Address) {
     module.require_auth();
+    if new_owner == env.current_contract_address() {
+        panic!("self_owner");
+    }
     let (_, m) = find_module(env, &module).unwrap_or_else(|| panic!("no_mod"));
     if !m.enabled || (m.granted_caps & CAP_RECOVERY) == 0 {
         panic!("no_cap");
     }
-    env.storage().instance().set(&DataKey::Owner, &new_owner);
+    let store = env.storage().instance();
+    store.set(&DataKey::Owner, &new_owner);
+    store.remove(&DataKey::PendingActions);
+    store.remove(&DataKey::PendingInstall);
+    store.remove(&DataKey::PendingUpgrade);
     bump(env);
 }
 
@@ -513,8 +532,11 @@ pub fn module_freeze(env: &Env, module: Address, reason_code: u32) {
     if !m.enabled || (m.granted_caps & CAP_EMERGENCY_FREEZE) == 0 {
         panic!("no_cap");
     }
-    env.storage().instance().set(&DataKey::Frozen, &true);
-    env.storage().instance().remove(&DataKey::PendingActions);
+    let store = env.storage().instance();
+    store.set(&DataKey::Frozen, &true);
+    store.remove(&DataKey::PendingActions);
+    store.remove(&DataKey::PendingInstall);
+    store.remove(&DataKey::PendingUpgrade);
     bump(env);
     VaultFrozen {
         frozen: true,
@@ -539,6 +561,20 @@ pub fn execute_pending(env: &Env, action_id: u64) {
         panic!("delay_wait");
     }
     let me = env.current_contract_address();
+    let owner = read_owner(env);
+    let (auth_tier, skip_mod) = if p.initiated_by == owner {
+        (AUTH_TIER_OWNER, None)
+    } else {
+        // VOS-01: Module-queued PendingActions execute at AUTH_TIER_MODULE and MUST abort if
+        // the initiating module was paused (set_module_enabled(false)), lost CAP_EXEC_TRANSFER,
+        // or was uninstalled (or if a rotated-out old owner initiated the action).
+        match find_module(env, &p.initiated_by) {
+            Some((_, m)) if m.enabled && (m.granted_caps & CAP_EXEC_TRANSFER) != 0 => {
+                (AUTH_TIER_MODULE, Some(&p.initiated_by))
+            }
+            _ => panic!("mod_disabled"),
+        }
+    };
     let post_action = ActionSummary {
         kind: ACTION_TRANSFER,
         target: p.token.clone(),
@@ -546,7 +582,7 @@ pub fn execute_pending(env: &Env, action_id: u64) {
         token: Some(p.token.clone()),
         recipient: Some(p.recipient.clone()),
         amount: p.amount,
-        auth_tier: AUTH_TIER_OWNER,
+        auth_tier,
     };
     // M-03: Re-evaluate pre_check hooks on execution (ignoring RequireDelay since the cooldown
     // already elapsed) so queued PendingActions cannot bypass rolling VelocityGuard caps.
@@ -554,6 +590,9 @@ pub fn execute_pending(env: &Env, action_id: u64) {
     for i in 0..mods.len() {
         let m = mods.get(i).unwrap();
         if !m.enabled || (m.granted_caps & CAP_PRE_EXEC_HOOK) == 0 {
+            continue;
+        }
+        if skip_mod == Some(&m.addr) {
             continue;
         }
         enter_exec(env);
@@ -574,7 +613,7 @@ pub fn execute_pending(env: &Env, action_id: u64) {
     enter_exec(env);
     token::TokenClient::new(env, &p.token).transfer(&me, &p.recipient, &p.amount);
     exit_exec(env);
-    run_post_hooks(env, None, &p.initiated_by, &post_action);
+    run_post_hooks(env, skip_mod, &p.initiated_by, &post_action);
     bump(env);
     ActionExecuted {
         id: p.id,

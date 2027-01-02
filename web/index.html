@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://mainnet.sorobanrpc.com https://horizon.stellar.org; object-src 'none'; base-uri 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bell Wallet v4.7.0 - The Guarded Stellar Wallet</title>
-  <meta name="description" content="Bell Wallet v4.7.0: Non-custodial Chrome Extension for Stellar. Pairs everyday Standard (G…) accounts with Quantum Vault (C…) ML-DSA-44 security, Vault Swap, Undo Send, Bell Legacy Claim Portal, and 0-Gas Passkey.">
+  <title>Bell Wallet v4.7.1 - The Guarded Stellar Wallet</title>
+  <meta name="description" content="Bell Wallet v4.7.1: Non-custodial Chrome Extension for Stellar. Pairs everyday Standard (G…) accounts with Quantum Vault (C…) ML-DSA-44 security, Vault Swap, Undo Send, Bell Legacy Claim Portal, and 0-Gas Passkey.">
   <meta name="theme-color" content="#06090f">
   <link rel="canonical" href="https://bell.astroteam.site/wallet/">
   <link rel="manifest" href="./manifest.webmanifest">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Bell Wallet">
-  <meta property="og:title" content="Bell Wallet v4.7.0 - The Guarded Stellar Wallet">
+  <meta property="og:title" content="Bell Wallet v4.7.1 - The Guarded Stellar Wallet">
   <meta property="og:description" content="Self-custodial Chrome Extension for Stellar pairing Standard (G...) accounts with Quantum Vault OS (C...) ML-DSA-44 security and 10 modular plugins.">
   <meta property="og:url" content="https://bell.astroteam.site/wallet/">
   <meta property="og:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Bell Wallet v4.7.0 - The Guarded Stellar Wallet">
+  <meta name="twitter:title" content="Bell Wallet v4.7.1 - The Guarded Stellar Wallet">
   <meta name="twitter:description" content="Standard (G...) speed paired with modular Quantum Vault OS (C...) ML-DSA-44 security on Stellar.">
   <meta name="twitter:image" content="https://bell.astroteam.site/wallet/assets/og-card.png">
   <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/inter-400.woff2" crossorigin>
@@ -24,8 +24,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="./tokens.css?v=4.7.0">
-  <link rel="stylesheet" href="./landing.css?v=4.7.0">
+  <link rel="stylesheet" href="./tokens.css?v=4.7.1">
+  <link rel="stylesheet" href="./landing.css?v=4.7.1">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -70,7 +70,7 @@
       <div class="wrap hero-inner">
         <div class="hero-kicker">
           <span class="live-dot" aria-hidden="true"></span>
-          <span data-i18n="hero_kicker">Bell Wallet v4.7.0: Modular Quantum Vault OS</span>
+          <span data-i18n="hero_kicker">Bell Wallet v4.7.1: Modular Quantum Vault OS</span>
         </div>
 
         <h1>
@@ -85,7 +85,11 @@
         <div class="hero-ctas">
           <a class="btn primary lg" href="https://chromewebstore.google.com/detail/bell-wallet-%E2%80%94-post-quantu/nbihnhhdkneabolflcnmnhfikfjccifj" target="_blank" rel="noopener noreferrer" data-ext-dl>
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.4M8.9 13.7L4.7 6.5M15.1 13.7l-4.2 7.2"/></svg>
-            <span data-i18n="cta_ext">Add to Chrome (v4.7.0)</span>
+            <span data-i18n="cta_ext">Add to Chrome (v4.7.1)</span>
+          </a>
+          <a class="btn secondary lg" href="./downloads/bell-wallet-extension-v4.7.1.zip" download>
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+            <span data-i18n="cta_ext_zip">Download ZIP (v4.7.1)</span>
           </a>
           <a class="btn secondary lg" href="./plugins/">
             <span data-i18n="cta_plugins">Explore Plugin Store</span>
@@ -110,7 +114,7 @@
           <span class="dot-sep" aria-hidden="true">/</span>
           <span id="hero-trust-id" class="mono">C…</span>
           <span class="dot-sep sep-wasm" aria-hidden="true">/</span>
-          <span class="trust-wasm">v4.7.0</span>
+          <span class="trust-wasm">v4.7.1</span>
         </a>
 
         <!-- Live 4-Stat Telemetry Strip -->
@@ -129,7 +133,7 @@
           </div>
           <div class="tel-item">
             <span class="tel-lbl" data-i18n="tel_4">Security Audit</span>
-            <div class="tel-val tabular"><span id="tel-x402">v4.7.0 (Hardened)</span><span class="tel-status is-ok">SEP-55</span></div>
+            <div class="tel-val tabular"><span id="tel-x402">v4.7.1 (Hardened)</span><span class="tel-status is-ok">SEP-55</span></div>
           </div>
         </div>
       </div>
@@ -151,7 +155,7 @@
               <div class="media-glow glow-cobalt" aria-hidden="true"></div>
               <picture>
                 <source type="image/webp" srcset="./assets/3d/extension-v470-showcase-480.webp 480w, ./assets/3d/extension-v470-showcase.webp 960w" sizes="(max-width: 768px) 92vw, 560px">
-                <img class="media-3d" src="./assets/3d/extension-v470-showcase.jpg" alt="Bell Wallet v4.7.0 Extension Home with Standard and Quantum Vault Modes" width="960" height="600" loading="lazy" decoding="async">
+                <img class="media-3d" src="./assets/3d/extension-v470-showcase.jpg" alt="Bell Wallet v4.7.1 Extension Home with Standard and Quantum Vault Modes" width="960" height="600" loading="lazy" decoding="async">
               </picture>
             </div>
           </div>
@@ -378,7 +382,7 @@
       <div class="wrap">
         <div class="dl-clean-card">
           <div class="dl-clean-left">
-            <span class="eyebrow" data-i18n="dl_tag">GET BELL WALLET v4.7.0</span>
+            <span class="eyebrow" data-i18n="dl_tag">GET BELL WALLET v4.7.1</span>
             <h2 data-i18n="dl_h2">Install the Extension in 30 seconds.</h2>
             <p class="sec-lead" data-i18n="dl_lead">Flagship Manifest V3 extension for Chrome, Brave, and Edge. Zero trackers, zero remote code, 100% self-custodial.</p>
             <ol class="dl-steps-clean">
@@ -438,7 +442,7 @@
     <div class="wrap foot-in">
       <div class="foot-brand">
         <img src="./assets/icon-32.png" alt="" width="20" height="20">
-        <span><strong>Bell Wallet v4.7.0</strong> - <span data-i18n="foot_tag">The Guarded Stellar Wallet</span></span>
+        <span><strong>Bell Wallet v4.7.1</strong> - <span data-i18n="foot_tag">The Guarded Stellar Wallet</span></span>
       </div>
       <div class="foot-links">
         <a href="./plugins/" data-i18n="nav_plugins">Plugins</a>
@@ -456,7 +460,7 @@
     </div>
   </footer>
 
-  <script type="module" src="./nav-drawer.js?v=4.7.0"></script>
-  <script type="module" src="./landing.js?v=4.7.0"></script>
+  <script type="module" src="./nav-drawer.js?v=4.7.1"></script>
+  <script type="module" src="./landing.js?v=4.7.1"></script>
 </body>
 </html>

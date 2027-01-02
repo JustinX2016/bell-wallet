@@ -79,6 +79,7 @@ function isPrivateOrReservedIp(ip) {
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
     if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
+    if (a === 192 && b === 88 && c === 99) return true;
     if (a === 198 && (b === 18 || b === 19)) return true;
     if (a === 198 && b === 51 && c === 100) return true;
     if (a === 203 && b === 0 && c === 113) return true;
@@ -92,8 +93,14 @@ function isPrivateOrReservedIp(ip) {
     // ::/128 (unspecified) and ::1/128 (loopback)
     const zeroFirst7 = h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0 && h[6] === 0;
     if (zeroFirst7 && (h[7] === 0 || h[7] === 1)) return true;
-    // ::ffff:0:0/96 (IPv4-mapped IPv6, covers both hex ::ffff:7f00:1 and dotted ::ffff:127.0.0.1)
-    if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0xffff) {
+    // ::ffff:0:0/96 (IPv4-mapped IPv6) and ::ffff:0:0:0/96 (SIIT IPv4-translated IPv6)
+    if (
+      h[0] === 0 &&
+      h[1] === 0 &&
+      h[2] === 0 &&
+      h[3] === 0 &&
+      ((h[4] === 0 && h[5] === 0xffff) || (h[4] === 0xffff && h[5] === 0))
+    ) {
       const embeddedV4 = `${h[6] >> 8}.${h[6] & 0xff}.${h[7] >> 8}.${h[7] & 0xff}`;
       return isPrivateOrReservedIp(embeddedV4);
     }
@@ -125,10 +132,20 @@ function isPrivateOrReservedIp(ip) {
   return true;
 }
 
-export async function assertSafePublicUrl(rawUrl, { allowPrivateHosts = false, requireHttps = false } = {}) {
+export async function assertSafePublicUrl(
+  rawUrl,
+  { allowPrivateHosts = false, requireHttps = false, skipDnsLookup = false, dnsLookup = dns.lookup } = {},
+) {
   const parsed = new URL(rawUrl);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error(`Unsupported URL protocol: ${parsed.protocol}`);
+    const err = new Error(`SSRF_BLOCK: Unsupported URL protocol: ${parsed.protocol}`);
+    err.code = "SSRF_BLOCK";
+    throw err;
+  }
+  if (parsed.username || parsed.password) {
+    const err = new Error("SSRF_BLOCK: refusing URL with embedded credentials");
+    err.code = "SSRF_BLOCK";
+    throw err;
   }
   if (requireHttps && parsed.protocol !== "https:") {
     const err = new Error(`SSRF_BLOCK: autoPay requires HTTPS (refusing insecure ${parsed.protocol})`);
@@ -136,8 +153,15 @@ export async function assertSafePublicUrl(rawUrl, { allowPrivateHosts = false, r
     throw err;
   }
   if (allowPrivateHosts) return parsed;
-  const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal") || host.endsWith(".local")) {
+  const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.+$/, "");
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".local") ||
+    host.endsWith(".home.arpa")
+  ) {
     const err = new Error(`SSRF_BLOCK: refusing private/local hostname "${host}"`);
     err.code = "SSRF_BLOCK";
     throw err;
@@ -150,12 +174,13 @@ export async function assertSafePublicUrl(rawUrl, { allowPrivateHosts = false, r
     }
     return parsed;
   }
-  const addrs = await dns.lookup(host, { all: true, verbatim: true }).catch((e) => {
+  if (skipDnsLookup) return parsed;
+  const addrs = await dnsLookup(host, { all: true, verbatim: true }).catch((e) => {
     const err = new Error(`SSRF_BLOCK: DNS lookup failed for "${host}": ${e?.message || e}`);
     err.code = "SSRF_BLOCK";
     throw err;
   });
-  if (!addrs.length || addrs.some((a) => isPrivateOrReservedIp(a.address))) {
+  if (!Array.isArray(addrs) || !addrs.length || addrs.some((a) => isPrivateOrReservedIp(a.address))) {
     const err = new Error(`SSRF_BLOCK: "${host}" resolves to a private/reserved IP address`);
     err.code = "SSRF_BLOCK";
     throw err;
@@ -541,7 +566,8 @@ export function evaluatePreflightChecks({
     }
 
     const refLedger = Number(currentLedger ?? vaultStatus?.ledger ?? 0);
-    const remaining = BigInt(subcard.remainingStroops ?? 0n);
+    const rawRemaining = BigInt(subcard.remainingStroops ?? 0n);
+    const remaining = rawRemaining > 0n ? rawRemaining : 0n;
     if (amt > remaining) {
       errors.push(
         `SUBCARD_BUDGET_EXCEEDED: Requested ${amt} stroops exceeds remaining Sub-Card budget (${remaining} stroops at ledger ${refLedger}).`,
@@ -775,11 +801,17 @@ export function createBellAgentClient(config, deps = {}) {
     const refLedger = latestLedger || Number(vaultStatus?.ledger || 0);
     const subcard = await getSubCard(config.agentPublicKey, refLedger);
     const assetSpentInfo = await readSubCardAssetSpent(config.agentPublicKey, assetIndex);
+    const subcardLimit = BigInt(subcard?.limitStroops || "0");
+    const rawAssetSpent = BigInt(assetSpentInfo.spentStroops || "0");
+    const clampedAssetSpent = rawAssetSpent > 0n ? rawAssetSpent : 0n;
+    const clampedAssetRemaining = subcardLimit > clampedAssetSpent ? subcardLimit - clampedAssetSpent : 0n;
     const effectiveSubcard = subcard && assetSpentInfo.source === "get_subcard_spent"
       ? {
           ...subcard,
-          spentStroops: assetSpentInfo.spentStroops,
-          remainingStroops: (BigInt(subcard.limitStroops || "0") - BigInt(assetSpentInfo.spentStroops)).toString(),
+          spentStroops: clampedAssetSpent.toString(),
+          spentDisplay: stroopsToDecimal(clampedAssetSpent),
+          remainingStroops: clampedAssetRemaining.toString(),
+          remainingDisplay: stroopsToDecimal(clampedAssetRemaining),
           assetSpentSource: assetSpentInfo.source,
         }
       : subcard;
@@ -928,11 +960,17 @@ export function createBellAgentClient(config, deps = {}) {
     dryRun = false,
     allowPrivateHosts = Boolean(config.allowPrivateHosts),
     allowInsecureHttp = Boolean(config.allowInsecureHttp),
+    expectedPayTo,
+    expectedAsset,
+    maxInvoiceStroops,
+    dnsLookup,
   }) {
-    const isMockFetch = fetchImpl !== globalThis.fetch;
+    const isMockFetch = fetchImpl !== globalThis.fetch && !dnsLookup;
     const parsedUrl = await assertSafePublicUrl(url, {
-      allowPrivateHosts: allowPrivateHosts || (isMockFetch && !String(url).includes("169.254.")),
+      allowPrivateHosts: Boolean(allowPrivateHosts),
       requireHttps: Boolean(autoPay) && !allowInsecureHttp,
+      skipDnsLookup: isMockFetch,
+      ...(dnsLookup ? { dnsLookup } : {}),
     });
     void parsedUrl;
 
@@ -1002,6 +1040,32 @@ export function createBellAgentClient(config, deps = {}) {
       throw err;
     }
 
+    if (expectedPayTo && invoice.payTo !== String(expectedPayTo).trim()) {
+      const err = new Error(
+        `INVOICE_MERCHANT_MISMATCH: Invoice payTo "${invoice.payTo}" does not match expected tool payTo "${expectedPayTo}". Refusing to pay.`,
+      );
+      err.code = "INVOICE_MERCHANT_MISMATCH";
+      throw err;
+    }
+    if (expectedAsset && invoice.asset.toUpperCase() !== String(expectedAsset).trim().toUpperCase()) {
+      const err = new Error(
+        `INVOICE_ASSET_MISMATCH: Invoice asset "${invoice.asset}" does not match expected tool asset "${expectedAsset}". Refusing to pay.`,
+      );
+      err.code = "INVOICE_ASSET_MISMATCH";
+      throw err;
+    }
+    if (
+      maxInvoiceStroops !== undefined &&
+      maxInvoiceStroops !== null &&
+      BigInt(invoice.amountStroops) > parsePositiveStroops(maxInvoiceStroops, "maxInvoiceStroops")
+    ) {
+      const err = new Error(
+        `INVOICE_PRICE_EXCEEDED: Invoice demands ${invoice.amountStroops} stroops, exceeding expected tool price ${maxInvoiceStroops} stroops. Refusing to pay.`,
+      );
+      err.code = "INVOICE_PRICE_EXCEEDED";
+      throw err;
+    }
+
     const payment = await paySubCard({
       merchant: invoice.payTo,
       asset: invoice.asset,
@@ -1034,15 +1098,26 @@ export function createBellAgentClient(config, deps = {}) {
 
     // H-01: Re-validate URL & DNS immediately before post-settlement retry (closes DNS rebinding window).
     await assertSafePublicUrl(url, {
-      allowPrivateHosts: allowPrivateHosts || (isMockFetch && !String(url).includes("169.254.")),
+      allowPrivateHosts: Boolean(allowPrivateHosts),
       requireHttps: Boolean(autoPay) && !allowInsecureHttp,
+      skipDnsLookup: isMockFetch,
+      ...(dnsLookup ? { dnsLookup } : {}),
     });
+
+    const cleanRetryHeaders = {};
+    for (const [hk, hv] of Object.entries(baseHeaders)) {
+      const lk = hk.toLowerCase();
+      if (lk === "x-payment-tx" || lk === "x-payment" || lk === "payment-signature" || lk === "x-payment-invoice") {
+        continue;
+      }
+      cleanRetryHeaders[hk] = hv;
+    }
 
     // Use a brand-new timeout signal after on-chain settlement, and block redirects so proof headers never leak.
     const second = await fetchImpl(url, {
       method: reqMethod,
       headers: {
-        ...baseHeaders,
+        ...cleanRetryHeaders,
         ...proofHeaders,
       },
       ...(reqBody !== undefined ? { body: reqBody } : {}),
@@ -1494,8 +1569,8 @@ export function extractEscrowOpenedFromTx(
 // ---------- Agent Trust Protocol (ATP) v2 Read Helpers ----------
 
 export async function readEscrowRecord(escrowId, { escrowContract = DEFAULT_ESCROW_ID, rpcUrl = DEFAULT_TESTNET_RPC, network = "testnet", server: injectedServer } = {}) {
-  const id = BigInt(escrowId);
-  if (id <= 0n) throw new Error("escrowId must be positive");
+  if (!CONTRACT_ID_RE.test(String(escrowContract || ""))) throw new Error("Invalid escrowContract ID");
+  const id = parsePositiveStroops(escrowId, "escrowId");
   const s = injectedServer || new rpc.Server(rpcUrl);
   const passphrase = network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET;
   const tx = new TransactionBuilder(new Account(DUMMY_READER_ACCOUNT, "0"), { fee: "100", networkPassphrase: passphrase })
@@ -1524,8 +1599,10 @@ export async function readEscrowRecord(escrowId, { escrowContract = DEFAULT_ESCR
 
 export async function readMerchantBond(merchant, tokenAddr, { escrowContract = DEFAULT_ESCROW_ID, rpcUrl = DEFAULT_TESTNET_RPC, network = "testnet", server: injectedServer } = {}) {
   if (!ADDRESS_RE.test(String(merchant || ""))) throw new Error("Invalid merchant address");
+  if (!CONTRACT_ID_RE.test(String(escrowContract || ""))) throw new Error("Invalid escrowContract ID");
   const passphrase = network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET;
   const tok = tokenAddr || Asset.native().contractId(passphrase);
+  if (!CONTRACT_ID_RE.test(String(tok || ""))) throw new Error("Invalid token contract ID");
   const s = injectedServer || new rpc.Server(rpcUrl);
   const tx = new TransactionBuilder(new Account(DUMMY_READER_ACCOUNT, "0"), { fee: "100", networkPassphrase: passphrase })
     .addOperation(new Contract(escrowContract).call("get_merchant_bond", Address.fromString(merchant).toScVal(), Address.fromString(tok).toScVal()))

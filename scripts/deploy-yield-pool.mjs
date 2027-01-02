@@ -125,7 +125,7 @@ async function main() {
   const netId = sha256(Buffer.from(PASSPHRASE, "utf8"));
   const setMsg = Buffer.concat([netId, Buffer.from(testWalletId, "utf8"), u32be(ACT_SET_YIELD), u64be(0n), Buffer.from(yieldPoolId, "utf8")]);
   const setSig = ml_dsa44.sign(setMsg, pq.secretKey, { context: CONTEXT });
-  const { hash: setHash } = await sendTx(owner, [wc.call("set_yield_adapter", scAddr(yieldPoolId), scBytes(setSig))], "set_yield_adapter_live");
+  const { hash: setHash } = await sendTx(owner, [wc.call("admin_exec", scU32(ACT_SET_YIELD), scBytes(Buffer.from(yieldPoolId, "utf8")), scBytes(setSig), xdr.ScVal.scvVoid())], "set_yield_adapter_live");
 
   const depAmt = 40_000_000n; // 4 XLM
   const depPayload = Buffer.concat([Buffer.from([ASSET_XLM]), i128be(depAmt)]);
@@ -133,7 +133,7 @@ async function main() {
   const depSig = ml_dsa44.sign(depMsg, pq.secretKey, { context: CONTEXT });
   const { hash: depHash } = await sendTx(owner, [wc.call("yield_deposit", scU32(ASSET_XLM), scI128(depAmt), scBytes(depSig))], "yield_deposit_4_xlm_live");
 
-  const { hash: recHash } = await sendTx(owner, [wc.call("yield_recall", scU32(ASSET_XLM), scI128(depAmt))], "yield_recall_4_xlm_live");
+  const { hash: recHash } = await sendTx(owner, [wc.call("yield_recall", scU32(ASSET_XLM), scI128(depAmt), xdr.ScVal.scvVoid())], "yield_recall_4_xlm_live");
 
   // Save yieldPoolId into deployments.json & web/config.js
   dep.version = "3.0.0";

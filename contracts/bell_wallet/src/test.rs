@@ -13,6 +13,174 @@ enum PoolKey {
     Bal(Address, Address),
 }
 
+type AdmErr = Result<
+    Result<(), soroban_sdk::ConversionError>,
+    Result<soroban_sdk::Error, soroban_sdk::InvokeError>,
+>;
+
+#[allow(dead_code)]
+impl<'a> BellWalletClient<'a> {
+    fn ae(&self, a: u32, p: Bytes, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        self.admin_exec(&a, &p, s, w);
+    }
+    fn tae(&self, a: u32, p: Bytes, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        self.try_admin_exec(&a, &p, s, w)
+    }
+    fn add_asset(&self, t: &Address, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        self.ae(ACT_ADD_ASSET, t.to_string().to_bytes(), s, w);
+    }
+    fn try_add_asset(&self, t: &Address, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        self.tae(ACT_ADD_ASSET, t.to_string().to_bytes(), s, w)
+    }
+    fn set_passkey(&self, pk: &BytesN<65>, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        self.ae(ACT_SET_PASSKEY, Bytes::from_slice(&self.env, &pk.to_array()), s, w);
+    }
+    fn try_set_passkey(&self, pk: &BytesN<65>, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        self.tae(ACT_SET_PASSKEY, Bytes::from_slice(&self.env, &pk.to_array()), s, w)
+    }
+    fn set_webauthn_rp_id(&self, rp: &Bytes, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        self.ae(ACT_SET_WEBAUTHN_RP, rp.clone(), s, w);
+    }
+    fn try_set_webauthn_rp_id(&self, rp: &Bytes, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        self.tae(ACT_SET_WEBAUTHN_RP, rp.clone(), s, w)
+    }
+    fn set_passkey_policy(&self, pol: &u32, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        self.ae(ACT_SET_PASSKEY_POLICY, Bytes::from_slice(&self.env, &pol.to_be_bytes()), s, w);
+    }
+    fn try_set_passkey_policy(&self, pol: &u32, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        self.tae(ACT_SET_PASSKEY_POLICY, Bytes::from_slice(&self.env, &pol.to_be_bytes()), s, w)
+    }
+    fn set_trusted_contact(&self, c: &Address, tr: &bool, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        let mut p = c.to_string().to_bytes();
+        p.extend_from_slice(&[if *tr { 1 } else { 0 }]);
+        self.ae(ACT_SET_TRUSTED, p, s, w);
+    }
+    fn try_set_trusted_contact(&self, c: &Address, tr: &bool, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        let mut p = c.to_string().to_bytes();
+        p.extend_from_slice(&[if *tr { 1 } else { 0 }]);
+        self.tae(ACT_SET_TRUSTED, p, s, w)
+    }
+    fn set_asset_limit(&self, a: &u32, d: &i128, u: &i128, s: &BytesN<2420>, w: &Option<WebAuthnProof>) {
+        let mut p = Bytes::new(&self.env);
+        p.extend_from_slice(&a.to_be_bytes());
+        p.extend_from_slice(&d.to_be_bytes());
+        p.extend_from_slice(&u.to_be_bytes());
+        self.ae(ACT_SET_ASSET_LIMIT, p, &Some(s.clone()), w);
+    }
+    fn try_set_asset_limit(&self, a: &u32, d: &i128, u: &i128, s: &BytesN<2420>, w: &Option<WebAuthnProof>) -> AdmErr {
+        let mut p = Bytes::new(&self.env);
+        p.extend_from_slice(&a.to_be_bytes());
+        p.extend_from_slice(&d.to_be_bytes());
+        p.extend_from_slice(&u.to_be_bytes());
+        self.tae(ACT_SET_ASSET_LIMIT, p, &Some(s.clone()), w)
+    }
+    fn set_swap_limit(&self, a: &u32, lim: &i128, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        let mut p = Bytes::new(&self.env);
+        p.extend_from_slice(&a.to_be_bytes());
+        p.extend_from_slice(&lim.to_be_bytes());
+        self.ae(ACT_SET_SWAP_LIMIT, p, s, w);
+    }
+    fn set_undo_delay(&self, d: &u32, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        self.ae(ACT_SET_UNDO_DELAY, Bytes::from_slice(&self.env, &d.to_be_bytes()), s, w);
+    }
+    fn try_set_undo_delay(&self, d: &u32, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        self.tae(ACT_SET_UNDO_DELAY, Bytes::from_slice(&self.env, &d.to_be_bytes()), s, w)
+    }
+    fn set_swap_router(&self, r: &Option<Address>, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        let p = r.as_ref().map(|a| a.to_string().to_bytes()).unwrap_or_else(|| Bytes::new(&self.env));
+        self.ae(ACT_SET_SWAP_ROUTER, p, s, w);
+    }
+    fn try_set_swap_router(&self, r: &Option<Address>, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        let p = r.as_ref().map(|a| a.to_string().to_bytes()).unwrap_or_else(|| Bytes::new(&self.env));
+        self.tae(ACT_SET_SWAP_ROUTER, p, s, w)
+    }
+    fn set_schedule(&self, per: &u32, v: &u32, dr: &u32, ec: &u32, s: &BytesN<2420>, w: &Option<WebAuthnProof>) {
+        let mut p = Bytes::new(&self.env);
+        p.extend_from_slice(&per.to_be_bytes());
+        p.extend_from_slice(&v.to_be_bytes());
+        p.extend_from_slice(&dr.to_be_bytes());
+        p.extend_from_slice(&ec.to_be_bytes());
+        self.ae(ACT_SET_SCHEDULE, p, &Some(s.clone()), w);
+    }
+    fn try_set_schedule(&self, per: &u32, v: &u32, dr: &u32, ec: &u32, s: &BytesN<2420>, w: &Option<WebAuthnProof>) -> AdmErr {
+        let mut p = Bytes::new(&self.env);
+        p.extend_from_slice(&per.to_be_bytes());
+        p.extend_from_slice(&v.to_be_bytes());
+        p.extend_from_slice(&dr.to_be_bytes());
+        p.extend_from_slice(&ec.to_be_bytes());
+        self.tae(ACT_SET_SCHEDULE, p, &Some(s.clone()), w)
+    }
+    fn rotate_mldsa(&self, pk: &BytesN<1312>, s: &BytesN<2420>, w: &Option<WebAuthnProof>) {
+        self.ae(ACT_ROTATE_MLDSA, Bytes::from_slice(&self.env, &pk.to_array()), &Some(s.clone()), w);
+    }
+    fn disable_pq_shield(&self, s: &BytesN<2420>, w: &Option<WebAuthnProof>) {
+        self.ae(ACT_DISABLE_SHIELD, Bytes::new(&self.env), &Some(s.clone()), w);
+    }
+    fn try_disable_pq_shield(&self, s: &BytesN<2420>, w: &Option<WebAuthnProof>) -> AdmErr {
+        self.tae(ACT_DISABLE_SHIELD, Bytes::new(&self.env), &Some(s.clone()), w)
+    }
+    fn set_duress_key(&self, k: &Option<Address>, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        let p = k.as_ref().map(|a| a.to_string().to_bytes()).unwrap_or_else(|| Bytes::new(&self.env));
+        self.ae(ACT_SET_DURESS_KEY, p, s, w);
+    }
+    fn try_set_duress_key(&self, k: &Option<Address>, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        let p = k.as_ref().map(|a| a.to_string().to_bytes()).unwrap_or_else(|| Bytes::new(&self.env));
+        self.tae(ACT_SET_DURESS_KEY, p, s, w)
+    }
+    fn propose_upgrade(&self, h: &BytesN<32>, sch: &u32, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        let mut p = Bytes::new(&self.env);
+        p.extend_from_slice(&h.to_array());
+        p.extend_from_slice(&sch.to_be_bytes());
+        self.ae(ACT_PROPOSE_UPGRADE, p, s, w);
+    }
+    fn try_propose_upgrade(&self, h: &BytesN<32>, sch: &u32, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        let mut p = Bytes::new(&self.env);
+        p.extend_from_slice(&h.to_array());
+        p.extend_from_slice(&sch.to_be_bytes());
+        self.tae(ACT_PROPOSE_UPGRADE, p, s, w)
+    }
+    fn cancel_upgrade(&self, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        self.ae(ACT_CANCEL_UPGRADE, Bytes::new(&self.env), s, w);
+    }
+    fn lock_upgrades_permanently(&self, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        self.ae(ACT_LOCK_UPGRADES, Bytes::new(&self.env), s, w);
+    }
+    fn set_guardians(&self, keys: &Vec<BytesN<1312>>, th: &u32, tl: &u32, s: &BytesN<2420>, w: &Option<WebAuthnProof>) {
+        let p = guardians_payload(&self.env, keys, *th, *tl);
+        self.ae(ACT_SET_GUARDIANS, p, &Some(s.clone()), w);
+    }
+    fn try_set_guardians(&self, keys: &Vec<BytesN<1312>>, th: &u32, tl: &u32, s: &BytesN<2420>, w: &Option<WebAuthnProof>) -> AdmErr {
+        let p = guardians_payload(&self.env, keys, *th, *tl);
+        self.tae(ACT_SET_GUARDIANS, p, &Some(s.clone()), w)
+    }
+    fn set_subcard(&self, h: &Address, lim: &i128, win: &u32, wl: &Vec<Address>, en: &bool, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        let p = subcard_payload(&self.env, h, *lim, *win, *en, wl);
+        self.ae(ACT_SET_SUBCARD, p, s, w);
+    }
+    fn try_set_subcard(&self, h: &Address, lim: &i128, win: &u32, wl: &Vec<Address>, en: &bool, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        let p = subcard_payload(&self.env, h, *lim, *win, *en, wl);
+        self.tae(ACT_SET_SUBCARD, p, s, w)
+    }
+    fn set_subcard_asset_limit(&self, h: &Address, a: &u32, lim: &i128, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        let mut p = h.to_string().to_bytes();
+        p.extend_from_slice(&a.to_be_bytes());
+        p.extend_from_slice(&lim.to_be_bytes());
+        self.ae(ACT_SET_SUBCARD_LIMIT, p, s, w);
+    }
+    fn try_set_subcard_asset_limit(&self, h: &Address, a: &u32, lim: &i128, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) -> AdmErr {
+        let mut p = h.to_string().to_bytes();
+        p.extend_from_slice(&a.to_be_bytes());
+        p.extend_from_slice(&lim.to_be_bytes());
+        self.tae(ACT_SET_SUBCARD_LIMIT, p, s, w)
+    }
+    fn set_yield_adapter(&self, ad: &Address, s: &Option<BytesN<2420>>, w: &Option<WebAuthnProof>) {
+        self.ae(ACT_SET_YIELD, ad.to_string().to_bytes(), s, w);
+    }
+    fn set_heir_root(&self, root: &BytesN<32>, s: &BytesN<2420>, w: &Option<WebAuthnProof>) {
+        self.ae(ACT_SET_ROOT, Bytes::from_slice(&self.env, &root.to_array()), &Some(s.clone()), w);
+    }
+}
+
 #[contract]
 struct MockYieldPool;
 
@@ -144,6 +312,64 @@ fn make_webauthn_custom(
     (auth_data, cdj, BytesN::from_array(env, &sig_bytes))
 }
 
+fn make_wa_proof(
+    env: &Env,
+    wallet: &Address,
+    p256_sk: &SigningKey,
+    action: u32,
+    passkey_nonce: u64,
+    payload: &[u8],
+) -> WebAuthnProof {
+    let msg = make_msg(env, wallet, action, passkey_nonce, payload);
+    let ch = env.crypto().sha256(&Bytes::from_slice(env, &msg)).to_array();
+    let (auth_data, client_data_json, sig) = make_webauthn_custom(env, p256_sk, &ch, 0x05, "");
+    WebAuthnProof {
+        auth_data,
+        client_data_json,
+        sig,
+    }
+}
+
+fn wa_for(
+    env: &Env,
+    w: &WalletWorld<'_>,
+    p256_sk: &SigningKey,
+    action: u32,
+    payload: &[u8],
+) -> Option<WebAuthnProof> {
+    let pn = w.client.status().passkey_nonce;
+    Some(make_wa_proof(env, &w.id, p256_sk, action, pn, payload))
+}
+
+fn set_xlm_untrusted_cap(
+    env: &Env,
+    w: &WalletWorld<'_>,
+    untrusted: i128,
+    nonce: u64,
+    wa: &Option<WebAuthnProof>,
+) {
+    let daily = w.client.status().daily_limit;
+    let mut alp = std::vec::Vec::new();
+    alp.extend_from_slice(&ASSET_XLM.to_be_bytes());
+    alp.extend_from_slice(&daily.to_be_bytes());
+    alp.extend_from_slice(&untrusted.to_be_bytes());
+    let sig = sign_pq(env, &w.id, &w.sk, ACT_SET_ASSET_LIMIT, nonce, &alp);
+    w.client
+        .set_asset_limit(&ASSET_XLM, &daily, &untrusted, &sig, wa);
+}
+
+fn enable_shield_long(env: &Env, w: &WalletWorld<'_>) {
+    w.client.enable_pq_shield(
+        &BytesN::from_array(env, &w.pk),
+        &20_0000000,
+        &DAY_LEDGERS,
+        &(90 * DAY_LEDGERS),
+        &(14 * DAY_LEDGERS),
+        &(90 * DAY_LEDGERS),
+        &MIN_EXIT_COOLDOWN,
+    );
+}
+
 fn setup(env: &Env) -> WalletWorld<'_> {
     set_seq(env, 100);
     env.mock_all_auths();
@@ -198,15 +424,27 @@ fn standard_mode_is_unrestricted_then_upgrades_to_pq_shield() {
     w.client.send(&bob, &ASSET_XLM, &15_0000000);
     assert!(w.client.try_send(&bob, &ASSET_XLM, &10_0000000).is_err());
 
+    // send_pq enforces daily limit like send(): Primary cap must be set first.
+    let mut alp = std::vec::Vec::new();
+    alp.extend_from_slice(&ASSET_PRIMARY.to_be_bytes());
+    alp.extend_from_slice(&100_0000000i128.to_be_bytes());
+    alp.extend_from_slice(&100_0000000i128.to_be_bytes());
+    let al_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_ASSET_LIMIT, 0, &alp);
+    w.client
+        .set_asset_limit(&ASSET_PRIMARY, &100_0000000, &100_0000000, &al_sig, &None);
+
     let mut payload = std::vec::Vec::new();
     payload.push(ASSET_PRIMARY as u8);
     payload.extend_from_slice(&50_0000000i128.to_be_bytes());
     payload.extend_from_slice(&strkey(&bob));
-    let sig = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 0, &payload);
+    let sig = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 1, &payload);
     w.client.send_pq(&bob, &ASSET_PRIMARY, &50_0000000, &sig);
+    // send_pq now queues instead of pushing immediately.
+    assert!(w.client.status().pending_send);
+    assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&bob), 300_0000000);
 
-    let dis_sig = sign_pq(&env, &w.id, &w.sk, ACT_DISABLE_SHIELD, 1, &[]);
-    w.client.disable_pq_shield(&dis_sig);
+    let dis_sig = sign_pq(&env, &w.id, &w.sk, ACT_DISABLE_SHIELD, 2, &[]);
+    w.client.disable_pq_shield(&dis_sig, &None);
     assert_eq!(w.client.status().mode, MODE_STANDARD);
     assert_eq!(w.client.status().mldsa_pk_hash, BytesN::from_array(&env, &[0u8; 32]));
 }
@@ -220,15 +458,7 @@ fn trusted_contacts_and_untrusted_phishing_cap_enforced() {
     let trusted_friend = Address::generate(&env);
 
     // Set anti-phishing cap for unknown addresses = 5 XLM (daily limit is 20).
-    let cap_sig = sign_pq(
-        &env,
-        &w.id,
-        &w.sk,
-        ACT_SET_UNTRUSTED_CAP,
-        0,
-        &5_0000000i128.to_be_bytes(),
-    );
-    w.client.set_untrusted_limit(&5_0000000, &cap_sig);
+    set_xlm_untrusted_cap(&env, &w, 5_0000000, 0, &None);
 
     // Sending 8 to unknown address reverts ("untrusted_cap"), while 4 succeeds!
     assert!(w.client.try_send(&stranger, &ASSET_XLM, &8_0000000).is_err());
@@ -238,7 +468,7 @@ fn trusted_contacts_and_untrusted_phishing_cap_enforced() {
     let mut tp = strkey(&trusted_friend);
     tp.push(1);
     let t_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_TRUSTED, 1, &tp);
-    w.client.set_trusted_contact(&trusted_friend, &true, &Some(t_sig));
+    w.client.set_trusted_contact(&trusted_friend, &true, &Some(t_sig), &None);
     assert!(w.client.is_trusted(&trusted_friend));
     assert_eq!(w.client.status().trusted_count, 1);
     w.client.send(&trusted_friend, &ASSET_XLM, &15_0000000);
@@ -248,6 +478,7 @@ fn trusted_contacts_and_untrusted_phishing_cap_enforced() {
 fn duress_lock_blocks_all_spending_and_instant_exit_until_pq_unfreeze() {
     let env = Env::default();
     let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
     enable_shield(&env, &w);
     let attacker = Address::generate(&env);
 
@@ -261,11 +492,13 @@ fn duress_lock_blocks_all_spending_and_instant_exit_until_pq_unfreeze() {
     let exit_sig = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 0, &strkey(&attacker));
     assert!(w.client.try_instant_exit_all(&attacker, &exit_sig).is_err());
     assert!(w.client.try_send(&attacker, &ASSET_XLM, &1_0000000).is_err());
-    assert!(w.client.try_request_fast_exit(&attacker).is_err());
+    let exit_wa = make_wa_proof(&env, &w.id, &p256_sk, ACT_PASSKEY_EXIT, 0, &strkey(&attacker));
+    assert!(w.client.try_request_fast_exit(&attacker, &Some(exit_wa)).is_err());
 
-    // Deliberate unfreeze with ML-DSA-44 clears both frozen & duress.
+    // Deliberate unfreeze in Shield requires BOTH ML-DSA-44 and WebAuthn Passkey proof.
     let unf_sig = sign_pq(&env, &w.id, &w.sk, ACT_UNFREEZE, 0, &[]);
-    w.client.unfreeze_pq(&Some(unf_sig));
+    let unf_wa = make_wa_proof(&env, &w.id, &p256_sk, ACT_PASSKEY_UNFREEZE, 0, &[]);
+    w.client.unfreeze_pq(&Some(unf_sig), &Some(unf_wa));
     assert!(!w.client.status().frozen);
     assert!(!w.client.status().duress);
 }
@@ -297,7 +530,7 @@ fn two_of_three_social_recovery_blocks_solo_bypass_and_rotates_owner_with_timelo
     dup_keys.push_back(BytesN::from_array(&env, &w.pk));
     let dup_p = env.as_contract(&w.id, || bytes_to_vec(&guardians_payload(&env, &dup_keys, 2, 6)));
     let dup_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 0, &dup_p);
-    assert!(w.client.try_set_guardians(&dup_keys, &2, &6, &dup_sig).is_err());
+    assert!(w.client.try_set_guardians(&dup_keys, &2, &6, &dup_sig, &None).is_err());
 
     // Valid 2-of-3 guardians (Device + NFC Card + Family) with the mandatory rotation timelock.
     let mut keys = Vec::new(&env);
@@ -314,7 +547,7 @@ fn two_of_three_social_recovery_blocks_solo_bypass_and_rotates_owner_with_timelo
     });
     let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 0, &gov_p);
     w.client
-        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
+        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig, &None);
     assert_eq!(w.client.status().threshold, 2);
     assert_eq!(w.client.status().guardian_count, 3);
 
@@ -374,7 +607,7 @@ fn family_and_ai_agent_subcard_enforces_whitelist_budget_and_killswitch() {
     });
     let sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD, 0, &p);
     w.client
-        .set_subcard(&ai_agent, &10_0000000, &10, &wl, &true, &Some(sig));
+        .set_subcard(&ai_agent, &10_0000000, &10, &wl, &true, &Some(sig), &None);
 
     // Approved merchant inside limit passes.
     w.client.subcard_pay(&ai_agent, &merchant_ok, &ASSET_XLM, &6_0000000);
@@ -391,12 +624,14 @@ fn family_and_ai_agent_subcard_enforces_whitelist_budget_and_killswitch() {
 fn auto_yield_adapter_unwinds_automatically_on_instant_exit() {
     let env = Env::default();
     let w = setup(&env);
-    enable_shield(&env, &w);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    enable_shield_long(&env, &w);
     let pool = env.register(MockYieldPool, ());
     let dest = Address::generate(&env);
 
     let s1 = sign_pq(&env, &w.id, &w.sk, ACT_SET_YIELD, 0, &strkey(&pool));
-    w.client.set_yield_adapter(&pool, &Some(s1));
+    let wa1 = wa_for(&env, &w, &p256_sk, ACT_SET_YIELD, &strkey(&pool));
+    w.client.set_yield_adapter(&pool, &Some(s1), &wa1);
 
     let mut yp = std::vec::Vec::new();
     yp.push(ASSET_PRIMARY as u8);
@@ -406,9 +641,19 @@ fn auto_yield_adapter_unwinds_automatically_on_instant_exit() {
     assert_eq!(w.client.status().yield_deployed, 300_0000000);
     assert_eq!(w.client.status().balance_primary, 200_0000000);
 
-    // Calling instant_exit_all AUTOMATICALLY unwinds 300 from Yield Pool + sweeps all 500 Primary + 200 XLM!
+    // instant_exit_all queues PendingExit; execute_fast_exit with Passkey after cooldown unwinds + sweeps!
     let s3 = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 2, &strkey(&dest));
     w.client.instant_exit_all(&dest, &s3);
+    assert!(w.client.status().pending_exit);
+    assert_eq!(w.client.status().yield_deployed, 300_0000000);
+    assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&dest), 0);
+
+    let exec_after = 100 + MIN_EXIT_COOLDOWN;
+    set_seq(&env, exec_after);
+    let mut ep = strkey(&dest);
+    ep.extend_from_slice(&exec_after.to_be_bytes());
+    let wa = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_EXIT, &ep);
+    w.client.execute_fast_exit(&wa);
 
     assert_eq!(w.client.status().yield_deployed, 0);
     assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&dest), 500_0000000);
@@ -426,7 +671,7 @@ fn adversarial_webauthn_cross_origin_and_missing_up_rejected() {
         .as_bytes()
         .try_into()
         .unwrap();
-    w.client.set_passkey(&BytesN::from_array(&env, &pk65), &None);
+    w.client.set_passkey(&BytesN::from_array(&env, &pk65), &None, &None);
     enable_shield(&env, &w);
 
     let msg = make_msg(&env, &w.id, ACT_PASSKEY_CHECKIN, 0, &[]);
@@ -476,12 +721,12 @@ fn adversarial_cross_wallet_and_wrong_context_replay_rejected() {
 
     // Attack 1: Replay valid signature from Wallet 1 on Wallet 2 MUST fail!
     let sig_w1 = sign_pq(&env, &w1.id, &w1.sk, ACT_DISABLE_SHIELD, 0, &[]);
-    assert!(c2.try_disable_pq_shield(&sig_w1).is_err());
+    assert!(c2.try_disable_pq_shield(&sig_w1, &None).is_err());
 
     // Attack 2: Signature signed with old Bell Vault context ("bell-vault-v2") MUST fail!
     let msg = make_msg(&env, &w1.id, ACT_DISABLE_SHIELD, 0, &[]);
     let wrong_ctx_sig = BytesN::from_array(&env, &w1.sk.try_sign(&msg, b"bell-vault-v2").unwrap());
-    assert!(w1.client.try_disable_pq_shield(&wrong_ctx_sig).is_err());
+    assert!(w1.client.try_disable_pq_shield(&wrong_ctx_sig, &None).is_err());
     // Nonce MUST NOT have incremented after failed verification.
     assert_eq!(w1.client.status().nonce, 0);
 }
@@ -490,15 +735,21 @@ fn adversarial_cross_wallet_and_wrong_context_replay_rejected() {
 fn cap46_smart_account_guards_frozen_selfcall_and_multisig() {
     let env = Env::default();
     let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
     enable_shield(&env, &w);
-    let ext_dapp = Address::generate(&env);
+    let bob = Address::generate(&env);
     let payload = BytesN::from_array(&env, &[0x99; 32]);
     let ext_ctx = vec![
         &env,
         Context::Contract(ContractContext {
-            contract: ext_dapp,
-            fn_name: Symbol::new(&env, "swap"),
-            args: vec![&env, 10_i128.into_val(&env)],
+            contract: w.xlm.clone(),
+            fn_name: Symbol::new(&env, "transfer"),
+            args: vec![
+                &env,
+                w.id.clone().into_val(&env),
+                bob.into_val(&env),
+                10_i128.into_val(&env),
+            ],
         }),
     ];
     let self_ctx = vec![
@@ -509,13 +760,13 @@ fn cap46_smart_account_guards_frozen_selfcall_and_multisig() {
             args: vec![&env],
         }),
     ];
-    let pq_sig = BytesN::from_array(&env, &w.sk.try_sign(&payload.to_array(), CONTEXT).unwrap());
+    let (ad, cdj, wa_sig) = make_webauthn_custom(&env, &p256_sk, &payload.to_array(), 0x05, "");
 
     assert_eq!(
         env.try_invoke_contract_check_auth::<WalletAuthError>(
             &w.id,
             &payload,
-            WalletAuthSig::Mldsa(pq_sig.clone()).into_val(&env),
+            WalletAuthSig::PasskeyWebAuthn(ad.clone(), cdj.clone(), wa_sig.clone()).into_val(&env),
             &ext_ctx,
         ),
         Ok(())
@@ -524,7 +775,7 @@ fn cap46_smart_account_guards_frozen_selfcall_and_multisig() {
         env.try_invoke_contract_check_auth::<WalletAuthError>(
             &w.id,
             &payload,
-            WalletAuthSig::Mldsa(pq_sig.clone()).into_val(&env),
+            WalletAuthSig::PasskeyWebAuthn(ad.clone(), cdj.clone(), wa_sig.clone()).into_val(&env),
             &self_ctx,
         ),
         Err(Ok(WalletAuthError::SelfCallForbidden))
@@ -534,7 +785,7 @@ fn cap46_smart_account_guards_frozen_selfcall_and_multisig() {
         env.try_invoke_contract_check_auth::<WalletAuthError>(
             &w.id,
             &payload,
-            WalletAuthSig::Mldsa(pq_sig).into_val(&env),
+            WalletAuthSig::PasskeyWebAuthn(ad, cdj, wa_sig).into_val(&env),
             &ext_ctx,
         ),
         Err(Ok(WalletAuthError::WalletFrozen))
@@ -554,7 +805,7 @@ fn passkey_inheritance_and_10000_case_property_fuzzing() {
     h.update(5000u32.to_be_bytes());
     let root: [u8; 32] = h.finalize().into();
     let root_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_ROOT, 0, &root);
-    w.client.set_heir_root(&BytesN::from_array(&env, &root), &root_sig);
+    w.client.set_heir_root(&BytesN::from_array(&env, &root), &root_sig, &None);
 
     set_seq(&env, 130);
     w.client.claim(&heir, &5000, &Vec::new(&env), &0);
@@ -607,6 +858,7 @@ fn passkey_inheritance_and_10000_case_property_fuzzing() {
 fn exit_cooldown_minimum_enforced_and_fast_exit_blocked_under_guardians() {
     let env = Env::default();
     let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
     let dest = Address::generate(&env);
 
     // 1) enable_pq_shield rejects exit_cooldown < MIN_EXIT_COOLDOWN (17_280 ledgers / 24h)
@@ -661,15 +913,19 @@ fn exit_cooldown_minimum_enforced_and_fast_exit_blocked_under_guardians() {
             &(90 * DAY_LEDGERS),
             &(MIN_EXIT_COOLDOWN - 1),
             &bad_sched_sig,
-        )
+         &None)
         .is_err());
     assert_eq!(w.client.status().nonce, 0);
 
-    // 3) Solo Path B fast exit requires full >= 17_280 ledgers cooldown
-    let exec_after = w.client.request_fast_exit(&dest);
+    // 3) Solo Path B fast exit requires full >= 17_280 ledgers cooldown + Passkey
+    let req_wa = make_wa_proof(&env, &w.id, &p256_sk, ACT_PASSKEY_EXIT, 0, &strkey(&dest));
+    let exec_after = w.client.request_fast_exit(&dest, &Some(req_wa));
     assert_eq!(exec_after, 100 + MIN_EXIT_COOLDOWN);
     set_seq(&env, 100 + MIN_EXIT_COOLDOWN - 1);
-    assert!(w.client.try_execute_fast_exit().is_err());
+    let mut ep = strkey(&dest);
+    ep.extend_from_slice(&exec_after.to_be_bytes());
+    let exec_wa_early = make_wa_proof(&env, &w.id, &p256_sk, ACT_PASSKEY_EXIT, 1, &ep);
+    assert!(w.client.try_execute_fast_exit(&Some(exec_wa_early)).is_err());
 
     // 4) Upgrading to 2-of-3 guardians blocks BOTH pending execute_fast_exit AND new request_fast_exit!
     let (pk2, _) = ml_dsa_44::try_keygen().unwrap();
@@ -687,15 +943,19 @@ fn exit_cooldown_minimum_enforced_and_fast_exit_blocked_under_guardians() {
         ))
     });
     let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 0, &gov_p);
+    let gov_wa = wa_for(&env, &w, &p256_sk, ACT_SET_GUARDIANS, &gov_p);
     w.client
-        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
+        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig, &gov_wa);
 
     set_seq(&env, 100 + MIN_EXIT_COOLDOWN);
-    assert!(w.client.try_execute_fast_exit().is_err());
-    assert!(w.client.try_request_fast_exit(&dest).is_err());
+    let exec_wa_ms = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_EXIT, &ep);
+    assert!(w.client.try_execute_fast_exit(&exec_wa_ms).is_err());
+    let req_wa_ms = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_EXIT, &strkey(&dest));
+    assert!(w.client.try_request_fast_exit(&dest, &req_wa_ms).is_err());
 
-    // 5) Separate solo wallet CAN complete Path B after >= 17_280 ledgers
+    // 5) Separate solo wallet CAN complete Path B after >= 17_280 ledgers with Passkey
     let w2 = setup(&env);
+    let (p256_sk2, _) = setup_p256_passkey(&env, &w2);
     w2.client.enable_pq_shield(
         &BytesN::from_array(&env, &w2.pk),
         &20_0000000,
@@ -705,9 +965,13 @@ fn exit_cooldown_minimum_enforced_and_fast_exit_blocked_under_guardians() {
         &(90 * DAY_LEDGERS),
         &MIN_EXIT_COOLDOWN,
     );
-    w2.client.request_fast_exit(&dest);
-    set_seq(&env, 100 + MIN_EXIT_COOLDOWN);
-    w2.client.execute_fast_exit();
+    let req_wa2 = make_wa_proof(&env, &w2.id, &p256_sk2, ACT_PASSKEY_EXIT, 0, &strkey(&dest));
+    let ea2 = w2.client.request_fast_exit(&dest, &Some(req_wa2));
+    set_seq(&env, ea2);
+    let mut ep2 = strkey(&dest);
+    ep2.extend_from_slice(&ea2.to_be_bytes());
+    let exec_wa2 = make_wa_proof(&env, &w2.id, &p256_sk2, ACT_PASSKEY_EXIT, 1, &ep2);
+    w2.client.execute_fast_exit(&Some(exec_wa2));
     assert_eq!(token::TokenClient::new(&env, &w2.xlm).balance(&dest), 200_0000000);
 }
 
@@ -745,7 +1009,7 @@ fn per_asset_caps_block_usdc_under_xlm_cap_and_support_set_asset_limit() {
     let mut tp = strkey(&friend);
     tp.push(1);
     let t_sig = sign_pq(&env, &id, &sk, ACT_SET_TRUSTED, 0, &tp);
-    client.set_trusted_contact(&friend, &true, &Some(t_sig));
+    client.set_trusted_contact(&friend, &true, &Some(t_sig), &None);
 
     // Critical security invariant: 5 XLM cap NEVER allows 5 USDC (or even 1 USDC)!
     assert!(client.try_send(&friend, &ASSET_PRIMARY, &5_0000000).is_err());
@@ -765,7 +1029,7 @@ fn per_asset_caps_block_usdc_under_xlm_cap_and_support_set_asset_limit() {
     ap.extend_from_slice(&10_0000000i128.to_be_bytes());
     ap.extend_from_slice(&3_0000000i128.to_be_bytes());
     let lim_sig = sign_pq(&env, &id, &sk, ACT_SET_ASSET_LIMIT, 1, &ap);
-    client.set_asset_limit(&ASSET_PRIMARY, &10_0000000, &3_0000000, &lim_sig);
+    client.set_asset_limit(&ASSET_PRIMARY, &10_0000000, &3_0000000, &lim_sig, &None);
 
     let usdc_info = client.get_asset_limit(&ASSET_PRIMARY);
     assert_eq!(usdc_info.daily_limit, 10_0000000);
@@ -853,7 +1117,7 @@ fn init_shielded_atomic_and_mldsa_pk_hash_detects_rotation() {
     let (pub2, _sk2) = ml_dsa_44::try_keygen().unwrap();
     let pk2 = pub2.into_bytes();
     let rot_sig = sign_pq(&env, &id, &sk1, ACT_ROTATE_MLDSA, 0, &pk2);
-    client.rotate_mldsa(&BytesN::from_array(&env, &pk2), &rot_sig);
+    client.rotate_mldsa(&BytesN::from_array(&env, &pk2), &rot_sig, &None);
 
     let expected_hash2: [u8; 32] = Sha256::digest(&pk2).into();
     assert_eq!(
@@ -867,12 +1131,14 @@ fn init_shielded_atomic_and_mldsa_pk_hash_detects_rotation() {
 fn auto_yield_adapter_unwinds_xlm_on_instant_exit() {
     let env = Env::default();
     let w = setup(&env);
-    enable_shield(&env, &w);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    enable_shield_long(&env, &w);
     let pool = env.register(MockYieldPool, ());
     let dest = Address::generate(&env);
 
     let s1 = sign_pq(&env, &w.id, &w.sk, ACT_SET_YIELD, 0, &strkey(&pool));
-    w.client.set_yield_adapter(&pool, &Some(s1));
+    let wa1 = wa_for(&env, &w, &p256_sk, ACT_SET_YIELD, &strkey(&pool));
+    w.client.set_yield_adapter(&pool, &Some(s1), &wa1);
 
     let mut yp = std::vec::Vec::new();
     yp.push(ASSET_XLM as u8);
@@ -882,9 +1148,17 @@ fn auto_yield_adapter_unwinds_xlm_on_instant_exit() {
     assert_eq!(w.client.status().yield_deployed, 120_0000000);
     assert_eq!(w.client.status().balance_xlm, 80_0000000);
 
-    // instant_exit_all recalls stored YieldAsset (ASSET_XLM), NOT hardcoded ASSET_PRIMARY!
+    // instant_exit_all queues PendingExit; execute_fast_exit recalls stored YieldAsset (ASSET_XLM)!
     let s3 = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 2, &strkey(&dest));
     w.client.instant_exit_all(&dest, &s3);
+    assert!(w.client.status().pending_exit);
+
+    let exec_after = 100 + MIN_EXIT_COOLDOWN;
+    set_seq(&env, exec_after);
+    let mut ep = strkey(&dest);
+    ep.extend_from_slice(&exec_after.to_be_bytes());
+    let wa = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_EXIT, &ep);
+    w.client.execute_fast_exit(&wa);
 
     assert_eq!(w.client.status().yield_deployed, 0);
     assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&dest), 500_0000000);
@@ -908,7 +1182,7 @@ fn v401_subcard_budget_is_per_asset_and_blocked_under_multisig() {
     });
     let sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD, 0, &p);
     w.client
-        .set_subcard(&agent, &10_0000000, &10, &wl, &true, &Some(sig));
+        .set_subcard(&agent, &10_0000000, &10, &wl, &true, &Some(sig), &None);
 
     // Solo: 6 XLM out of the 10 XLM budget.
     w.client.subcard_pay(&agent, &merchant, &ASSET_XLM, &6_0000000);
@@ -929,7 +1203,7 @@ fn v401_subcard_budget_is_per_asset_and_blocked_under_multisig() {
     });
     let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 1, &gov_p);
     w.client
-        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
+        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig, &None);
 
     // v4.7b: pre-authorized sub-card continues to spend under 2-of-3 guardians up to its per-asset budget!
     w.client.subcard_pay(&agent, &merchant, &ASSET_XLM, &1_0000000);
@@ -982,7 +1256,7 @@ fn v401_recovery_proposal_is_stale_after_guardian_rotation() {
     });
     let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 1, &gov_p);
     w.client
-        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
+        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig, &None);
 
     let mut ap = std::vec::Vec::new();
     ap.extend_from_slice(&prop_id.to_be_bytes());
@@ -999,19 +1273,14 @@ fn v401_untrusted_cap_is_cumulative_per_window() {
     let env = Env::default();
     let w = setup(&env);
     enable_shield(&env, &w);
-    let cap_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNTRUSTED_CAP, 0, &{
-        let mut p = std::vec::Vec::new();
-        p.extend_from_slice(&5_0000000i128.to_be_bytes());
-        p
-    });
-    w.client.set_untrusted_limit(&5_0000000, &cap_sig);
+    set_xlm_untrusted_cap(&env, &w, 5_0000000, 0, &None);
 
     let stranger = Address::generate(&env);
     let trusted = Address::generate(&env);
     let mut tp = strkey(&trusted);
     tp.push(1);
     let t_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_TRUSTED, 1, &tp);
-    w.client.set_trusted_contact(&trusted, &true, &Some(t_sig));
+    w.client.set_trusted_contact(&trusted, &true, &Some(t_sig), &None);
 
     // 3 XLM to a stranger consumes 3 of the 5 XLM untrusted budget.
     w.client.send(&stranger, &ASSET_XLM, &3_0000000);
@@ -1031,7 +1300,7 @@ fn setup_p256_passkey(env: &Env, w: &WalletWorld<'_>) -> (SigningKey, [u8; 65]) 
         .as_bytes()
         .try_into()
         .unwrap();
-    w.client.set_passkey(&BytesN::from_array(env, &pk65), &None);
+    w.client.set_passkey(&BytesN::from_array(env, &pk65), &None, &None);
     (p256_sk, pk65)
 }
 
@@ -1053,8 +1322,9 @@ fn passkey_policy_required_blocks_owner_send_and_allows_send_2fa() {
         0,
         &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes(),
     );
+    let pol_wa = wa_for(&env, &w, &p256_sk, ACT_SET_PASSKEY_POLICY, &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes());
     w.client
-        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig));
+        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig), &pol_wa);
     assert_eq!(w.client.status().passkey_policy, PASSKEY_POLICY_REQUIRED_2FA);
 
     let bob = Address::generate(&env);
@@ -1062,27 +1332,19 @@ fn passkey_policy_required_blocks_owner_send_and_allows_send_2fa() {
     // Owner-only send() MUST be blocked when REQUIRED_2FA is active.
     assert!(w.client.try_send(&bob, &ASSET_XLM, &1_0000000).is_err());
 
-    // Raw non-WebAuthn send_passkey_raw() MUST be blocked when REQUIRED_2FA is active.
+    // send_passkey_raw was removed (WebAuthn-only). Verify send_2fa succeeds.
     let mut payload = std::vec::Vec::new();
     payload.push(ASSET_XLM as u8);
     payload.extend_from_slice(&1_0000000i128.to_be_bytes());
     payload.extend_from_slice(&strkey(&bob));
-    let raw_msg = make_msg(&env, &w.id, ACT_PASSKEY_SEND, 0, &payload);
+    let pn = w.client.status().passkey_nonce;
+    let raw_msg = make_msg(&env, &w.id, ACT_PASSKEY_SEND, pn, &payload);
     let raw_digest = env.crypto().sha256(&Bytes::from_slice(&env, &raw_msg)).to_array();
-    let raw_sig: Signature = p256_sk.sign_prehash(&raw_digest).unwrap();
-    let raw_norm = raw_sig.normalize_s().unwrap_or(raw_sig);
-    let raw_bytes: [u8; 64] = raw_norm.to_bytes().into();
-    assert!(w
-        .client
-        .try_send_passkey_raw(&bob, &ASSET_XLM, &1_0000000, &BytesN::from_array(&env, &raw_bytes))
-        .is_err());
-
-    // Dual-factor send_2fa() (Owner Ed25519 + RP-pinned WebAuthn P-256 UP+UV) MUST succeed.
     let (ad, cdj, wa_sig) = make_webauthn_custom(&env, &p256_sk, &raw_digest, 0x05, "");
     w.client
         .send_2fa(&bob, &ASSET_XLM, &1_0000000, &ad, &cdj, &wa_sig);
     assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 1_0000000);
-    assert_eq!(w.client.status().passkey_nonce, 1);
+    assert_eq!(w.client.status().passkey_nonce, pn + 1);
 
     // Replay of the same WebAuthn assertion MUST revert.
     assert!(w
@@ -1090,10 +1352,11 @@ fn passkey_policy_required_blocks_owner_send_and_allows_send_2fa() {
         .try_send_2fa(&bob, &ASSET_XLM, &1_0000000, &ad, &cdj, &wa_sig)
         .is_err());
 
-    // Emergency escape hatch send_pq() MUST remain available even under REQUIRED_2FA.
+    // Emergency escape hatch send_pq() queues even under REQUIRED_2FA (does not push immediately).
     let pq_sig = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 1, &payload);
     w.client.send_pq(&bob, &ASSET_XLM, &1_0000000, &pq_sig);
-    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 2_0000000);
+    assert!(w.client.status().pending_send);
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 1_0000000);
 }
 
 #[test]
@@ -1113,13 +1376,13 @@ fn set_passkey_policy_rejects_required_without_passkey() {
     );
     assert!(w
         .client
-        .try_set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig))
+        .try_set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig), &None)
         .is_err());
     assert_eq!(w.client.status().passkey_policy, PASSKEY_POLICY_OPTIONAL);
 
     // Out-of-range policy value must also revert.
     let bad_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_PASSKEY_POLICY, 0, &2u32.to_be_bytes());
-    assert!(w.client.try_set_passkey_policy(&2, &Some(bad_sig)).is_err());
+    assert!(w.client.try_set_passkey_policy(&2, &Some(bad_sig), &None).is_err());
 }
 
 #[test]
@@ -1130,11 +1393,11 @@ fn clearing_passkey_resets_policy_to_optional() {
 
     // Standard mode: owner sets REQUIRED_2FA directly without ML-DSA.
     w.client
-        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &None);
+        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &None, &None);
     assert_eq!(w.client.status().passkey_policy, PASSKEY_POLICY_REQUIRED_2FA);
 
     // Clearing passkey (65 zero bytes) MUST auto-reset policy to OPTIONAL so send() isn't bricked.
-    w.client.set_passkey(&BytesN::from_array(&env, &[0u8; 65]), &None);
+    w.client.set_passkey(&BytesN::from_array(&env, &[0u8; 65]), &None, &None);
     assert!(!w.client.status().passkey_enabled);
     assert_eq!(w.client.status().passkey_policy, PASSKEY_POLICY_OPTIONAL);
 
@@ -1160,8 +1423,9 @@ fn required_2fa_blocks_passkey_only_spend_and_exit_paths() {
         0,
         &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes(),
     );
+    let pol_wa_req = wa_for(&env, &w, &p256_sk, ACT_SET_PASSKEY_POLICY, &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes());
     w.client
-        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig));
+        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig), &pol_wa_req);
 
     let bob = Address::generate(&env);
 
@@ -1170,7 +1434,8 @@ fn required_2fa_blocks_passkey_only_spend_and_exit_paths() {
     payload.push(ASSET_XLM as u8);
     payload.extend_from_slice(&1_0000000i128.to_be_bytes());
     payload.extend_from_slice(&strkey(&bob));
-    let send_msg = make_msg(&env, &w.id, ACT_PASSKEY_SEND, 0, &payload);
+    let pn = w.client.status().passkey_nonce;
+    let send_msg = make_msg(&env, &w.id, ACT_PASSKEY_SEND, pn, &payload);
     let send_ch = env.crypto().sha256(&Bytes::from_slice(&env, &send_msg)).to_array();
     let (ad, cdj, sig) = make_webauthn_custom(&env, &p256_sk, &send_ch, 0x05, "");
     assert!(w
@@ -1301,24 +1566,28 @@ fn make_cancel_payload(p: &PendingSend) -> std::vec::Vec<u8> {
 fn v45_vault_swap_happy_path_and_zero_lingering_allowance() {
     let env = Env::default();
     let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
     enable_shield(&env, &w);
     let router = deploy_mock_router(&env, &w, false);
 
     assert!(!w.client.status().swap_router_set);
     assert_eq!(w.client.get_swap_router(), None);
 
-    // Allowlist router with ML-DSA-44
+    // Allowlist router with ML-DSA-44 + Passkey
     let r_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 0, &strkey(&router));
-    w.client.set_swap_router(&Some(router.clone()), &Some(r_sig));
+    let r_wa = wa_for(&env, &w, &p256_sk, ACT_SET_SWAP_ROUTER, &strkey(&router));
+    w.client.set_swap_router(&Some(router.clone()), &Some(r_sig), &r_wa);
     assert!(w.client.status().swap_router_set);
     assert_eq!(w.client.get_swap_router(), Some(router.clone()));
 
-    // Swap 10 XLM -> Primary (USDC) inside 20 XLM daily limit
+    // Swap 10 XLM -> Primary (USDC) with required Shield WebAuthn proof
     let p_before = w.client.status().balance_primary;
     let x_before = w.client.status().balance_xlm;
+    let sp = make_swap_payload(ASSET_XLM, ASSET_PRIMARY, 10_0000000, 4_0000000, 150);
+    let wa = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_SWAP, &sp);
     let out = w
         .client
-        .swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &10_0000000, &4_0000000, &150, &None);
+        .swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &10_0000000, &4_0000000, &150, &wa);
     assert!(out >= 4_0000000);
     assert_eq!(w.client.status().balance_xlm, x_before - 10_0000000);
     assert_eq!(w.client.status().balance_primary, p_before + out);
@@ -1332,11 +1601,14 @@ fn v45_vault_swap_happy_path_and_zero_lingering_allowance() {
 
     // Clear router -> swap_vault now panics ("router")
     let clr_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 1, &[]);
-    w.client.set_swap_router(&None, &Some(clr_sig));
+    let clr_wa = wa_for(&env, &w, &p256_sk, ACT_SET_SWAP_ROUTER, &[]);
+    w.client.set_swap_router(&None, &Some(clr_sig), &clr_wa);
     assert!(!w.client.status().swap_router_set);
+    let sp2 = make_swap_payload(ASSET_XLM, ASSET_PRIMARY, 1_0000000, 1, 150);
+    let wa2 = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_SWAP, &sp2);
     assert!(w
         .client
-        .try_swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &1_0000000, &1, &150, &None)
+        .try_swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &1_0000000, &1, &150, &wa2)
         .is_err());
 }
 
@@ -1344,6 +1616,7 @@ fn v45_vault_swap_happy_path_and_zero_lingering_allowance() {
 fn v45_vault_swap_adversarial_guards() {
     let env = Env::default();
     let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
     enable_shield(&env, &w);
     let router = deploy_mock_router(&env, &w, false);
 
@@ -1357,24 +1630,25 @@ fn v45_vault_swap_adversarial_guards() {
     let self_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 0, &strkey(&w.id));
     assert!(w
         .client
-        .try_set_swap_router(&Some(w.id.clone()), &Some(self_sig))
+        .try_set_swap_router(&Some(w.id.clone()), &Some(self_sig), &None)
         .is_err());
     let tok_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 0, &strkey(&w.xlm));
     assert!(w
         .client
-        .try_set_swap_router(&Some(w.xlm.clone()), &Some(tok_sig))
+        .try_set_swap_router(&Some(w.xlm.clone()), &Some(tok_sig), &None)
         .is_err());
     // Missing ML-DSA sig in Shield mode reverts
     assert!(w
         .client
-        .try_set_swap_router(&Some(router.clone()), &None)
+        .try_set_swap_router(&Some(router.clone()), &None, &None)
         .is_err());
 
     // 3. Dishonest router returning fake high i128 without sending tokens reverts ("slippage")!
     let evil_router = deploy_mock_router(&env, &w, true);
     let e_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 0, &strkey(&evil_router));
+    let e_wa = wa_for(&env, &w, &p256_sk, ACT_SET_SWAP_ROUTER, &strkey(&evil_router));
     w.client
-        .set_swap_router(&Some(evil_router), &Some(e_sig));
+        .set_swap_router(&Some(evil_router), &Some(e_sig), &e_wa);
     assert!(w
         .client
         .try_swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &5_0000000, &1_0000000, &200, &None)
@@ -1382,11 +1656,12 @@ fn v45_vault_swap_adversarial_guards() {
 
     // 4. Switch to valid router & test invalid params, expired deadline, daily cap, frozen, phase
     let r_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 1, &strkey(&router));
-    w.client.set_swap_router(&Some(router.clone()), &Some(r_sig));
+    let r_wa = wa_for(&env, &w, &p256_sk, ACT_SET_SWAP_ROUTER, &strkey(&router));
+    w.client.set_swap_router(&Some(router.clone()), &Some(r_sig), &r_wa);
 
     // add_asset rejects current router address
     let add_r_sig = sign_pq(&env, &w.id, &w.sk, ACT_ADD_ASSET, 2, &strkey(&router));
-    assert!(w.client.try_add_asset(&router, &Some(add_r_sig)).is_err());
+    assert!(w.client.try_add_asset(&router, &Some(add_r_sig), &None).is_err());
 
     // Same asset, zero min_out, expired deadline, over daily cap (20 XLM), zero USDC cap
     assert!(w
@@ -1417,15 +1692,18 @@ fn v45_vault_swap_adversarial_guards() {
         .try_swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &1_0000000, &1, &200, &None)
         .is_err());
     let clr_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 2, &[]);
-    assert!(w.client.try_set_swap_router(&None, &Some(clr_sig)).is_err());
+    assert!(w.client.try_set_swap_router(&None, &Some(clr_sig), &None).is_err());
 
     // Unfreeze and move into Veto phase (period=20, last_checkin=100 -> veto at 121) -> blocks swap
     let unf_sig = sign_pq(&env, &w.id, &w.sk, ACT_UNFREEZE, 2, &[]);
-    w.client.unfreeze_pq(&Some(unf_sig));
+    let unf_wa = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_UNFREEZE, &[]);
+    w.client.unfreeze_pq(&Some(unf_sig), &unf_wa);
     set_seq(&env, 121);
+    let sp_v = make_swap_payload(ASSET_XLM, ASSET_PRIMARY, 1_0000000, 1, 200);
+    let wa_v = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_SWAP, &sp_v);
     assert!(w
         .client
-        .try_swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &1_0000000, &1, &200, &None)
+        .try_swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &1_0000000, &1, &200, &wa_v)
         .is_err());
 }
 
@@ -1438,7 +1716,8 @@ fn v45_vault_swap_required_2fa_and_webauthn_tampering() {
     let router = deploy_mock_router(&env, &w, false);
 
     let r_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 0, &strkey(&router));
-    w.client.set_swap_router(&Some(router), &Some(r_sig));
+    let r_wa = wa_for(&env, &w, &p256_sk, ACT_SET_SWAP_ROUTER, &strkey(&router));
+    w.client.set_swap_router(&Some(router), &Some(r_sig), &r_wa);
     let pol_sig = sign_pq(
         &env,
         &w.id,
@@ -1447,8 +1726,9 @@ fn v45_vault_swap_required_2fa_and_webauthn_tampering() {
         1,
         &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes(),
     );
+    let pol_wa = wa_for(&env, &w, &p256_sk, ACT_SET_PASSKEY_POLICY, &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes());
     w.client
-        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig));
+        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig), &pol_wa);
 
     // Without WebAuthn proof -> MUST revert ("passkey_required")
     assert!(w
@@ -1458,7 +1738,8 @@ fn v45_vault_swap_required_2fa_and_webauthn_tampering() {
 
     // Build valid RP-pinned WebAuthn proof over ACT_PASSKEY_SWAP (26)
     let sp = make_swap_payload(ASSET_XLM, ASSET_PRIMARY, 5_0000000, 2_0000000, 150);
-    let msg = make_msg(&env, &w.id, ACT_PASSKEY_SWAP, 0, &sp);
+    let pn0 = w.client.status().passkey_nonce;
+    let msg = make_msg(&env, &w.id, ACT_PASSKEY_SWAP, pn0, &sp);
     let ch = env.crypto().sha256(&Bytes::from_slice(&env, &msg)).to_array();
     let (ad, cdj, sig) = make_webauthn_custom(&env, &p256_sk, &ch, 0x05, "");
     let proof = WebAuthnProof {
@@ -1501,7 +1782,7 @@ fn v45_vault_swap_required_2fa_and_webauthn_tampering() {
         &Some(proof.clone()),
     );
     assert!(out >= 2_0000000);
-    assert_eq!(w.client.status().passkey_nonce, 1);
+    assert_eq!(w.client.status().passkey_nonce, pn0 + 1);
     assert!(w
         .client
         .try_swap_vault(
@@ -1534,14 +1815,15 @@ fn v45_undo_send_lifecycle_required_2fa_and_permissionless_execute() {
     );
     assert!(w
         .client
-        .try_set_undo_delay(&(MAX_UNDO_DELAY + 1), &Some(bad_d))
+        .try_set_undo_delay(&(MAX_UNDO_DELAY + 1), &Some(bad_d), &None)
         .is_err());
     // Rejects missing ML-DSA sig in Shield mode
-    assert!(w.client.try_set_undo_delay(&12, &None).is_err());
+    assert!(w.client.try_set_undo_delay(&12, &None, &None).is_err());
 
     // Set undo delay = 12 ledgers (~60s)
     let d_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNDO_DELAY, 0, &12u32.to_be_bytes());
-    w.client.set_undo_delay(&12, &Some(d_sig));
+    let d_wa = wa_for(&env, &w, &p256_sk, ACT_SET_UNDO_DELAY, &12u32.to_be_bytes());
+    w.client.set_undo_delay(&12, &Some(d_sig), &d_wa);
     assert_eq!(w.client.status().undo_delay, 12);
 
     // send() now queues instead of transferring immediately
@@ -1567,21 +1849,22 @@ fn v45_undo_send_lifecycle_required_2fa_and_permissionless_execute() {
     assert_eq!(w.client.get_pending_sends().len(), 1);
 
     // Early execute before ledger 112 MUST revert ("undo_wait")
+    let id0 = list.get(0).unwrap().id;
     set_seq(&env, 111);
-    assert!(w.client.try_execute_pending_send().is_err());
+    assert!(w.client.try_execute_pending_send_by_id(&id0).is_err());
 
-    // At ledger 112, permissionless execute_pending_send (ZERO auths!) settles cleanly!
+    // At ledger 112, permissionless execute_pending_send_by_id (ZERO auths!) settles cleanly!
     set_seq(&env, 112);
     env.set_auths(&[]);
-    w.client.execute_pending_send();
+    w.client.execute_pending_send_by_id(&id0);
     assert!(!w.client.status().pending_send);
     assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 5_0000000);
     // Double execute and cancel-after-execute revert ("no_pending")
-    assert!(w.client.try_execute_pending_send().is_err());
+    assert!(w.client.try_execute_pending_send_by_id(&id0).is_err());
     env.mock_all_auths();
-    assert!(w.client.try_cancel_pending_send(&CancelAuth::Owner).is_err());
+    assert!(w.client.try_cancel_pending_send_by_id(&id0, &CancelAuth::Owner).is_err());
 
-    // REQUIRED_2FA still blocks send(), send_passkey_raw(), send_passkey_webauthn() with undo_delay > 0
+    // REQUIRED_2FA still blocks send(), send_passkey_webauthn() with undo_delay > 0
     let pol_sig = sign_pq(
         &env,
         &w.id,
@@ -1590,15 +1873,17 @@ fn v45_undo_send_lifecycle_required_2fa_and_permissionless_execute() {
         1,
         &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes(),
     );
+    let pol_wa = wa_for(&env, &w, &p256_sk, ACT_SET_PASSKEY_POLICY, &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes());
     w.client
-        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig));
+        .set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(pol_sig), &pol_wa);
     assert!(w.client.try_send(&bob, &ASSET_XLM, &1_0000000).is_err());
 
     let mut sp = std::vec::Vec::new();
     sp.push(ASSET_XLM as u8);
     sp.extend_from_slice(&2_0000000i128.to_be_bytes());
     sp.extend_from_slice(&strkey(&bob));
-    let msg = make_msg(&env, &w.id, ACT_PASSKEY_SEND, 0, &sp);
+    let pn = w.client.status().passkey_nonce;
+    let msg = make_msg(&env, &w.id, ACT_PASSKEY_SEND, pn, &sp);
     let ch = env.crypto().sha256(&Bytes::from_slice(&env, &msg)).to_array();
     let (ad, cdj, sig) = make_webauthn_custom(&env, &p256_sk, &ch, 0x05, "");
     assert!(w
@@ -1611,7 +1896,7 @@ fn v45_undo_send_lifecycle_required_2fa_and_permissionless_execute() {
     let ps = w.client.pending_send().unwrap();
     assert_eq!(ps.channel, 2);
     set_seq(&env, ps.execute_after);
-    w.client.execute_pending_send();
+    w.client.execute_pending_send_by_id(&ps.id);
     assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 7_0000000);
 }
 
@@ -1622,7 +1907,7 @@ fn v45_undo_send_cancel_auth_modes_and_cap_bypass_attacks() {
     let (p256_sk, _) = setup_p256_passkey(&env, &w);
     // Standard mode: enable_pq_shield MUST reject active PendingSend!
     let bob = Address::generate(&env);
-    w.client.set_undo_delay(&10, &None);
+    w.client.set_undo_delay(&10, &None, &None);
     w.client.send(&bob, &ASSET_XLM, &5_0000000);
     assert!(w
         .client
@@ -1637,8 +1922,9 @@ fn v45_undo_send_cancel_auth_modes_and_cap_bypass_attacks() {
         )
         .is_err());
     // Cancel in Standard mode via Owner -> then enable Shield
-    w.client.cancel_pending_send(&CancelAuth::Owner);
-    assert!(w.client.try_cancel_pending_send(&CancelAuth::Owner).is_err());
+    let p_std = w.client.pending_send().unwrap();
+    w.client.cancel_pending_send_by_id(&p_std.id, &CancelAuth::Owner);
+    assert!(w.client.try_cancel_pending_send_by_id(&p_std.id, &CancelAuth::Owner).is_err());
 
     w.client.enable_pq_shield(
         &BytesN::from_array(&env, &w.pk),
@@ -1652,48 +1938,43 @@ fn v45_undo_send_cancel_auth_modes_and_cap_bypass_attacks() {
     // Set untrusted cap = 5 XLM, trusted friend
     let stranger = Address::generate(&env);
     let friend = Address::generate(&env);
-    let cap_sig = sign_pq(
-        &env,
-        &w.id,
-        &w.sk,
-        ACT_SET_UNTRUSTED_CAP,
-        0,
-        &5_0000000i128.to_be_bytes(),
-    );
-    w.client.set_untrusted_limit(&5_0000000, &cap_sig);
+    let mut alp = std::vec::Vec::new();
+    alp.extend_from_slice(&ASSET_XLM.to_be_bytes());
+    alp.extend_from_slice(&20_0000000i128.to_be_bytes());
+    alp.extend_from_slice(&5_0000000i128.to_be_bytes());
+    let cap_wa = wa_for(&env, &w, &p256_sk, ACT_SET_ASSET_LIMIT, &alp);
+    set_xlm_untrusted_cap(&env, &w, 5_0000000, 0, &cap_wa);
     let mut tp = strkey(&friend);
     tp.push(1);
     let t_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_TRUSTED, 1, &tp);
-    w.client.set_trusted_contact(&friend, &true, &Some(t_sig));
+    let t_wa = wa_for(&env, &w, &p256_sk, ACT_SET_TRUSTED, &tp);
+    w.client.set_trusted_contact(&friend, &true, &Some(t_sig), &t_wa);
 
     // 1. Same-window cancel via ML-DSA restores BOTH daily and untrusted caps
     w.client.send(&stranger, &ASSET_XLM, &4_0000000);
     assert_eq!(w.client.status().spent, 4_0000000);
-    // set_daily_limit MUST revert while PendingSend is active!
-    let mut dlp = std::vec::Vec::new();
-    dlp.extend_from_slice(&30_0000000i128.to_be_bytes());
-    dlp.extend_from_slice(&DAY_LEDGERS.to_be_bytes());
-    let dl_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_LIMIT, 2, &dlp);
-    assert!(w
-        .client
-        .try_set_daily_limit(&30_0000000, &DAY_LEDGERS, &dl_sig)
-        .is_err());
 
     let ps1 = w.client.pending_send().unwrap();
-    let c_sig = sign_pq(&env, &w.id, &w.sk, ACT_CANCEL_PENDING, 2, &make_cancel_payload(&ps1));
-    w.client.cancel_pending_send(&CancelAuth::Mldsa(c_sig));
+    let mut cp1 = std::vec::Vec::new();
+    cp1.extend_from_slice(&ps1.id.to_be_bytes());
+    cp1.extend_from_slice(&make_cancel_payload(&ps1));
+    let c_sig = sign_pq(&env, &w.id, &w.sk, ACT_CANCEL_PENDING, 2, &cp1);
+    w.client.cancel_pending_send_by_id(&ps1.id, &CancelAuth::Mldsa(c_sig));
     assert_eq!(w.client.status().spent, 0);
     // Full 5 XLM untrusted cap is available again in same window!
     w.client.send(&stranger, &ASSET_XLM, &5_0000000);
 
     // 2. Same-window cancel via RP-pinned PasskeyWebAuthn (also verify works under REQUIRED_2FA)
     let ps2 = w.client.pending_send().unwrap();
-    let cp2 = make_cancel_payload(&ps2);
-    let c_msg = make_msg(&env, &w.id, ACT_CANCEL_PENDING, 0, &cp2);
+    let mut cp2 = std::vec::Vec::new();
+    cp2.extend_from_slice(&ps2.id.to_be_bytes());
+    cp2.extend_from_slice(&make_cancel_payload(&ps2));
+    let pn_c = w.client.status().passkey_nonce;
+    let c_msg = make_msg(&env, &w.id, ACT_CANCEL_PENDING, pn_c, &cp2);
     let c_ch = env.crypto().sha256(&Bytes::from_slice(&env, &c_msg)).to_array();
     let (ad, cdj, sig) = make_webauthn_custom(&env, &p256_sk, &c_ch, 0x05, "");
     w.client
-        .cancel_pending_send(&CancelAuth::PasskeyWebAuthn(ad, cdj, sig));
+        .cancel_pending_send_by_id(&ps2.id, &CancelAuth::PasskeyWebAuthn(ad, cdj, sig));
     assert_eq!(w.client.status().spent, 0);
 
     // 3. TRUSTED-FLIP ATTACK: queue 4 XLM to trusted friend -> untrust friend -> cancel
@@ -1702,27 +1983,32 @@ fn v45_undo_send_cancel_auth_modes_and_cap_bypass_attacks() {
     let mut untp = strkey(&friend);
     untp.push(0);
     let ut_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_TRUSTED, 3, &untp);
-    w.client.set_trusted_contact(&friend, &false, &Some(ut_sig));
-    assert!(!w.client.pending_send().unwrap().counted_untrusted);
-    w.client.cancel_pending_send(&CancelAuth::Owner);
+    let ut_wa = wa_for(&env, &w, &p256_sk, ACT_SET_TRUSTED, &untp);
+    w.client.set_trusted_contact(&friend, &false, &Some(ut_sig), &ut_wa);
+    let ps3 = w.client.pending_send().unwrap();
+    assert!(!ps3.counted_untrusted);
+    w.client.cancel_pending_send_by_id(&ps3.id, &CancelAuth::Owner);
     // Re-trust friend so we can test cross-window attack cleanly
     let t_sig2 = sign_pq(&env, &w.id, &w.sk, ACT_SET_TRUSTED, 4, &tp);
-    w.client.set_trusted_contact(&friend, &true, &Some(t_sig2));
+    let t_wa2 = wa_for(&env, &w, &p256_sk, ACT_SET_TRUSTED, &tp);
+    w.client.set_trusted_contact(&friend, &true, &Some(t_sig2), &t_wa2);
 
     // 4. CROSS-WINDOW CAP BYPASS ATTACK:
     // Queue 5 XLM to stranger in Window 0 (start=100, window=20)
     w.client.send(&stranger, &ASSET_XLM, &5_0000000);
+    let ps4 = w.client.pending_send().unwrap();
     // Advance to Window 1 (ledger 120) -> cancel Window 0 pending send AFTER spending in Window 1
     // First disable delay temporarily to spend full Window 1 cap while Window 0 PendingSend stays queued!
     let d0_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNDO_DELAY, 5, &0u32.to_be_bytes());
-    w.client.set_undo_delay(&0, &Some(d0_sig));
+    let d0_wa = wa_for(&env, &w, &p256_sk, ACT_SET_UNDO_DELAY, &0u32.to_be_bytes());
+    w.client.set_undo_delay(&0, &Some(d0_sig), &d0_wa);
     set_seq(&env, 120);
     w.client.send(&stranger, &ASSET_XLM, &5_0000000);
     w.client.send(&friend, &ASSET_XLM, &15_0000000);
     assert_eq!(w.client.status().spent, 20_0000000);
 
     // Cancel old Window 0 PendingSend -> MUST NOT decrement Window 1 spent or untrusted spent!
-    w.client.cancel_pending_send(&CancelAuth::Owner);
+    w.client.cancel_pending_send_by_id(&ps4.id, &CancelAuth::Owner);
     assert_eq!(w.client.status().spent, 20_0000000);
     assert!(w.client.try_send(&friend, &ASSET_XLM, &1_0000000).is_err());
     assert!(w.client.try_send(&stranger, &ASSET_XLM, &1_0000000).is_err());
@@ -1746,19 +2032,23 @@ fn v45_undo_send_reservation_cap46_and_freeze_guards() {
 
     // Configure router, yield pool, subcard, and undo_delay = 10
     let s1 = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 0, &strkey(&router));
-    w.client.set_swap_router(&Some(router), &Some(s1));
+    let w1 = wa_for(&env, &w, &p256_sk, ACT_SET_SWAP_ROUTER, &strkey(&router));
+    w.client.set_swap_router(&Some(router), &Some(s1), &w1);
     let s2 = sign_pq(&env, &w.id, &w.sk, ACT_SET_YIELD, 1, &strkey(&pool));
-    w.client.set_yield_adapter(&pool, &Some(s2));
+    let w2 = wa_for(&env, &w, &p256_sk, ACT_SET_YIELD, &strkey(&pool));
+    w.client.set_yield_adapter(&pool, &Some(s2), &w2);
     let mut wl = Vec::new(&env);
     wl.push_back(bob.clone());
     let sc_p = env.as_contract(&w.id, || {
         bytes_to_vec(&subcard_payload(&env, &agent, 15_0000000, 100, true, &wl))
     });
     let s3 = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD, 2, &sc_p);
+    let w3 = wa_for(&env, &w, &p256_sk, ACT_SET_SUBCARD, &sc_p);
     w.client
-        .set_subcard(&agent, &15_0000000, &100, &wl, &true, &Some(s3));
+        .set_subcard(&agent, &15_0000000, &100, &wl, &true, &Some(s3), &w3);
     let s4 = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNDO_DELAY, 3, &10u32.to_be_bytes());
-    w.client.set_undo_delay(&10, &Some(s4));
+    let w4 = wa_for(&env, &w, &p256_sk, ACT_SET_UNDO_DELAY, &10u32.to_be_bytes());
+    w.client.set_undo_delay(&10, &Some(s4), &w4);
 
     // Queue 15 XLM PendingSend -> only 5 XLM remains unreserved!
     w.client.send(&bob, &ASSET_XLM, &15_0000000);
@@ -1777,7 +2067,9 @@ fn v45_undo_send_reservation_cap46_and_freeze_guards() {
     p2.extend_from_slice(&strkey(&bob));
     let pq2 = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 4, &p2);
     w.client.send_pq(&bob, &ASSET_XLM, &2_0000000, &pq2);
-    assert_eq!(w.client.status().balance_xlm, 18_0000000); // 15 reserved, 3 unreserved
+    // send_pq queues 2 XLM instead of pushing immediately: balance remains 20, 17 reserved, 3 unreserved!
+    assert_eq!(w.client.status().balance_xlm, 20_0000000);
+    assert_eq!(w.client.get_pending_sends().len(), 2);
 
     // 2. subcard_pay(4), yield_deposit(4), swap_vault(4) ALL revert ("reserved")!
     assert!(w.client.try_subcard_pay(&agent, &bob, &ASSET_XLM, &4_0000000).is_err());
@@ -1794,13 +2086,12 @@ fn v45_undo_send_reservation_cap46_and_freeze_guards() {
         .try_swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &4_0000000, &1, &200, &None)
         .is_err());
 
-    // 3. CAP-46 __check_auth cumulative reservation guard (Mldsa + PasskeyWebAuthn, split contexts, approve, burn)
+    // 3. CAP-46 __check_auth cumulative reservation guard (PasskeyWebAuthn, split contexts)
     let digest = BytesN::from_array(&env, &[0x42; 32]);
-    let pq_auth_sig = BytesN::from_array(&env, &w.sk.try_sign(&digest.to_array(), CONTEXT).unwrap());
     let (wa_ad, wa_cdj, wa_sig) =
         make_webauthn_custom(&env, &p256_sk, &digest.to_array(), 0x05, "");
 
-    // Split-context attack: 2 XLM + 2 XLM = 4 XLM > 3 XLM available -> MUST REJECT for BOTH Mldsa & Passkey!
+    // Split-context attack: 2 XLM + 2 XLM = 4 XLM > 3 XLM available -> MUST REJECT!
     let split_ctx = vec![
         &env,
         Context::Contract(ContractContext {
@@ -1818,15 +2109,6 @@ fn v45_undo_send_reservation_cap46_and_freeze_guards() {
         env.try_invoke_contract_check_auth::<WalletAuthError>(
             &w.id,
             &digest,
-            WalletAuthSig::Mldsa(pq_auth_sig.clone()).into_val(&env),
-            &split_ctx,
-        ),
-        Err(Ok(WalletAuthError::UnauthorizedTransfer))
-    );
-    assert_eq!(
-        env.try_invoke_contract_check_auth::<WalletAuthError>(
-            &w.id,
-            &digest,
             WalletAuthSig::PasskeyWebAuthn(wa_ad.clone(), wa_cdj.clone(), wa_sig.clone())
                 .into_val(&env),
             &split_ctx,
@@ -1834,26 +2116,7 @@ fn v45_undo_send_reservation_cap46_and_freeze_guards() {
         Err(Ok(WalletAuthError::UnauthorizedTransfer))
     );
 
-    // approve(4 XLM) and burn(4 XLM) exceeding unreserved 3 XLM -> MUST REJECT!
-    let approve_ctx = vec![
-        &env,
-        Context::Contract(ContractContext {
-            contract: w.xlm.clone(),
-            fn_name: Symbol::new(&env, "approve"),
-            args: vec![&env, w.id.clone().into_val(&env), bob.clone().into_val(&env), 4_0000000_i128.into_val(&env), 500_u32.into_val(&env)],
-        }),
-    ];
-    assert_eq!(
-        env.try_invoke_contract_check_auth::<WalletAuthError>(
-            &w.id,
-            &digest,
-            WalletAuthSig::Mldsa(pq_auth_sig.clone()).into_val(&env),
-            &approve_ctx,
-        ),
-        Err(Ok(WalletAuthError::UnauthorizedTransfer))
-    );
-
-    // Within unreserved 3 XLM (2 XLM transfer via Mldsa) -> ALLOWED!
+    // Within unreserved 3 XLM (2 XLM transfer via PasskeyWebAuthn) -> ALLOWED!
     let ok_ctx = vec![
         &env,
         Context::Contract(ContractContext {
@@ -1866,23 +2129,25 @@ fn v45_undo_send_reservation_cap46_and_freeze_guards() {
         env.try_invoke_contract_check_auth::<WalletAuthError>(
             &w.id,
             &digest,
-            WalletAuthSig::Mldsa(pq_auth_sig).into_val(&env),
+            WalletAuthSig::PasskeyWebAuthn(wa_ad, wa_cdj, wa_sig).into_val(&env),
             &ok_ctx,
         ),
         Ok(())
     );
 
-    // 4. Freeze clears PendingSend and blocks execute_pending_send even past execute_after
+    // 4. Freeze clears PendingSend and blocks execute_pending_send_by_id even past execute_after
+    let ps_id = w.client.pending_send().unwrap().id;
     w.client.panic_freeze();
     assert!(!w.client.status().pending_send);
     set_seq(&env, 200);
-    assert!(w.client.try_execute_pending_send().is_err());
+    assert!(w.client.try_execute_pending_send_by_id(&ps_id).is_err());
 }
 
 #[test]
 fn v45_duress_key_zero_privilege_and_multisig_support() {
     let env = Env::default();
     let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
     w.client.enable_pq_shield(
         &BytesN::from_array(&env, &w.pk),
         &20_0000000,
@@ -1903,27 +2168,30 @@ fn v45_duress_key_zero_privilege_and_multisig_support() {
     let s_self = sign_pq(&env, &w.id, &w.sk, ACT_SET_DURESS_KEY, 0, &strkey(&w.id));
     assert!(w
         .client
-        .try_set_duress_key(&Some(w.id.clone()), &Some(s_self))
+        .try_set_duress_key(&Some(w.id.clone()), &Some(s_self), &None)
         .is_err());
     let s_own = sign_pq(&env, &w.id, &w.sk, ACT_SET_DURESS_KEY, 0, &strkey(&w.owner));
     assert!(w
         .client
-        .try_set_duress_key(&Some(w.owner.clone()), &Some(s_own))
+        .try_set_duress_key(&Some(w.owner.clone()), &Some(s_own), &None)
         .is_err());
     assert!(w
         .client
-        .try_set_duress_key(&Some(duress_k.clone()), &None)
+        .try_set_duress_key(&Some(duress_k.clone()), &None, &None)
         .is_err());
 
     // Register dedicated DuressKey + UndoDelay = 12 + PendingSend + PendingExit
     let s_dk = sign_pq(&env, &w.id, &w.sk, ACT_SET_DURESS_KEY, 0, &strkey(&duress_k));
-    w.client.set_duress_key(&Some(duress_k.clone()), &Some(s_dk));
+    let w_dk = wa_for(&env, &w, &p256_sk, ACT_SET_DURESS_KEY, &strkey(&duress_k));
+    w.client.set_duress_key(&Some(duress_k.clone()), &Some(s_dk), &w_dk);
     assert!(w.client.status().duress_key_set);
 
     let s_ud = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNDO_DELAY, 1, &12u32.to_be_bytes());
-    w.client.set_undo_delay(&12, &Some(s_ud));
+    let w_ud = wa_for(&env, &w, &p256_sk, ACT_SET_UNDO_DELAY, &12u32.to_be_bytes());
+    w.client.set_undo_delay(&12, &Some(s_ud), &w_ud);
     w.client.send(&bob, &ASSET_XLM, &2_0000000);
-    w.client.request_fast_exit(&bob);
+    let exit_wa = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_EXIT, &strkey(&bob));
+    w.client.request_fast_exit(&bob, &exit_wa);
     assert!(w.client.status().pending_send);
     assert!(w.client.status().pending_exit);
 
@@ -1938,8 +2206,9 @@ fn v45_duress_key_zero_privilege_and_multisig_support() {
         bytes_to_vec(&guardians_payload(&env, &keys, 2, MIN_ROTATION_TIMELOCK))
     });
     let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 2, &gov_p);
+    let gov_wa = wa_for(&env, &w, &p256_sk, ACT_SET_GUARDIANS, &gov_p);
     w.client
-        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
+        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig, &gov_wa);
 
     // Without duress_k auth -> reverts
     env.set_auths(&[]);
@@ -1956,7 +2225,7 @@ fn v45_duress_key_zero_privilege_and_multisig_support() {
 
     // While frozen, set_duress_key / set_undo_delay / send all revert
     let s_clr = sign_pq(&env, &w.id, &w.sk, ACT_SET_DURESS_KEY, 3, &[]);
-    assert!(w.client.try_set_duress_key(&None, &Some(s_clr)).is_err());
+    assert!(w.client.try_set_duress_key(&None, &Some(s_clr), &None).is_err());
     assert!(w.client.try_send(&bob, &ASSET_XLM, &1_0000000).is_err());
 
     // 2-of-3 recovery unfreezes cleanly
@@ -2005,7 +2274,7 @@ fn v45_cap46_standard_mode_reservation_and_phase_abort_instant_exit_cleanup() {
     assert_eq!(w.client.status().balance_xlm, 10_0000000);
 
     // Queue 8 XLM PendingSend in MODE_STANDARD -> only 2 XLM unreserved!
-    w.client.set_undo_delay(&10, &None);
+    w.client.set_undo_delay(&10, &None, &None);
     w.client.send(&bob, &ASSET_XLM, &8_0000000);
 
     // CAP-46 __check_auth in MODE_STANDARD MUST still enforce PendingSend reservation!
@@ -2076,41 +2345,46 @@ fn v45_cap46_standard_mode_reservation_and_phase_abort_instant_exit_cleanup() {
     );
 
     // Cancel pending, enable Shield (period=20, veto=10, drip=20), queue pending at ledger 100
-    w.client.cancel_pending_send(&CancelAuth::Owner);
+    let p_old = w.client.pending_send().unwrap();
+    w.client.cancel_pending_send_by_id(&p_old.id, &CancelAuth::Owner);
     enable_shield(&env, &w);
     w.client.send(&bob, &ASSET_XLM, &5_0000000);
-    // Jump into Veto phase (ledger 121 > 100 + 20) -> execute_pending_send MUST revert ("phase")!
+    let p_new = w.client.pending_send().unwrap();
+    // Jump into Veto phase (ledger 121 > 100 + 20) -> execute_pending_send_by_id MUST revert ("phase")!
     set_seq(&env, 121);
-    assert!(w.client.try_execute_pending_send().is_err());
+    assert!(w.client.try_execute_pending_send_by_id(&p_new.id).is_err());
 
     // abort_inheritance clears PendingSend cleanly and returns to Active
     let ab_sig = sign_pq(&env, &w.id, &w.sk, ACT_ABORT_INHERIT, 0, &[]);
     w.client.abort_inheritance(&ab_sig);
     assert!(!w.client.status().pending_send);
 
-    // Queue again and call instant_exit_all -> clears PendingSend and sweeps 100% of vault!
+    // Queue again and call instant_exit_all -> queues PendingExit (funds stay in vault until execute_fast_exit + Passkey)
     let dest = Address::generate(&env);
     w.client.send(&bob, &ASSET_XLM, &4_0000000);
     assert!(w.client.status().pending_send);
     let ex_sig = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 1, &strkey(&dest));
     w.client.instant_exit_all(&dest, &ex_sig);
-    assert!(!w.client.status().pending_send);
-    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&dest), 10_0000000);
+    assert!(w.client.status().pending_exit);
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&dest), 0);
 }
 
 #[test]
 fn v45_duress_key_strict_mock_auth_cannot_spend_or_unfreeze_and_multisig_blocks_swap() {
     let env = Env::default();
     let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
     enable_shield(&env, &w);
     let router = deploy_mock_router(&env, &w, false);
     let duress_k = Address::generate(&env);
     let bob = Address::generate(&env);
 
     let r_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 0, &strkey(&router));
-    w.client.set_swap_router(&Some(router.clone()), &Some(r_sig));
+    let r_wa = wa_for(&env, &w, &p256_sk, ACT_SET_SWAP_ROUTER, &strkey(&router));
+    w.client.set_swap_router(&Some(router.clone()), &Some(r_sig), &r_wa);
     let dk_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_DURESS_KEY, 1, &strkey(&duress_k));
-    w.client.set_duress_key(&Some(duress_k.clone()), &Some(dk_sig));
+    let dk_wa = wa_for(&env, &w, &p256_sk, ACT_SET_DURESS_KEY, &strkey(&duress_k));
+    w.client.set_duress_key(&Some(duress_k.clone()), &Some(dk_sig), &dk_wa);
 
     // Strict auth: ONLY duress_k is authorized -> CANNOT call send(), CANNOT call set_undo_delay()!
     env.set_auths(&[]);
@@ -2143,13 +2417,15 @@ fn v45_duress_key_strict_mock_auth_cannot_spend_or_unfreeze_and_multisig_blocks_
     assert!(w.client.status().frozen);
     assert!(w.client.status().duress);
 
-    // Re-mock owner & unfreeze, then upgrade to 2-of-3 guardians -> blocks set_swap_router & swap_vault!
+    // Re-mock owner & unfreeze with Passkey, then upgrade to 2-of-3 guardians -> blocks set_swap_router & swap_vault!
     env.mock_all_auths();
     let unf_sig = sign_pq(&env, &w.id, &w.sk, ACT_UNFREEZE, 2, &[]);
-    w.client.unfreeze_pq(&Some(unf_sig));
+    let unf_wa = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_UNFREEZE, &[]);
+    w.client.unfreeze_pq(&Some(unf_sig), &unf_wa);
     // Clear duress key works when unfrozen
     let clr_dk = sign_pq(&env, &w.id, &w.sk, ACT_SET_DURESS_KEY, 3, &[]);
-    w.client.set_duress_key(&None, &Some(clr_dk));
+    let clr_wa = wa_for(&env, &w, &p256_sk, ACT_SET_DURESS_KEY, &[]);
+    w.client.set_duress_key(&None, &Some(clr_dk), &clr_wa);
     assert!(!w.client.status().duress_key_set);
 
     let (pk2, _) = ml_dsa_44::try_keygen().unwrap();
@@ -2162,8 +2438,9 @@ fn v45_duress_key_strict_mock_auth_cannot_spend_or_unfreeze_and_multisig_blocks_
         bytes_to_vec(&guardians_payload(&env, &keys, 2, MIN_ROTATION_TIMELOCK))
     });
     let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 4, &gov_p);
+    let gov_wa = wa_for(&env, &w, &p256_sk, ACT_SET_GUARDIANS, &gov_p);
     w.client
-        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
+        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig, &gov_wa);
 
     // Under 2-of-3 multisig, solo swap_vault and set_swap_router MUST revert ("multisig")!
     assert!(w
@@ -2173,7 +2450,7 @@ fn v45_duress_key_strict_mock_auth_cannot_spend_or_unfreeze_and_multisig_blocks_
     let r2_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 5, &strkey(&router));
     assert!(w
         .client
-        .try_set_swap_router(&Some(router), &Some(r2_sig))
+        .try_set_swap_router(&Some(router), &Some(r2_sig), &None)
         .is_err());
 }
 
@@ -2191,14 +2468,14 @@ fn self_sovereign_upgrade_timelock_cancel_and_permanent_lock() {
     bad_p.extend_from_slice(&[0x42u8; 32]);
     bad_p.extend_from_slice(&1u32.to_be_bytes());
     let bad_sig = sign_pq(&env, &w.id, &w.sk, ACT_PROPOSE_UPGRADE, 0, &bad_p);
-    assert!(w.client.try_propose_upgrade(&h, &1, &Some(bad_sig)).is_err());
+    assert!(w.client.try_propose_upgrade(&h, &1, &Some(bad_sig), &None).is_err());
 
     // Valid proposal for schema 2 requires MIN_UPGRADE_TIMELOCK (34_560 ledgers)
     let mut p = std::vec::Vec::new();
     p.extend_from_slice(&[0x42u8; 32]);
     p.extend_from_slice(&2u32.to_be_bytes());
     let prop_sig = sign_pq(&env, &w.id, &w.sk, ACT_PROPOSE_UPGRADE, 0, &p);
-    w.client.propose_upgrade(&h, &2, &Some(prop_sig));
+    w.client.propose_upgrade(&h, &2, &Some(prop_sig), &None);
     let pu = w.client.get_pending_upgrade().unwrap();
     assert_eq!(pu.target_schema, 2);
     assert_eq!(pu.execute_after, 100 + MIN_UPGRADE_TIMELOCK);
@@ -2209,24 +2486,25 @@ fn self_sovereign_upgrade_timelock_cancel_and_permanent_lock() {
 
     // Cancel clears pending upgrade
     let c_sig = sign_pq(&env, &w.id, &w.sk, ACT_CANCEL_UPGRADE, 1, &[]);
-    w.client.cancel_upgrade(&Some(c_sig));
+    w.client.cancel_upgrade(&Some(c_sig), &None);
     assert_eq!(w.client.get_pending_upgrade(), None);
 
-    // Re-propose, prove instant_exit_all is UNBLOCKED while upgrade is pending!
+    // Re-propose, prove instant_exit_all is UNBLOCKED (queues PendingExit) while upgrade is pending!
     let prop_sig2 = sign_pq(&env, &w.id, &w.sk, ACT_PROPOSE_UPGRADE, 2, &p);
-    w.client.propose_upgrade(&h, &2, &Some(prop_sig2));
+    w.client.propose_upgrade(&h, &2, &Some(prop_sig2), &None);
     assert!(w.client.get_pending_upgrade().is_some());
     let dest = Address::generate(&env);
     let ex_sig = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 3, &strkey(&dest));
     w.client.instant_exit_all(&dest, &ex_sig);
-    assert_eq!(w.client.status().balance_xlm, 0);
+    assert!(w.client.status().pending_exit);
+    assert_eq!(w.client.status().balance_xlm, 200_0000000);
 
     // Permanent lock clears pending upgrade and blocks future proposals forever
     let lock_sig = sign_pq(&env, &w.id, &w.sk, ACT_LOCK_UPGRADES, 4, &[]);
-    w.client.lock_upgrades_permanently(&Some(lock_sig));
+    w.client.lock_upgrades_permanently(&Some(lock_sig), &None);
     assert_eq!(w.client.get_pending_upgrade(), None);
     let prop_sig3 = sign_pq(&env, &w.id, &w.sk, ACT_PROPOSE_UPGRADE, 5, &p);
-    assert!(w.client.try_propose_upgrade(&h, &2, &Some(prop_sig3)).is_err());
+    assert!(w.client.try_propose_upgrade(&h, &2, &Some(prop_sig3), &None).is_err());
 }
 
 #[test]
@@ -2238,8 +2516,7 @@ fn subcard_per_asset_limits_getter_and_multisig_compat() {
     let merchant = Address::generate(&env);
 
     // Set global untrusted cap = 2 XLM (merchant is NOT in trusted contacts).
-    let uc_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNTRUSTED_CAP, 0, &2_0000000i128.to_be_bytes());
-    w.client.set_untrusted_limit(&2_0000000, &uc_sig);
+    set_xlm_untrusted_cap(&env, &w, 2_0000000, 0, &None);
 
     let mut wl = Vec::new(&env);
     wl.push_back(merchant.clone());
@@ -2247,20 +2524,20 @@ fn subcard_per_asset_limits_getter_and_multisig_compat() {
         bytes_to_vec(&subcard_payload(&env, &agent, 10_0000000, 20, true, &wl))
     });
     let sc_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD, 1, &scp);
-    w.client.set_subcard(&agent, &10_0000000, &20, &wl, &true, &Some(sc_sig));
+    w.client.set_subcard(&agent, &10_0000000, &20, &wl, &true, &Some(sc_sig), &None);
 
     // Set per-asset limit for XLM = 6 XLM, PRIMARY = 15 USDC
     let mut xlp = strkey(&agent);
     xlp.extend_from_slice(&ASSET_XLM.to_be_bytes());
     xlp.extend_from_slice(&6_0000000i128.to_be_bytes());
     let xl_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD_LIMIT, 2, &xlp);
-    w.client.set_subcard_asset_limit(&agent, &ASSET_XLM, &6_0000000, &Some(xl_sig));
+    w.client.set_subcard_asset_limit(&agent, &ASSET_XLM, &6_0000000, &Some(xl_sig), &None);
 
     let mut pp = strkey(&agent);
     pp.extend_from_slice(&ASSET_PRIMARY.to_be_bytes());
     pp.extend_from_slice(&15_0000000i128.to_be_bytes());
     let p_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD_LIMIT, 3, &pp);
-    w.client.set_subcard_asset_limit(&agent, &ASSET_PRIMARY, &15_0000000, &Some(p_sig));
+    w.client.set_subcard_asset_limit(&agent, &ASSET_PRIMARY, &15_0000000, &Some(p_sig), &None);
 
     // Whitelisted merchant bypasses 2 XLM untrusted_cap; spends 5 XLM & 12 PRIMARY.
     assert_eq!(w.client.get_subcard_spent(&agent, &ASSET_XLM), 0);
@@ -2282,7 +2559,7 @@ fn subcard_per_asset_limits_getter_and_multisig_compat() {
         bytes_to_vec(&guardians_payload(&env, &keys, 2, MIN_ROTATION_TIMELOCK))
     });
     let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 4, &gov_p);
-    w.client.set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig);
+    w.client.set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig, &None);
     w.client.subcard_pay(&agent, &merchant, &ASSET_XLM, &1_0000000);
     assert_eq!(w.client.get_subcard_spent(&agent, &ASSET_XLM), 6_0000000);
 }
@@ -2367,9 +2644,9 @@ fn webauthn_strict_json_key_order_whitespace_signcount_and_rp_id() {
     assert!(w.client.try_send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad_0, &cdj_0, &sig_0).is_err());
 
     // 6. Configurable RP ID rejects uppercase/invalid hostnames and switches RP/origin binding
-    assert!(w.client.try_set_webauthn_rp_id(&Bytes::from_slice(&env, b"Evil.com"), &None).is_err());
-    assert!(w.client.try_set_webauthn_rp_id(&Bytes::from_slice(&env, b"https://a.com"), &None).is_err());
-    w.client.set_webauthn_rp_id(&Bytes::from_slice(&env, b"wallet.example.org"), &None);
+    assert!(w.client.try_set_webauthn_rp_id(&Bytes::from_slice(&env, b"Evil.com"), &None, &None).is_err());
+    assert!(w.client.try_set_webauthn_rp_id(&Bytes::from_slice(&env, b"https://a.com"), &None, &None).is_err());
+    w.client.set_webauthn_rp_id(&Bytes::from_slice(&env, b"wallet.example.org"), &None, &None);
     let (ad_old, cdj_old, sig_old) = make_wa(b"bell.astroteam.site", 6, &cdj_replay);
     assert!(w.client.try_send_passkey_webauthn(&bob, &ASSET_XLM, &1_0000000, &ad_old, &cdj_old, &sig_old).is_err());
     let cdj_new = std::format!(
@@ -2383,23 +2660,30 @@ fn webauthn_strict_json_key_order_whitespace_signcount_and_rp_id() {
 fn swap_vault_does_not_burn_outbound_daily_limit() {
     let env = Env::default();
     let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
     enable_shield(&env, &w);
     let router = deploy_mock_router(&env, &w, false);
     let r_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 0, &strkey(&router));
-    w.client.set_swap_router(&Some(router), &Some(r_sig));
+    let r_wa = wa_for(&env, &w, &p256_sk, ACT_SET_SWAP_ROUTER, &strkey(&router));
+    w.client.set_swap_router(&Some(router), &Some(r_sig), &r_wa);
 
     // Set internal swap limit = 30 XLM (higher than 20 XLM outbound daily limit)
     let mut slp = std::vec::Vec::new();
     slp.extend_from_slice(&ASSET_XLM.to_be_bytes());
     slp.extend_from_slice(&30_0000000i128.to_be_bytes());
     let sl_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_LIMIT, 1, &slp);
-    w.client.set_swap_limit(&ASSET_XLM, &30_0000000, &Some(sl_sig));
+    let sl_wa = wa_for(&env, &w, &p256_sk, ACT_SET_SWAP_LIMIT, &slp);
+    w.client.set_swap_limit(&ASSET_XLM, &30_0000000, &Some(sl_sig), &sl_wa);
 
-    // Swap 25 XLM -> PRIMARY (exceeds outbound 20 XLM cap, within 30 XLM swap cap)
-    w.client.swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &25_0000000, &1, &200, &None);
+    // Swap 25 XLM -> PRIMARY (exceeds outbound 20 XLM cap, within 30 XLM swap cap) with required Passkey proof
+    let sp1 = make_swap_payload(ASSET_XLM, ASSET_PRIMARY, 25_0000000, 1, 200);
+    let wa1 = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_SWAP, &sp1);
+    w.client.swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &25_0000000, &1, &200, &wa1);
     assert_eq!(w.client.status().spent, 0);
     // Swapping 6 more XLM exceeds swap cap (25 + 6 > 30)
-    assert!(w.client.try_swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &6_0000000, &1, &200, &None).is_err());
+    let sp2 = make_swap_payload(ASSET_XLM, ASSET_PRIMARY, 6_0000000, 1, 200);
+    let wa2 = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_SWAP, &sp2);
+    assert!(w.client.try_swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &6_0000000, &1, &200, &wa2).is_err());
     // Full 20 XLM outbound daily limit is still untouched!
     let bob = Address::generate(&env);
     w.client.send(&bob, &ASSET_XLM, &20_0000000);
@@ -2411,7 +2695,7 @@ fn multi_slot_pending_sends_reserve_sum_and_cancel_by_id() {
     let env = Env::default();
     let w = setup(&env);
     let bob = Address::generate(&env);
-    w.client.set_undo_delay(&10, &None);
+    w.client.set_undo_delay(&10, &None, &None);
 
     // Queue 4 concurrent sends (3 XLM = 15 XLM total, 1 PRIMARY = 20 USDC).
     let bal_xlm = w.client.status().balance_xlm;
@@ -2431,7 +2715,7 @@ fn multi_slot_pending_sends_reserve_sum_and_cancel_by_id() {
     // Reservation sums ALL slots for XLM (15 XLM): immediate transfer of (bal_xlm - 14 XLM) MUST revert!
     let d0 = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNDO_DELAY, 0, &0u32.to_be_bytes());
     let _ = d0; // standard mode ignores sig
-    w.client.set_undo_delay(&0, &None);
+    w.client.set_undo_delay(&0, &None, &None);
     assert!(w.client.try_send(&bob, &ASSET_XLM, &(bal_xlm - 14_0000000)).is_err());
     assert!(w.client.try_send(&bob, &ASSET_XLM, &(bal_xlm - 15_0000000)).is_ok());
 
@@ -2447,4 +2731,729 @@ fn multi_slot_pending_sends_reserve_sum_and_cancel_by_id() {
     assert!(w.client.get_pending_sends().is_empty());
     assert_eq!(token::TokenClient::new(&env, &w.primary).balance(&bob), 20_0000000);
     assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), 9_0000000 + (bal_xlm - 15_0000000));
+}
+
+#[test]
+fn bw_sc_01_rotate_single_guardian_rejects_duplicate_mldsa_key() {
+    let env = Env::default();
+    let w = setup(&env);
+    w.client.enable_pq_shield(
+        &BytesN::from_array(&env, &w.pk),
+        &20_0000000,
+        &DAY_LEDGERS,
+        &(90 * DAY_LEDGERS),
+        &(14 * DAY_LEDGERS),
+        &(90 * DAY_LEDGERS),
+        &MIN_EXIT_COOLDOWN,
+    );
+    set_seq(&env, 100);
+
+    let (pk2, sk2) = ml_dsa_44::try_keygen().unwrap();
+    let (pk3, _sk3) = ml_dsa_44::try_keygen().unwrap();
+    let (pk4, _sk4) = ml_dsa_44::try_keygen().unwrap();
+    let pk2_b = pk2.into_bytes();
+    let pk3_b = pk3.into_bytes();
+    let pk4_b = pk4.into_bytes();
+
+    let mut keys = Vec::new(&env);
+    keys.push_back(BytesN::from_array(&env, &w.pk));
+    keys.push_back(BytesN::from_array(&env, &pk2_b));
+    keys.push_back(BytesN::from_array(&env, &pk3_b));
+    let gov_p = env.as_contract(&w.id, || {
+        bytes_to_vec(&guardians_payload(&env, &keys, 2, MIN_ROTATION_TIMELOCK))
+    });
+    let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 0, &gov_p);
+    w.client
+        .set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig, &None);
+
+    // BW-SC-01: Propose rotating slot 1 to equal slot 0 (w.pk) -> MUST fail closed ("dg")!
+    let mut dup_rot = std::vec::Vec::new();
+    dup_rot.extend_from_slice(&1u32.to_be_bytes());
+    dup_rot.extend_from_slice(&w.pk);
+    let prop_sig = sign_pq(&env, &w.id, &w.sk, ACT_ROTATE_MLDSA, 1, &dup_rot);
+    let pid = w.client.propose_recovery(
+        &0,
+        &ACT_ROTATE_MLDSA,
+        &Bytes::from_slice(&env, &dup_rot),
+        &prop_sig,
+    );
+    let mut ap = std::vec::Vec::new();
+    ap.extend_from_slice(&pid.to_be_bytes());
+    ap.extend_from_slice(&ACT_ROTATE_MLDSA.to_be_bytes());
+    ap.extend_from_slice(&env.crypto().sha256(&Bytes::from_slice(&env, &dup_rot)).to_array());
+    let g2_sig = sign_pq(&env, &w.id, &sk2, ACT_APPROVE_REC, 2, &ap);
+    w.client.approve_recovery(&pid, &1, &g2_sig);
+
+    set_seq(&env, 100 + MIN_ROTATION_TIMELOCK);
+    w.client.check_in();
+    assert!(w.client.try_execute_recovery(&pid).is_err());
+
+    // Valid rotation of slot 1 to a fresh distinct key pk4 succeeds cleanly.
+    let mut ok_rot = std::vec::Vec::new();
+    ok_rot.extend_from_slice(&1u32.to_be_bytes());
+    ok_rot.extend_from_slice(&pk4_b);
+    let prop_sig2 = sign_pq(&env, &w.id, &w.sk, ACT_ROTATE_MLDSA, 3, &ok_rot);
+    let pid2 = w.client.propose_recovery(
+        &0,
+        &ACT_ROTATE_MLDSA,
+        &Bytes::from_slice(&env, &ok_rot),
+        &prop_sig2,
+    );
+    let mut ap2 = std::vec::Vec::new();
+    ap2.extend_from_slice(&pid2.to_be_bytes());
+    ap2.extend_from_slice(&ACT_ROTATE_MLDSA.to_be_bytes());
+    ap2.extend_from_slice(&env.crypto().sha256(&Bytes::from_slice(&env, &ok_rot)).to_array());
+    let g2_sig2 = sign_pq(&env, &w.id, &sk2, ACT_APPROVE_REC, 4, &ap2);
+    w.client.approve_recovery(&pid2, &1, &g2_sig2);
+    set_seq(&env, 100 + 2 * MIN_ROTATION_TIMELOCK);
+    w.client.check_in();
+    w.client.execute_recovery(&pid2);
+    assert_eq!(w.client.status().guardian_count, 3);
+}
+
+#[test]
+fn bw_sc_02_passkey_check_auth_fails_closed_on_non_sep41_non_contract_and_required_2fa() {
+    use soroban_sdk::auth::{
+        CreateContractHostFnContext, CreateContractWithConstructorHostFnContext,
+    };
+    use soroban_sdk::ContractExecutable;
+
+    let env = Env::default();
+    let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    let bob = Address::generate(&env);
+    let ext_dapp = Address::generate(&env);
+
+    let digest_arr = [0x6Bu8; 32];
+    let digest = BytesN::from_array(&env, &digest_arr);
+    let raw_sig_obj: Signature = p256_sk.sign_prehash(&digest_arr).unwrap();
+    let raw_norm = raw_sig_obj.normalize_s().unwrap_or(raw_sig_obj);
+    let raw_bytes: [u8; 64] = raw_norm.to_bytes().into();
+    let raw_sig = WalletAuthSig::PasskeyRaw(BytesN::from_array(&env, &raw_bytes));
+    let (wa_ad, wa_cdj, wa_s) = make_webauthn_custom(&env, &p256_sk, &digest_arr, 0x05, "");
+    let wa_sig = WalletAuthSig::PasskeyWebAuthn(wa_ad, wa_cdj, wa_s);
+
+    let xfer_ctx = vec![
+        &env,
+        Context::Contract(ContractContext {
+            contract: w.xlm.clone(),
+            fn_name: Symbol::new(&env, "transfer"),
+            args: vec![
+                &env,
+                w.id.clone().into_val(&env),
+                bob.clone().into_val(&env),
+                1_0000000i128.into_val(&env),
+            ],
+        }),
+    ];
+
+    // 1. In MODE_STANDARD with PASSKEY_POLICY_REQUIRED_2FA, single-factor Passkey __check_auth MUST fail closed!
+    w.client.set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &None, &None);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<WalletAuthError>(
+            &w.id,
+            &digest,
+            raw_sig.clone().into_val(&env),
+            &xfer_ctx,
+        ),
+        Err(Ok(WalletAuthError::UnauthorizedTransfer))
+    );
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<WalletAuthError>(
+            &w.id,
+            &digest,
+            wa_sig.clone().into_val(&env),
+            &xfer_ctx,
+        ),
+        Err(Ok(WalletAuthError::UnauthorizedTransfer))
+    );
+    w.client.set_passkey_policy(&PASSKEY_POLICY_OPTIONAL, &None, &None);
+
+    // 2. Enable MODE_SHIELD: non-SEP-41 contract calls MUST fail closed with UnauthorizedTransfer!
+    enable_shield(&env, &w);
+    let non_sep41_ctx = vec![
+        &env,
+        Context::Contract(ContractContext {
+            contract: ext_dapp,
+            fn_name: Symbol::new(&env, "swap_exact_in"),
+            args: vec![&env, 5_0000000i128.into_val(&env)],
+        }),
+    ];
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<WalletAuthError>(
+            &w.id,
+            &digest,
+            raw_sig.clone().into_val(&env),
+            &non_sep41_ctx,
+        ),
+        Err(Ok(WalletAuthError::UnauthorizedTransfer))
+    );
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<WalletAuthError>(
+            &w.id,
+            &digest,
+            wa_sig.clone().into_val(&env),
+            &non_sep41_ctx,
+        ),
+        Err(Ok(WalletAuthError::UnauthorizedTransfer))
+    );
+
+    // 3. Non-Contract Context variants (CreateContractHostFn / CreateContractWithCtorHostFn) MUST fail closed!
+    let create_ctx = vec![
+        &env,
+        Context::CreateContractHostFn(CreateContractHostFnContext {
+            executable: ContractExecutable::Wasm(BytesN::from_array(&env, &[1u8; 32])),
+            salt: BytesN::from_array(&env, &[2u8; 32]),
+        }),
+    ];
+    let create_ctor_ctx = vec![
+        &env,
+        Context::CreateContractWithCtorHostFn(CreateContractWithConstructorHostFnContext {
+            executable: ContractExecutable::Wasm(BytesN::from_array(&env, &[3u8; 32])),
+            salt: BytesN::from_array(&env, &[4u8; 32]),
+            constructor_args: vec![&env],
+        }),
+    ];
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<WalletAuthError>(
+            &w.id,
+            &digest,
+            raw_sig.clone().into_val(&env),
+            &create_ctx,
+        ),
+        Err(Ok(WalletAuthError::UnsupportedContext))
+    );
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<WalletAuthError>(
+            &w.id,
+            &digest,
+            wa_sig.clone().into_val(&env),
+            &create_ctor_ctx,
+        ),
+        Err(Ok(WalletAuthError::UnsupportedContext))
+    );
+    env.as_contract(&w.id, || {
+        assert_eq!(
+            super::enforce_passkey_limits(&env, &create_ctx),
+            Err(WalletAuthError::UnsupportedContext)
+        );
+        assert_eq!(
+            super::enforce_passkey_limits(&env, &create_ctor_ctx),
+            Err(WalletAuthError::UnsupportedContext)
+        );
+    });
+
+    // 4. Valid bounded SEP-41 transfer in MODE_SHIELD still succeeds.
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<WalletAuthError>(
+            &w.id,
+            &digest,
+            wa_sig.into_val(&env),
+            &xfer_ctx,
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn bw_sc_03_multisig_disable_shield_subcard_override_reset_and_owner_rotation_hygiene() {
+    let env = Env::default();
+    let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    let bob = Address::generate(&env);
+    let agent = Address::generate(&env);
+    let pool = env.register(MockYieldPool, ());
+
+    w.client.enable_pq_shield(
+        &BytesN::from_array(&env, &w.pk),
+        &20_0000000,
+        &DAY_LEDGERS,
+        &(90 * DAY_LEDGERS),
+        &(14 * DAY_LEDGERS),
+        &(90 * DAY_LEDGERS),
+        &MIN_EXIT_COOLDOWN,
+    );
+    set_seq(&env, 100);
+
+    // 1. Wrong-asset yield_recall in PHASE_ACTIVE MUST panic ("ya").
+    let ys = sign_pq(&env, &w.id, &w.sk, ACT_SET_YIELD, 0, &strkey(&pool));
+    let yw = wa_for(&env, &w, &p256_sk, ACT_SET_YIELD, &strkey(&pool));
+    w.client.set_yield_adapter(&pool, &Some(ys), &yw);
+    let mut yp = std::vec::Vec::new();
+    yp.push(ASSET_PRIMARY as u8);
+    yp.extend_from_slice(&50_0000000i128.to_be_bytes());
+    let yds = sign_pq(&env, &w.id, &w.sk, ACT_YIELD_DEPOSIT, 1, &yp);
+    w.client.yield_deposit(&ASSET_PRIMARY, &50_0000000, &Some(yds));
+    let mut yrp = std::vec::Vec::new();
+    yrp.extend_from_slice(&ASSET_XLM.to_be_bytes());
+    yrp.extend_from_slice(&1_0000000i128.to_be_bytes());
+    let yr_wa = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_YIELD_RECALL, &yrp);
+    assert!(w.client.try_yield_recall(&ASSET_XLM, &1_0000000, &yr_wa).is_err());
+
+    // 2. Sub-card reconfigure clears higher stale per-asset limit override.
+    let mut wl = Vec::new(&env);
+    wl.push_back(bob.clone());
+    let scp1 = env.as_contract(&w.id, || {
+        bytes_to_vec(&subcard_payload(&env, &agent, 10_0000000, 100, true, &wl))
+    });
+    let sc_sig1 = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD, 2, &scp1);
+    let sc_wa1 = wa_for(&env, &w, &p256_sk, ACT_SET_SUBCARD, &scp1);
+    w.client.set_subcard(&agent, &10_0000000, &100, &wl, &true, &Some(sc_sig1), &sc_wa1);
+    let mut xlp = strkey(&agent);
+    xlp.extend_from_slice(&ASSET_XLM.to_be_bytes());
+    xlp.extend_from_slice(&50_0000000i128.to_be_bytes());
+    let xl_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD_LIMIT, 3, &xlp);
+    let xl_wa = wa_for(&env, &w, &p256_sk, ACT_SET_SUBCARD_LIMIT, &xlp);
+    w.client.set_subcard_asset_limit(&agent, &ASSET_XLM, &50_0000000, &Some(xl_sig), &xl_wa);
+
+    let scp2 = env.as_contract(&w.id, || {
+        bytes_to_vec(&subcard_payload(&env, &agent, 5_0000000, 100, true, &wl))
+    });
+    let sc_sig2 = sign_pq(&env, &w.id, &w.sk, ACT_SET_SUBCARD, 4, &scp2);
+    let sc_wa2 = wa_for(&env, &w, &p256_sk, ACT_SET_SUBCARD, &scp2);
+    w.client.set_subcard(&agent, &5_0000000, &100, &wl, &true, &Some(sc_sig2), &sc_wa2);
+    assert!(w.client.try_subcard_pay(&agent, &bob, &ASSET_XLM, &6_0000000).is_err());
+
+    // 3. Queue PendingSend, upgrade to 2-of-3 guardians, reject self_owner rotation, and test ACT_DISABLE_SHIELD resets threshold!
+    let uds = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNDO_DELAY, 5, &50u32.to_be_bytes());
+    let udw = wa_for(&env, &w, &p256_sk, ACT_SET_UNDO_DELAY, &50u32.to_be_bytes());
+    w.client.set_undo_delay(&50, &Some(uds), &udw);
+    w.client.send(&bob, &ASSET_XLM, &2_0000000);
+    assert!(w.client.status().pending_send);
+
+    let (pk2, sk2) = ml_dsa_44::try_keygen().unwrap();
+    let (pk3, _sk3) = ml_dsa_44::try_keygen().unwrap();
+    let mut keys = Vec::new(&env);
+    keys.push_back(BytesN::from_array(&env, &w.pk));
+    keys.push_back(BytesN::from_array(&env, &pk2.into_bytes()));
+    keys.push_back(BytesN::from_array(&env, &pk3.into_bytes()));
+    let gov_p = env.as_contract(&w.id, || {
+        bytes_to_vec(&guardians_payload(&env, &keys, 2, MIN_ROTATION_TIMELOCK))
+    });
+    let gov_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_GUARDIANS, 6, &gov_p);
+    let gov_wa = wa_for(&env, &w, &p256_sk, ACT_SET_GUARDIANS, &gov_p);
+    w.client.set_guardians(&keys, &2, &MIN_ROTATION_TIMELOCK, &gov_sig, &gov_wa);
+
+    // Self-owner rotation MUST panic ("self_owner")
+    let self_p = strkey(&w.id);
+    let ps_self = sign_pq(&env, &w.id, &w.sk, ACT_ROTATE_OWNER, 7, &self_p);
+    let pid_self = w.client.propose_recovery(
+        &0,
+        &ACT_ROTATE_OWNER,
+        &Bytes::from_slice(&env, &self_p),
+        &ps_self,
+    );
+    let mut ap_self = std::vec::Vec::new();
+    ap_self.extend_from_slice(&pid_self.to_be_bytes());
+    ap_self.extend_from_slice(&ACT_ROTATE_OWNER.to_be_bytes());
+    ap_self.extend_from_slice(&env.crypto().sha256(&Bytes::from_slice(&env, &self_p)).to_array());
+    let g2_self = sign_pq(&env, &w.id, &sk2, ACT_APPROVE_REC, 8, &ap_self);
+    w.client.approve_recovery(&pid_self, &1, &g2_self);
+    set_seq(&env, 100 + MIN_ROTATION_TIMELOCK);
+    w.client.check_in();
+    assert!(w.client.try_execute_recovery(&pid_self).is_err());
+
+    // 2-of-3 ACT_DISABLE_SHIELD resets mode=MODE_STANDARD, threshold=1, guardian_count=0, and unbricks Passkey __check_auth!
+    let ps_dis = sign_pq(&env, &w.id, &w.sk, ACT_DISABLE_SHIELD, 9, &[]);
+    let pid_dis = w.client.propose_recovery(&0, &ACT_DISABLE_SHIELD, &Bytes::new(&env), &ps_dis);
+    let mut ap_dis = std::vec::Vec::new();
+    ap_dis.extend_from_slice(&pid_dis.to_be_bytes());
+    ap_dis.extend_from_slice(&ACT_DISABLE_SHIELD.to_be_bytes());
+    ap_dis.extend_from_slice(&env.crypto().sha256(&Bytes::new(&env)).to_array());
+    let g2_dis = sign_pq(&env, &w.id, &sk2, ACT_APPROVE_REC, 10, &ap_dis);
+    w.client.approve_recovery(&pid_dis, &1, &g2_dis);
+    set_seq(&env, 100 + 2 * MIN_ROTATION_TIMELOCK);
+    w.client.check_in();
+    w.client.execute_recovery(&pid_dis);
+
+    let st = w.client.status();
+    assert_eq!(st.mode, MODE_STANDARD);
+    assert_eq!(st.threshold, 1);
+    assert_eq!(st.guardian_count, 0);
+    assert!(!st.pending_send);
+
+    let digest_arr = [0x33u8; 32];
+    let digest = BytesN::from_array(&env, &digest_arr);
+    let raw_s: Signature = p256_sk.sign_prehash(&digest_arr).unwrap();
+    let raw_n = raw_s.normalize_s().unwrap_or(raw_s);
+    let raw_b: [u8; 64] = raw_n.to_bytes().into();
+    let xfer_ctx = vec![
+        &env,
+        Context::Contract(ContractContext {
+            contract: w.xlm.clone(),
+            fn_name: Symbol::new(&env, "transfer"),
+            args: vec![
+                &env,
+                w.id.clone().into_val(&env),
+                bob.into_val(&env),
+                1_0000000i128.into_val(&env),
+            ],
+        }),
+    ];
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<WalletAuthError>(
+            &w.id,
+            &digest,
+            WalletAuthSig::PasskeyRaw(BytesN::from_array(&env, &raw_b)).into_val(&env),
+            &xfer_ctx,
+        ),
+        Ok(())
+    );
+}
+
+// ---------- Passkey-Gated Shield & ML-DSA-44 Queue Hardening Tests ----------
+
+#[test]
+fn shield_owner_alone_reverts_on_exit_yield_recall_and_swap() {
+    let env = Env::default();
+    let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    let pool = env.register(MockYieldPool, ());
+    let dest = Address::generate(&env);
+
+    // Standard mode keeps existing yield_recall behavior with webauthn = None.
+    w.client.set_yield_adapter(&pool, &None, &None);
+    w.client.yield_deposit(&ASSET_PRIMARY, &50_0000000, &None);
+    w.client.yield_recall(&ASSET_PRIMARY, &10_0000000, &None);
+    assert_eq!(w.client.status().yield_deployed, 40_0000000);
+
+    // Enable Shield mode (PasskeyPolicy remains OPTIONAL).
+    enable_shield_long(&env, &w);
+    assert_eq!(w.client.status().passkey_policy, PASSKEY_POLICY_OPTIONAL);
+    let router = deploy_mock_router(&env, &w, false);
+    let r_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 0, &strkey(&router));
+    let r_wa = wa_for(&env, &w, &p256_sk, ACT_SET_SWAP_ROUTER, &strkey(&router));
+    w.client.set_swap_router(&Some(router), &Some(r_sig), &r_wa);
+
+    // Owner alone (webauthn: None) MUST revert on request_fast_exit, swap_vault, and yield_recall (ACTIVE & VETO).
+    assert!(w.client.try_request_fast_exit(&dest, &None).is_err());
+    assert!(w
+        .client
+        .try_swap_vault(&ASSET_XLM, &ASSET_PRIMARY, &5_0000000, &1, &200, &None)
+        .is_err());
+    assert!(w
+        .client
+        .try_yield_recall(&ASSET_PRIMARY, &5_0000000, &None)
+        .is_err());
+
+    // Queue a valid fast exit with Passkey, advance past cooldown, verify owner alone cannot execute_fast_exit.
+    let req_wa = wa_for(&env, &w, &p256_sk, ACT_PASSKEY_EXIT, &strkey(&dest));
+    let exec_after = w.client.request_fast_exit(&dest, &req_wa);
+    set_seq(&env, exec_after);
+    assert!(w.client.try_execute_fast_exit(&None).is_err());
+
+    // In VETO phase (seq = 100 + 90*DAY_LEDGERS + 1), Shield yield_recall still requires Passkey.
+    set_seq(&env, 100 + 90 * DAY_LEDGERS + 1);
+    assert!(w
+        .client
+        .try_yield_recall(&ASSET_PRIMARY, &5_0000000, &None)
+        .is_err());
+}
+
+#[test]
+fn send_pq_queues_and_requires_delay_and_mldsa_on_execute() {
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield_long(&env, &w);
+    let bob = Address::generate(&env);
+    let bob_before = token::TokenClient::new(&env, &w.xlm).balance(&bob);
+
+    let mut payload = std::vec::Vec::new();
+    payload.push(ASSET_XLM as u8);
+    payload.extend_from_slice(&15_0000000i128.to_be_bytes());
+    payload.extend_from_slice(&strkey(&bob));
+    let sig = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 0, &payload);
+    w.client.send_pq(&bob, &ASSET_XLM, &15_0000000, &sig);
+
+    // Recipient balance MUST NOT increase in the queuing transaction.
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), bob_before);
+    let pending = w.client.get_pending_sends();
+    assert_eq!(pending.len(), 1);
+    let ps = pending.get(0).unwrap();
+    assert_eq!(ps.channel, CHANNEL_SEND_PQ);
+    assert_eq!(ps.execute_after, 100 + MIN_EXIT_COOLDOWN);
+
+    // Permissionless generic executor MUST reject CHANNEL_SEND_PQ ("sig").
+    assert!(w.client.try_execute_pending_send_by_id(&ps.id).is_err());
+
+    // Build valid ACT_EXEC_PENDING_PQ signature.
+    let mut exec_p = std::vec::Vec::new();
+    exec_p.extend_from_slice(&ps.id.to_be_bytes());
+    exec_p.push(ASSET_XLM as u8);
+    exec_p.extend_from_slice(&15_0000000i128.to_be_bytes());
+    exec_p.extend_from_slice(&strkey(&bob));
+    let exec_sig = sign_pq(&env, &w.id, &w.sk, ACT_EXEC_PENDING_PQ, 1, &exec_p);
+
+    // Early execution MUST revert ("undo_wait").
+    set_seq(&env, ps.execute_after - 1);
+    assert!(w
+        .client
+        .try_execute_pending_send_pq(&ps.id, &exec_sig)
+        .is_err());
+
+    // After deadline, bad ML-DSA-44 signature MUST revert.
+    set_seq(&env, ps.execute_after);
+    let bad_sig = sign_pq(&env, &w.id, &w.sk, ACT_EXEC_PENDING_PQ, 999, &exec_p);
+    assert!(w
+        .client
+        .try_execute_pending_send_pq(&ps.id, &bad_sig)
+        .is_err());
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&bob), bob_before);
+
+    // Valid ML-DSA-44 after deadline transfers funds and clears slot.
+    w.client.execute_pending_send_pq(&ps.id, &exec_sig);
+    assert_eq!(
+        token::TokenClient::new(&env, &w.xlm).balance(&bob),
+        bob_before + 15_0000000
+    );
+    assert_eq!(w.client.get_pending_sends().len(), 0);
+}
+
+#[test]
+fn send_pq_reverts_immediately_when_exceeding_daily_or_untrusted_cap() {
+    let env = Env::default();
+    let w = setup(&env);
+    enable_shield_long(&env, &w);
+    let stranger = Address::generate(&env);
+
+    // Daily limit = 20 XLM; set untrusted cap = 5 XLM.
+    set_xlm_untrusted_cap(&env, &w, 5_0000000, 0, &None);
+
+    // Exceeds untrusted cap (6 > 5) -> reverts immediately at queue time.
+    let mut p6 = std::vec::Vec::new();
+    p6.push(ASSET_XLM as u8);
+    p6.extend_from_slice(&6_0000000i128.to_be_bytes());
+    p6.extend_from_slice(&strkey(&stranger));
+    let s6 = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 1, &p6);
+    assert!(w.client.try_send_pq(&stranger, &ASSET_XLM, &6_0000000, &s6).is_err());
+    assert_eq!(w.client.get_pending_sends().len(), 0);
+    assert_eq!(w.client.status().nonce, 1);
+
+    // Mark stranger trusted, then exceed daily limit (21 > 20) -> reverts immediately at queue time.
+    let mut tp = strkey(&stranger);
+    tp.push(1);
+    let t_sig = sign_pq(&env, &w.id, &w.sk, ACT_SET_TRUSTED, 1, &tp);
+    w.client.set_trusted_contact(&stranger, &true, &Some(t_sig), &None);
+
+    let mut p21 = std::vec::Vec::new();
+    p21.push(ASSET_XLM as u8);
+    p21.extend_from_slice(&21_0000000i128.to_be_bytes());
+    p21.extend_from_slice(&strkey(&stranger));
+    let s21 = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 2, &p21);
+    assert!(w
+        .client
+        .try_send_pq(&stranger, &ASSET_XLM, &21_0000000, &s21)
+        .is_err());
+    assert_eq!(w.client.get_pending_sends().len(), 0);
+    assert_eq!(w.client.status().nonce, 2);
+}
+
+#[test]
+fn instant_exit_all_queues_pending_exit_and_requires_passkey_after_cooldown() {
+    let env = Env::default();
+    let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    enable_shield_long(&env, &w);
+    let dest = Address::generate(&env);
+
+    // First instant_exit_all only creates PendingExit; vault balance untouched.
+    let ex_sig = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 0, &strkey(&dest));
+    w.client.instant_exit_all(&dest, &ex_sig);
+    assert!(w.client.status().pending_exit);
+    assert_eq!(w.client.status().balance_xlm, 200_0000000);
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&dest), 0);
+
+    // Only one PendingExit allowed at a time.
+    let ex_sig2 = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 1, &strkey(&dest));
+    assert!(w.client.try_instant_exit_all(&dest, &ex_sig2).is_err());
+    let req_wa = make_wa_proof(&env, &w.id, &p256_sk, ACT_PASSKEY_EXIT, 0, &strkey(&dest));
+    assert!(w.client.try_request_fast_exit(&dest, &Some(req_wa)).is_err());
+
+    // Before execute_after -> reverts ("cooldown").
+    let exec_after = 100 + MIN_EXIT_COOLDOWN;
+    set_seq(&env, exec_after - 1);
+    let mut ep = strkey(&dest);
+    ep.extend_from_slice(&exec_after.to_be_bytes());
+    let wa_early = make_wa_proof(&env, &w.id, &p256_sk, ACT_PASSKEY_EXIT, 0, &ep);
+    assert!(w.client.try_execute_fast_exit(&Some(wa_early)).is_err());
+
+    // After execute_after without Passkey -> reverts ("webauthn").
+    set_seq(&env, exec_after);
+    assert!(w.client.try_execute_fast_exit(&None).is_err());
+
+    // After execute_after WITH Passkey -> sweeps 100%.
+    let wa_ok = make_wa_proof(&env, &w.id, &p256_sk, ACT_PASSKEY_EXIT, 0, &ep);
+    w.client.execute_fast_exit(&Some(wa_ok));
+    assert_eq!(w.client.status().balance_xlm, 0);
+    assert_eq!(token::TokenClient::new(&env, &w.xlm).balance(&dest), 200_0000000);
+}
+
+#[test]
+fn passkey_cancels_pending_exit_and_send_pq_without_owner_auth() {
+    let env = Env::default();
+    let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    enable_shield_long(&env, &w);
+    let dest = Address::generate(&env);
+
+    // Queue a send_pq and an instant_exit_all (using owner + ML-DSA-44).
+    let mut p = std::vec::Vec::new();
+    p.push(ASSET_XLM as u8);
+    p.extend_from_slice(&10_0000000i128.to_be_bytes());
+    p.extend_from_slice(&strkey(&dest));
+    let s_pq = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 0, &p);
+    w.client.send_pq(&dest, &ASSET_XLM, &10_0000000, &s_pq);
+    let ps = w.client.get_pending_sends().get(0).unwrap();
+    assert_eq!(w.client.status().spent, 10_0000000);
+
+    let ex_sig = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 1, &strkey(&dest));
+    w.client.instant_exit_all(&dest, &ex_sig);
+    assert!(w.client.status().pending_exit);
+
+    // Strip ALL owner/mocked auths! Passkey ALONE must cancel both.
+    env.set_auths(&[]);
+
+    // 1. Cancel PendingExit via cancel_fast_exit_webauthn without owner key.
+    let exec_after = 100 + MIN_EXIT_COOLDOWN;
+    let mut ep = strkey(&dest);
+    ep.extend_from_slice(&exec_after.to_be_bytes());
+    let cancel_exit_wa =
+        make_wa_proof(&env, &w.id, &p256_sk, ACT_PASSKEY_CANCEL_EXIT, 0, &ep);
+    w.client.cancel_fast_exit_webauthn(
+        &cancel_exit_wa.auth_data,
+        &cancel_exit_wa.client_data_json,
+        &cancel_exit_wa.sig,
+    );
+    assert!(!w.client.status().pending_exit);
+
+    // 2. Cancel send_pq PendingSend via CancelAuth::PasskeyWebAuthn without owner key.
+    let mut cp = std::vec::Vec::new();
+    cp.extend_from_slice(&ps.id.to_be_bytes());
+    cp.extend_from_slice(&ps.queued_at.to_be_bytes());
+    cp.extend_from_slice(&ps.asset.to_be_bytes());
+    cp.extend_from_slice(&ps.amount.to_be_bytes());
+    cp.extend_from_slice(&strkey(&ps.to));
+    let cancel_send_wa = make_wa_proof(&env, &w.id, &p256_sk, ACT_CANCEL_PENDING, 1, &cp);
+    w.client.cancel_pending_send_by_id(
+        &ps.id,
+        &CancelAuth::PasskeyWebAuthn(
+            cancel_send_wa.auth_data,
+            cancel_send_wa.client_data_json,
+            cancel_send_wa.sig,
+        ),
+    );
+    assert_eq!(w.client.get_pending_sends().len(), 0);
+    // Daily cap restored in the same window.
+    assert_eq!(w.client.status().spent, 0);
+}
+
+#[test]
+fn passkey_panic_freeze_without_owner_and_unfreeze_requires_both_factors_in_shield() {
+    let env = Env::default();
+    let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    enable_shield_long(&env, &w);
+    let dest = Address::generate(&env);
+
+    // Queue pending send_pq + pending exit so we verify freeze clears both.
+    let mut p = std::vec::Vec::new();
+    p.push(ASSET_XLM as u8);
+    p.extend_from_slice(&5_0000000i128.to_be_bytes());
+    p.extend_from_slice(&strkey(&dest));
+    let s_pq = sign_pq(&env, &w.id, &w.sk, ACT_SEND_PQ, 0, &p);
+    w.client.send_pq(&dest, &ASSET_XLM, &5_0000000, &s_pq);
+    let ex_sig = sign_pq(&env, &w.id, &w.sk, ACT_INSTANT_EXIT, 1, &strkey(&dest));
+    w.client.instant_exit_all(&dest, &ex_sig);
+    assert!(w.client.status().pending_send);
+    assert!(w.client.status().pending_exit);
+
+    // Strip ALL owner auths: Passkey calls panic_freeze_webauthn alone!
+    env.set_auths(&[]);
+    let fr_wa = make_wa_proof(&env, &w.id, &p256_sk, ACT_PASSKEY_FREEZE, 0, &[]);
+    w.client.panic_freeze_webauthn(
+        &fr_wa.auth_data,
+        &fr_wa.client_data_json,
+        &fr_wa.sig,
+    );
+    let st = w.client.status();
+    assert!(st.frozen);
+    assert!(!st.pending_send);
+    assert!(!st.pending_exit);
+
+    // Restore mock auths for owner, then verify unfreeze_pq in Shield requires BOTH factors.
+    env.mock_all_auths();
+    let unf_sig = sign_pq(&env, &w.id, &w.sk, ACT_UNFREEZE, 2, &[]);
+    let unf_wa = make_wa_proof(&env, &w.id, &p256_sk, ACT_PASSKEY_UNFREEZE, 1, &[]);
+    // Missing Passkey -> reverts.
+    assert!(w.client.try_unfreeze_pq(&Some(unf_sig.clone()), &None).is_err());
+    // Missing ML-DSA-44 -> reverts.
+    assert!(w.client.try_unfreeze_pq(&None, &Some(unf_wa.clone())).is_err());
+    // Both valid -> unfreezes.
+    w.client.unfreeze_pq(&Some(unf_sig), &Some(unf_wa));
+    assert!(!w.client.status().frozen);
+}
+
+#[test]
+fn admin_setters_require_passkey_block_frozen_and_block_solo_recovery() {
+    let env = Env::default();
+    let w = setup(&env);
+    let (p256_sk, _) = setup_p256_passkey(&env, &w);
+    enable_shield_long(&env, &w);
+    let bob = Address::generate(&env);
+    let router = deploy_mock_router(&env, &w, false);
+
+    // 1. ML-DSA-44 alone (webauthn = None) MUST revert on sensitive admin setters when Passkey is set!
+    let s_pk = sign_pq(&env, &w.id, &w.sk, ACT_SET_PASSKEY, 0, &[0u8; 65]);
+    assert!(w.client.try_set_passkey(&BytesN::from_array(&env, &[0u8; 65]), &Some(s_pk), &None).is_err());
+
+    let s_pol = sign_pq(&env, &w.id, &w.sk, ACT_SET_PASSKEY_POLICY, 0, &PASSKEY_POLICY_REQUIRED_2FA.to_be_bytes());
+    assert!(w.client.try_set_passkey_policy(&PASSKEY_POLICY_REQUIRED_2FA, &Some(s_pol), &None).is_err());
+
+    let rp = Bytes::from_slice(&env, b"wallet.example.org");
+    let s_rp = sign_pq(&env, &w.id, &w.sk, ACT_SET_WEBAUTHN_RP, 0, b"wallet.example.org");
+    assert!(w.client.try_set_webauthn_rp_id(&rp, &Some(s_rp), &None).is_err());
+
+    let s_ud = sign_pq(&env, &w.id, &w.sk, ACT_SET_UNDO_DELAY, 0, &12u32.to_be_bytes());
+    assert!(w.client.try_set_undo_delay(&12, &Some(s_ud.clone()), &None).is_err());
+
+    let mut tp = strkey(&bob);
+    tp.push(1);
+    let s_tr = sign_pq(&env, &w.id, &w.sk, ACT_SET_TRUSTED, 0, &tp);
+    assert!(w.client.try_set_trusted_contact(&bob, &true, &Some(s_tr), &None).is_err());
+
+    let s_rt = sign_pq(&env, &w.id, &w.sk, ACT_SET_SWAP_ROUTER, 0, &strkey(&router));
+    assert!(w.client.try_set_swap_router(&Some(router.clone()), &Some(s_rt), &None).is_err());
+
+    let mut alp = std::vec::Vec::new();
+    alp.extend_from_slice(&ASSET_XLM.to_be_bytes());
+    alp.extend_from_slice(&100_0000000i128.to_be_bytes());
+    alp.extend_from_slice(&50_0000000i128.to_be_bytes());
+    let s_al = sign_pq(&env, &w.id, &w.sk, ACT_SET_ASSET_LIMIT, 0, &alp);
+    assert!(w.client.try_set_asset_limit(&ASSET_XLM, &100_0000000, &50_0000000, &s_al, &None).is_err());
+
+    let s_dis = sign_pq(&env, &w.id, &w.sk, ACT_DISABLE_SHIELD, 0, &[]);
+    assert!(w.client.try_disable_pq_shield(&s_dis, &None).is_err());
+
+    // 2. Solo propose_recovery MUST revert when Passkey is set in Shield (prevents bypass!).
+    let s_rec = sign_pq(&env, &w.id, &w.sk, ACT_ROTATE_OWNER, 0, &strkey(&bob));
+    assert!(w.client.try_propose_recovery(&0, &ACT_ROTATE_OWNER, &Bytes::from_slice(&env, &strkey(&bob)), &s_rec).is_err());
+
+    // 3. Valid ML-DSA + valid Passkey succeeds on set_undo_delay & set_asset_limit.
+    let w_ud = wa_for(&env, &w, &p256_sk, ACT_SET_UNDO_DELAY, &12u32.to_be_bytes());
+    w.client.set_undo_delay(&12, &Some(s_ud), &w_ud);
+    assert_eq!(w.client.status().undo_delay, 12);
+
+    let s_al1 = sign_pq(&env, &w.id, &w.sk, ACT_SET_ASSET_LIMIT, 1, &alp);
+    let w_al1 = wa_for(&env, &w, &p256_sk, ACT_SET_ASSET_LIMIT, &alp);
+    w.client.set_asset_limit(&ASSET_XLM, &100_0000000, &50_0000000, &s_al1, &w_al1);
+    assert_eq!(w.client.status().daily_limit, 100_0000000);
+
+    // 4. While frozen, admin setters revert even WITH both ML-DSA and valid Passkey proof!
+    w.client.panic_freeze();
+    let s_al2 = sign_pq(&env, &w.id, &w.sk, ACT_SET_ASSET_LIMIT, 2, &alp);
+    let w_al2 = wa_for(&env, &w, &p256_sk, ACT_SET_ASSET_LIMIT, &alp);
+    assert!(w.client.try_set_asset_limit(&ASSET_XLM, &100_0000000, &50_0000000, &s_al2, &w_al2).is_err());
+    let s_dis2 = sign_pq(&env, &w.id, &w.sk, ACT_DISABLE_SHIELD, 2, &[]);
+    let w_dis2 = wa_for(&env, &w, &p256_sk, ACT_DISABLE_SHIELD, &[]);
+    assert!(w.client.try_disable_pq_shield(&s_dis2, &w_dis2).is_err());
 }

@@ -55,6 +55,7 @@ export const CONTEXT_BYTES = enc.encode(CONTEXT_STR);
 export const ASSET_PRIMARY = 1;
 export const ASSET_XLM = 2;
 export const MIN_EXIT_COOLDOWN = 17_280;
+export const MIN_ROTATION_TIMELOCK = 17_280;
 export const MAX_UNDO_DELAY = 720;
 
 export const ACT_SEND_PQ = 1;
@@ -86,6 +87,12 @@ export const ACT_PASSKEY_SWAP = 26;
 export const ACT_SET_UNDO_DELAY = 27;
 export const ACT_CANCEL_PENDING = 28;
 export const ACT_SET_DURESS_KEY = 29;
+export const ACT_PASSKEY_YIELD_RECALL = 36;
+export const ACT_PASSKEY_FREEZE = 37;
+export const ACT_PASSKEY_CANCEL_EXIT = 38;
+export const ACT_PASSKEY_UNFREEZE = 39;
+export const ACT_EXEC_PENDING_PQ = 40;
+export const CHANNEL_SEND_PQ = 3;
 
 export const PASSKEY_POLICY_OPTIONAL = 0;
 export const PASSKEY_POLICY_REQUIRED_2FA = 1;
@@ -234,6 +241,28 @@ export function buildCancelPendingPayload(queuedAt, asset, amount, to) {
     i128be(amount),
     enc.encode(String(to || "").trim()),
   );
+}
+
+export function buildGuardiansPayload(keys, threshold, timelock = MIN_ROTATION_TIMELOCK) {
+  if (!Array.isArray(keys) || keys.length === 0 || keys.length > 5) {
+    throw new Error("Guardians count must be between 1 and 5");
+  }
+  const normalized = keys.map((k) => {
+    const b = k instanceof Uint8Array ? k : fromHex(k);
+    if (b.length !== 1312) throw new Error("Each ML-DSA-44 public key must be 1312 bytes");
+    return b;
+  });
+  return concatBytes(
+    u32be(threshold),
+    u32be(timelock),
+    u32be(normalized.length),
+    ...normalized,
+  );
+}
+
+export async function buildApproveRecoveryPayload(proposalId, action, payloadBytes = new Uint8Array(0)) {
+  const digest = await sha256(payloadBytes);
+  return concatBytes(u64be(BigInt(proposalId)), u32be(action), digest);
 }
 
 export async function computeMerkleTree(heirs = []) {
@@ -590,9 +619,117 @@ export async function submitSorobanTx(S, kp, ops, label = "Soroban TX", net = NE
   throw new Error(`${label} timed out (${sent.hash})`);
 }
 
-export async function submitClassicHorizonTx(S, kp, ops, label = "Stellar TX", net = NETWORKS.testnet) {
+// ---------- Exact Base-10 Stroops & Classic Horizon Memo Helpers ----------
+
+export const MAX_STELLAR_STROOPS = 9_223_372_036_854_775_807n;
+
+export function parseDecimalToStroops(raw, opts = {}) {
+  const allowZero = Boolean(opts?.allowZero);
+  const label = String(opts?.label || "Amount");
+  if (typeof raw === "number" && !Number.isFinite(raw)) {
+    throw new Error(`${label} must be a valid decimal number.`);
+  }
+  const clean = String(raw ?? "").trim();
+  if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(clean)) {
+    throw new Error(`${label} must be a valid non-negative decimal amount.`);
+  }
+  const [wholePart = "0", fracPart = ""] = clean.split(".");
+  if (fracPart.length > 7) {
+    throw new Error(`${label} supports at most 7 decimal places.`);
+  }
+  const whole = BigInt(wholePart || "0");
+  const frac = BigInt((fracPart + "0000000").slice(0, 7));
+  const stroops = whole * 10_000_000n + frac;
+  if (!allowZero && stroops <= 0n) {
+    throw new Error(`${label} must be greater than 0.`);
+  }
+  if (stroops > MAX_STELLAR_STROOPS) {
+    throw new Error(`${label} exceeds maximum Stellar amount.`);
+  }
+  return stroops;
+}
+
+export function formatStroopsToDecimal(stroops, opts = {}) {
+  const minDecimals = Math.max(0, Math.min(7, Number(opts?.minDecimals ?? 0) || 0));
+  const s = BigInt(stroops ?? 0);
+  const neg = s < 0n;
+  const abs = neg ? -s : s;
+  const whole = abs / 10_000_000n;
+  const fracFull = (abs % 10_000_000n).toString().padStart(7, "0");
+  let frac = fracFull.replace(/0+$/, "");
+  if (minDecimals > 0 && frac.length < minDecimals) {
+    frac = frac.padEnd(minDecimals, "0");
+  }
+  return `${neg ? "-" : ""}${whole.toString()}${frac ? `.${frac}` : ""}`;
+}
+
+export function validateStellarMemo(rawMemo) {
+  if (rawMemo === undefined || rawMemo === null || rawMemo === "") return null;
+  if (typeof rawMemo === "string") {
+    const byteLen = enc.encode(rawMemo).length;
+    if (byteLen === 0) return null;
+    if (byteLen > 28) {
+      throw new Error(`Text memo exceeds 28 UTF-8 bytes (${byteLen} bytes)`);
+    }
+    return { type: "text", value: rawMemo };
+  }
+  if (typeof rawMemo === "object") {
+    const type = String(rawMemo.type ?? "text").trim().toLowerCase();
+    if (type === "none") {
+      if (String(rawMemo.value ?? "") !== "") {
+        throw new Error("Memo type 'none' cannot include a value");
+      }
+      return null;
+    }
+    if (type === "" || type === "text") {
+      const val = String(rawMemo.value ?? "");
+      if (!val) {
+        if (!rawMemo.type) return null;
+        throw new Error("Text memo value cannot be empty");
+      }
+      const byteLen = enc.encode(val).length;
+      if (byteLen > 28) {
+        throw new Error(`Text memo exceeds 28 UTF-8 bytes (${byteLen} bytes)`);
+      }
+      return { type: "text", value: val };
+    }
+    if (type === "id") {
+      const val = String(rawMemo.value ?? "").trim();
+      if (!/^\d+$/.test(val)) {
+        throw new Error("ID memo must be an unsigned 64-bit integer string");
+      }
+      const idNum = BigInt(val);
+      if (idNum < 0n || idNum > 18_446_744_073_709_551_615n) {
+        throw new Error("ID memo exceeds 64-bit unsigned integer range");
+      }
+      return { type: "id", value: idNum.toString() };
+    }
+    if (type === "hash") {
+      const val = String(rawMemo.value ?? "").trim().toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(val)) {
+        throw new Error("Hash memo must be a 64-character hex string");
+      }
+      return { type: "hash", value: val };
+    }
+    throw new Error(`Unsupported Stellar memo type: ${type}`);
+  }
+  throw new Error("Invalid Stellar memo format");
+}
+
+export function buildStellarMemo(S, rawMemo) {
+  const norm = validateStellarMemo(rawMemo);
+  if (!norm) return null;
+  const sdk = resolveSdk(S);
+  if (norm.type === "text") return sdk.Memo.text(norm.value);
+  if (norm.type === "id") return sdk.Memo.id(norm.value);
+  if (norm.type === "hash") return sdk.Memo.hash(norm.value);
+  throw new Error(`Unsupported Stellar memo type: ${norm.type}`);
+}
+
+export async function submitClassicHorizonTx(S, kp, ops, label = "Stellar TX", net = NETWORKS.testnet, opts = {}) {
   const sdk = resolveSdk(S);
   const resolvedNet = getNet(net);
+  const memoObj = opts?.memo !== undefined ? buildStellarMemo(sdk, opts.memo) : null;
   const HorizonServerCtor = sdk.Horizon.Server;
   const TxBuilderCtor = sdk.TransactionBuilder;
 
@@ -600,6 +737,7 @@ export async function submitClassicHorizonTx(S, kp, ops, label = "Stellar TX", n
   const acc = await horizon.loadAccount(kp.publicKey());
   const tb = new TxBuilderCtor(acc, { fee: "100000", networkPassphrase: resolvedNet.passphrase });
   for (const op of ops) tb.addOperation(op);
+  if (memoObj) tb.addMemo(memoObj);
   const tx = tb.setTimeout(90).build();
   tx.sign(kp);
   try {
@@ -634,14 +772,15 @@ export async function getHorizonBalances(ownerPub, net = NETWORKS.testnet) {
   const resolvedNet = getNet(net);
   const pub = String(ownerPub || "").trim();
   if (!/^G[A-Z2-7]{55}$/.test(pub)) {
-    return { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, assets: [] };
+    return { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, memoRequired: false, assets: [] };
   }
   try {
     const r = await fetch(`${resolvedNet.horizon}/accounts/${encodeURIComponent(pub)}`, {
       signal: AbortSignal.timeout(6000),
     });
-    if (!r.ok) return { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, assets: [] };
+    if (!r.ok) return { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, memoRequired: false, assets: [] };
     const d = await r.json();
+    const memoRequired = Boolean(d.data?.["config.memo_required"] === "MQ==");
     let xlm = 0;
     let usdc = 0;
     let hasUsdcTrust = false;
@@ -664,9 +803,9 @@ export async function getHorizonBalances(ownerPub, net = NETWORKS.testnet) {
         });
       }
     }
-    return { exists: true, xlm, usdc, hasUsdcTrust, assets };
+    return { exists: true, xlm, usdc, hasUsdcTrust, memoRequired, assets };
   } catch {
-    return { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, assets: [] };
+    return { exists: false, xlm: 0, usdc: 0, hasUsdcTrust: false, memoRequired: false, assets: [] };
   }
 }
 

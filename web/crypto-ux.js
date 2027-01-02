@@ -275,6 +275,9 @@ export async function decryptPayload(bundle, passphrase) {
     throw new Error("Unsupported .bellkey.json format");
   }
   const salt = fromHex(bundle.salt);
+  if (salt.length < 16) throw new Error("Invalid KDF salt length (expected >= 16 bytes)");
+  const iv = fromHex(bundle.iv);
+  if (iv.length !== 12) throw new Error("Invalid AES-GCM IV length (expected 12 bytes)");
   const saltHex = toHex(salt);
   let key;
   if (fmt === "bell-wallet-key-v5") {
@@ -294,8 +297,6 @@ export async function decryptPayload(bundle, passphrase) {
       ["decrypt"],
     );
   }
-  const iv = fromHex(bundle.iv);
-  if (iv.length !== 12) throw new Error("Invalid AES-GCM IV length (expected 12 bytes)");
   const params = { name: "AES-GCM", iv };
   if (bundle.aad === AAD_LABEL) {
     params.additionalData = aadBytes(bundle.format, bundle.kdf, bundle.walletId, bundle.ownerPub, saltHex);
@@ -351,15 +352,24 @@ export async function decryptPqSecret(bundle, vaultPassphrase) {
   const cleanPass = String(vaultPassphrase || "").trim();
   if (!cleanPass) throw new Error("Vault Passphrase is required");
   const salt = fromHex(bundle.salt);
+  if (salt.length < 16) throw new Error("Invalid PQ secret KDF salt length (expected >= 16 bytes)");
+  const iv = fromHex(bundle.iv);
+  if (iv.length !== 12) throw new Error("Invalid AES-GCM IV length (expected 12 bytes)");
   const saltHex = toHex(salt);
   const hardened = bundle.kdf === KDF_V2_LABEL;
   const key = await deriveAesKeyV3(cleanPass, salt, ["decrypt"], hardened);
-  const params = { name: "AES-GCM", iv: fromHex(bundle.iv) };
+  const params = { name: "AES-GCM", iv };
   if (bundle.aad === AAD_LABEL) {
     params.additionalData = aadBytes("bell-pq-secret-v1", bundle.kdf, "", "", saltHex);
   }
-  const plain = await crypto.subtle.decrypt(params, key, fromHex(bundle.ciphertext));
-  const parsed = JSON.parse(dec.decode(plain));
+  const plainBuf = await crypto.subtle.decrypt(params, key, fromHex(bundle.ciphertext));
+  const plainBytes = new Uint8Array(plainBuf);
+  let parsed;
+  try {
+    parsed = JSON.parse(dec.decode(plainBytes));
+  } finally {
+    plainBytes.fill(0);
+  }
   if (!parsed || typeof parsed.pqSkHex !== "string" || !parsed.pqSkHex) {
     throw new Error("Decrypted PQ secret bundle is empty");
   }
@@ -419,12 +429,15 @@ export async function decryptClaimKit(bundle, passphrase) {
     throw new Error("ClaimKit passphrase must be at least 6 characters");
   }
   const salt = fromHex(bundle.salt);
+  if (salt.length < 16) throw new Error("Invalid ClaimKit KDF salt length (expected >= 16 bytes)");
+  const iv = fromHex(bundle.iv);
+  if (iv.length !== 12) throw new Error("Invalid AES-GCM IV length (expected 12 bytes)");
   const saltHex = toHex(salt);
   const hardened = bundle.kdf === KDF_V2_LABEL;
   const key = await deriveAesKeyV3(cleanPass, salt, ["decrypt"], hardened);
   const aad = claimKitAadBytes(bundle.format, bundle.kdf, bundle.walletId, bundle.root, saltHex);
   const plain = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: fromHex(bundle.iv), additionalData: aad },
+    { name: "AES-GCM", iv, additionalData: aad },
     key,
     fromHex(bundle.ciphertext),
   );
@@ -461,8 +474,11 @@ export function getAccountKey(acc) {
 function tryDeriveOwnerPub(ownerSecret) {
   if (!ownerSecret || !/^S[A-Z2-7]{55}$/.test(ownerSecret)) return "";
   try {
-    if (typeof globalThis !== "undefined" && globalThis.StellarSdk?.Keypair?.fromSecret) {
-      return globalThis.StellarSdk.Keypair.fromSecret(ownerSecret).publicKey();
+    const sdk = (typeof globalThis !== "undefined" && globalThis.StellarSdk)
+      || (typeof window !== "undefined" && window.StellarSdk)
+      || null;
+    if (sdk?.Keypair?.fromSecret) {
+      return sdk.Keypair.fromSecret(ownerSecret).publicKey();
     }
   } catch { /* ignore if SDK unavailable or non-StrKey mock secret */ }
   return "";
@@ -472,8 +488,20 @@ export function sanitizeAccount(raw) {
   if (!raw || typeof raw !== "object") return null;
   const walletId = String(raw.walletId || "").trim();
   const ownerSecret = String(raw.ownerSecret || "").trim();
-  const ownerPub = String(raw.ownerPub || "").trim() || tryDeriveOwnerPub(ownerSecret);
-  if (!walletId && !ownerPub && !ownerSecret) return null;
+  const rawOwnerPub = String(raw.ownerPub || "").trim();
+  if (!walletId && !rawOwnerPub && !ownerSecret) return null;
+
+  if (walletId && !/^C[A-Z2-7]{55}$/.test(walletId)) {
+    throw new Error("Invalid walletId: expected Stellar contract StrKey (C…)");
+  }
+  if (rawOwnerPub && !/^G[A-Z2-7]{55}$/.test(rawOwnerPub)) {
+    throw new Error("Invalid ownerPub: expected Stellar public key StrKey (G…)");
+  }
+  const derivedPub = tryDeriveOwnerPub(ownerSecret);
+  if (derivedPub && rawOwnerPub && rawOwnerPub !== derivedPub) {
+    throw new Error("Account key mismatch: ownerPub does not match ownerSecret");
+  }
+  const ownerPub = rawOwnerPub || derivedPub;
 
   // Unify legacy Web Studio `.bellkey.json` (`mldsaPk` / `mldsaSk`) + Extension (`pqPkHex` / `pqSkHex`)
   const coldPqMode = Boolean(raw.coldPqMode);
@@ -522,18 +550,25 @@ export function sanitizeAccount(raw) {
 export function mergeVaultAccounts(existingList = [], incoming = []) {
   const list = [];
 
+  const canMergeRecords = (x, acc) => {
+    // HIGH-03: Never overwrite a non-empty walletId with a different walletId, or mix distinct ownerPub keys.
+    if (x.walletId && acc.walletId && x.walletId !== acc.walletId) return false;
+    if (x.ownerPub && acc.ownerPub && x.ownerPub !== acc.ownerPub) return false;
+    return true;
+  };
+
   const findIndexFor = (acc) => {
     if (acc.walletId) {
-      const byWid = list.findIndex((x) => x.walletId && x.walletId === acc.walletId);
+      const byWid = list.findIndex((x) => x.walletId && x.walletId === acc.walletId && canMergeRecords(x, acc));
       if (byWid >= 0) return byWid;
     }
     if (acc.ownerPub) {
       // Match an existing Checking-only account (or incoming Checking-only patch) for the same G... ownerPub
-      const byPub = list.findIndex((x) => x.ownerPub && x.ownerPub === acc.ownerPub && (!x.walletId || !acc.walletId));
+      const byPub = list.findIndex((x) => x.ownerPub && x.ownerPub === acc.ownerPub && (!x.walletId || !acc.walletId) && canMergeRecords(x, acc));
       if (byPub >= 0) return byPub;
     }
     const key = getAccountKey(acc);
-    return list.findIndex((x) => getAccountKey(x) === key);
+    return list.findIndex((x) => getAccountKey(x) === key && canMergeRecords(x, acc));
   };
 
   const ingest = (item, preferIncoming = false) => {
@@ -568,11 +603,19 @@ export function mergeVaultAccounts(existingList = [], incoming = []) {
     const hasIncomingNet = preferIncoming && item && Object.prototype.hasOwnProperty.call(item, "network") && item.network;
     const hasIncomingIdx = preferIncoming && item && Object.prototype.hasOwnProperty.call(item, "vaultIndex") && item.vaultIndex !== undefined;
 
+    const mergedWalletId = prev.walletId || acc.walletId;
+    const mergedOwnerSecret = acc.ownerSecret || prev.ownerSecret;
+    const mergedOwnerPub = prev.ownerPub || acc.ownerPub;
+    const mergedDerivedPub = tryDeriveOwnerPub(mergedOwnerSecret);
+    if (mergedDerivedPub && mergedOwnerPub && mergedDerivedPub !== mergedOwnerPub) {
+      throw new Error("Account key mismatch: ownerPub does not match ownerSecret");
+    }
+
     list[idx] = {
       name: (preferIncoming && acc.name) ? acc.name : (prev.name || acc.name),
-      walletId: acc.walletId || prev.walletId,
-      ownerSecret: acc.ownerSecret || prev.ownerSecret,
-      ownerPub: acc.ownerPub || prev.ownerPub,
+      walletId: mergedWalletId,
+      ownerSecret: mergedOwnerSecret,
+      ownerPub: mergedOwnerPub,
       pqPkHex: acc.pqPkHex || prev.pqPkHex,
       pqSkHex,
       pqSeedHex,

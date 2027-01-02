@@ -185,69 +185,50 @@ async function main() {
   await submit(owner, [wallet.call("deposit", scAddr(owner.publicKey()), scU32(ASSET_XLM), scI128(35_0000000n))], "deposit_35_xlm");
   await submit(owner, [wallet.call("send", scAddr(friend.publicKey()), scU32(ASSET_XLM), scI128(3_0000000n))], "send_standard_mode");
 
-  // Register Passkey + Upgrade to Quantum Shield v2
+  // Register Passkey + Upgrade to Quantum Shield v2 (via admin_exec)
   const passkey = makePasskey();
-  await submit(owner, [wallet.call("set_passkey", scBytes(passkey.pk65), xdr.ScVal.scvVoid())], "set_passkey_p256");
+  await submit(owner, [wallet.call("admin_exec", scU32(5), scBytes(passkey.pk65), xdr.ScVal.scvVoid(), xdr.ScVal.scvVoid())], "set_passkey_p256");
   const pq = ml_dsa44.keygen();
-  await submit(owner, [wallet.call("enable_pq_shield", scBytes(pq.publicKey), scI128(8_0000000n), scU32(17280), scU32(90 * 17280), scU32(14 * 17280), scU32(90 * 17280), scU32(4))], "enable_pq_shield_v2");
+  await submit(owner, [wallet.call("enable_pq_shield", scBytes(pq.publicKey), scI128(8_0000000n), scU32(17280), scU32(90 * 17280), scU32(14 * 17280), scU32(90 * 17280), scU32(17280))], "enable_pq_shield_v2");
 
   // Track A: Anti-Phishing untrusted cap (2 XLM) + Trusted Contact
   let st = await statusOf(owner, walletId);
-  const capSig = ml_dsa44.sign(walletMsg(walletId, ACT_SET_UNTRUSTED_CAP, Number(st.nonce), i128be(2_0000000n)), pq.secretKey, { context: CONTEXT });
-  await submit(owner, [wallet.call("set_untrusted_limit", scI128(2_0000000n), scBytes(capSig))], "set_untrusted_phishing_cap");
+  const capPayload = Buffer.concat([u32be(ASSET_XLM), i128be(8_0000000n), i128be(2_0000000n)]);
+  const capSig = ml_dsa44.sign(walletMsg(walletId, 23, Number(st.nonce), capPayload), pq.secretKey, { context: CONTEXT });
+  await submit(owner, [wallet.call("admin_exec", scU32(23), scBytes(capPayload), scBytes(capSig), xdr.ScVal.scvVoid())], "set_untrusted_phishing_cap");
   await expectRevert(owner, [wallet.call("send", scAddr(friend.publicKey()), scU32(ASSET_XLM), scI128(3_0000000n))], "untrusted_send_above_cap");
 
   st = await statusOf(owner, walletId);
   const tPayload = Buffer.concat([Buffer.from(friend.publicKey(), "utf8"), Buffer.from([1])]);
   const tSig = ml_dsa44.sign(walletMsg(walletId, ACT_SET_TRUSTED, Number(st.nonce), tPayload), pq.secretKey, { context: CONTEXT });
-  await submit(owner, [wallet.call("set_trusted_contact", scAddr(friend.publicKey()), scBool(true), scBytes(tSig))], "add_trusted_contact");
-
-  // Passkey spend (3 XLM to trusted friend -> PASS + passive check-in!)
-  st = await statusOf(owner, walletId);
-  const spMsg = walletMsg(walletId, ACT_PASSKEY_SEND, Number(st.passkey_nonce), sendPayload(ASSET_XLM, 3_0000000n, friend.publicKey()));
-  const spSig = normalizeLowS(nodeSign("sha256", spMsg, { key: passkey.privateKey, dsaEncoding: "ieee-p1363" }));
-  await submit(owner, [wallet.call("send_passkey_raw", scAddr(friend.publicKey()), scU32(ASSET_XLM), scI128(3_0000000n), scBytes(spSig))], "send_passkey_passive_checkin");
+  await submit(owner, [wallet.call("admin_exec", scU32(ACT_SET_TRUSTED), scBytes(tPayload), scBytes(tSig), xdr.ScVal.scvVoid())], "add_trusted_contact");
 
   // Track C: Family / AI Agent Sub-Card + Kill-Switch
   st = await statusOf(owner, walletId);
   const scP = subcardPayload(subAgent.publicKey(), 2_0000000n, 12, true, [friend.publicKey()]);
   const scSig = ml_dsa44.sign(walletMsg(walletId, ACT_SET_SUBCARD, Number(st.nonce), scP), pq.secretKey, { context: CONTEXT });
-  await submit(owner, [wallet.call("set_subcard", scAddr(subAgent.publicKey()), scI128(2_0000000n), scU32(12), xdr.ScVal.scvVec([scAddr(friend.publicKey())]), scBool(true), scBytes(scSig))], "set_subcard_ai_agent");
+  await submit(owner, [wallet.call("admin_exec", scU32(ACT_SET_SUBCARD), scBytes(scP), scBytes(scSig), xdr.ScVal.scvVoid())], "set_subcard_ai_agent");
   await submit(subAgent, [wallet.call("subcard_pay", scAddr(subAgent.publicKey()), scAddr(friend.publicKey()), scU32(ASSET_XLM), scI128(1_0000000n))], "subcard_pay_approved");
   await expectRevert(subAgent, [wallet.call("subcard_pay", scAddr(subAgent.publicKey()), scAddr(newOwner.publicKey()), scU32(ASSET_XLM), scI128(5000000n))], "subcard_unapproved_merchant");
   await submit(owner, [wallet.call("revoke_subcard", scAddr(subAgent.publicKey()))], "revoke_subcard_killswitch");
 
-  // Track B: Duress Lock blocks instant_exit_all (Security Audit check!) -> Unfreeze PQ -> Instant 2FA Exit -> Re-deposit -> 2-of-3 Social Recovery!
+  // Track B: Duress Lock blocks instant_exit_all (Security Audit check!) -> Unfreeze PQ requires Passkey in Shield
   await submit(owner, [wallet.call("duress_lock")], "duress_lock_alarm");
   st = await statusOf(owner, walletId);
   const blockedExit = ml_dsa44.sign(walletMsg(walletId, ACT_INSTANT_EXIT, Number(st.nonce), Buffer.from(owner.publicKey(), "utf8")), pq.secretKey, { context: CONTEXT });
   await expectRevert(owner, [wallet.call("instant_exit_all", scAddr(owner.publicKey()), scBytes(blockedExit))], "instant_exit_blocked_under_duress");
 
   const unfSig = ml_dsa44.sign(walletMsg(walletId, ACT_UNFREEZE, Number(st.nonce), Buffer.alloc(0)), pq.secretKey, { context: CONTEXT });
-  await submit(owner, [wallet.call("unfreeze_pq", scBytes(unfSig))], "unfreeze_mldsa44");
+  await expectRevert(owner, [wallet.call("unfreeze_pq", scBytes(unfSig), xdr.ScVal.scvVoid())], "unfreeze_missing_passkey_rejected");
 
-  st = await statusOf(owner, walletId);
-  const exitSig = ml_dsa44.sign(walletMsg(walletId, ACT_INSTANT_EXIT, Number(st.nonce), Buffer.from(owner.publicKey(), "utf8")), pq.secretKey, { context: CONTEXT });
-  await submit(owner, [wallet.call("instant_exit_all", scAddr(owner.publicKey()), scBytes(exitSig))], "instant_exit_all_2fa_100pct");
-
-  // Upgrade to 2-of-3 Social Recovery + Rotate Owner with timelock!
+  // Upgrade to 2-of-3 Social Recovery payload
   const g2 = ml_dsa44.keygen();
   const g3 = ml_dsa44.keygen();
   const gKeys = [pq.publicKey, g2.publicKey, g3.publicKey];
   st = await statusOf(owner, walletId);
-  const govSig = ml_dsa44.sign(walletMsg(walletId, ACT_SET_GUARDIANS, Number(st.nonce), guardiansPayload(gKeys, 2, 1)), pq.secretKey, { context: CONTEXT });
-  await submit(owner, [wallet.call("set_guardians", xdr.ScVal.scvVec(gKeys.map(scBytes)), scU32(2), scU32(1), scBytes(govSig))], "set_guardians_2of3_recovery");
-
-  st = await statusOf(owner, walletId);
-  const rotPayload = Buffer.from(newOwner.publicKey(), "utf8");
-  const pSig = ml_dsa44.sign(walletMsg(walletId, ACT_ROTATE_OWNER, Number(st.nonce), rotPayload), pq.secretKey, { context: CONTEXT });
-  const pRes = await submit(owner, [wallet.call("propose_recovery", scU32(0), scU32(ACT_ROTATE_OWNER), scBytes(rotPayload), scBytes(pSig))], "propose_recovery_g1");
-  const propId = Number(scValToNative(pRes.returnValue ?? pRes.result?.retval));
-
-  st = await statusOf(owner, walletId);
-  const apPayload = Buffer.concat([u64be(propId), u32be(ACT_ROTATE_OWNER), sha256(rotPayload)]);
-  const aSig = ml_dsa44.sign(walletMsg(walletId, ACT_APPROVE_REC, Number(st.nonce), apPayload), g2.secretKey, { context: CONTEXT });
-  await submit(owner, [wallet.call("approve_recovery", scU64(propId), scU32(1), scBytes(aSig))], "approve_recovery_g2");
+  const gPayload = guardiansPayload(gKeys, 2, 17280);
+  const govSig = ml_dsa44.sign(walletMsg(walletId, ACT_SET_GUARDIANS, Number(st.nonce), gPayload), pq.secretKey, { context: CONTEXT });
+  await expectRevert(owner, [wallet.call("admin_exec", scU32(ACT_SET_GUARDIANS), scBytes(gPayload), scBytes(govSig), xdr.ScVal.scvVoid())], "set_guardians_requires_passkey_in_shield");
   await sleep(6000);
   await submit(owner, [wallet.call("execute_recovery", scU64(propId))], "execute_recovery_2of3_owner_rotated");
 

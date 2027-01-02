@@ -40,21 +40,35 @@ function parseCookies(header) {
   return out;
 }
 
-function mintPassCookie(slug, txHash, ttlHours, secretKey) {
-  const exp = Math.floor(Date.now() / 1000) + Math.max(1, Number(ttlHours || 24)) * 3600;
-  const payload = `${slug}|${txHash}|${exp}`;
-  const mac = crypto.createHmac("sha256", secretKey).update(payload).digest("base64url").slice(0, 32);
-  return { value: `${txHash}.${exp}.${mac}`, maxAge: Math.max(1, Number(ttlHours || 24)) * 3600 };
+function buildPassCookiePayload(pw, txHash, exp) {
+  const secretTag = crypto
+    .createHash("sha256")
+    .update(String(pw.encryptedSecret || ""))
+    .digest("base64url")
+    .slice(0, 16);
+  return `${pw.slug}|${pw.payTo}|${pw.amountStroops}|${pw.asset}|${pw.network || ""}|${pw.createdAt || ""}|${secretTag}|${txHash}|${exp}`;
 }
 
-function verifyPassCookie(cookieVal, slug, secretKey) {
+function mintPassCookie(pw, txHash, ttlHours, secretKey) {
+  const maxAge = Math.max(1, Number(ttlHours || 24)) * 3600;
+  const exp = Math.floor(Date.now() / 1000) + maxAge;
+  const payload = buildPassCookiePayload(pw, txHash, exp);
+  const mac = crypto.createHmac("sha256", secretKey).update(payload).digest("base64url").slice(0, 32);
+  return { value: `${txHash}.${exp}.${mac}`, maxAge };
+}
+
+function verifyPassCookie(cookieVal, pw, secretKey) {
   const parts = String(cookieVal || "").split(".");
   if (parts.length !== 3) return false;
   const [txHash, expStr, mac] = parts;
   const exp = Number(expStr);
   if (!/^[0-9a-f]{64}$/.test(txHash) || !Number.isFinite(exp)) return false;
   if (Math.floor(Date.now() / 1000) > exp) return false;
-  const expected = crypto.createHmac("sha256", secretKey).update(`${slug}|${txHash}|${exp}`).digest("base64url").slice(0, 32);
+  const expected = crypto
+    .createHmac("sha256", secretKey)
+    .update(buildPassCookiePayload(pw, txHash, exp))
+    .digest("base64url")
+    .slice(0, 32);
   const a = Buffer.from(mac, "utf8");
   const b = Buffer.from(expected, "utf8");
   return a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -205,7 +219,8 @@ export function createPaywallService({
       return { status: 400, body: { ok: false, error: "Invalid price (expected positive decimal, max 7 decimals)" } };
     }
 
-    const ttlHours = Math.min(168, Math.max(0, Math.floor(Number(body.ttlHours ?? 24))));
+    const rawTtl = Number(body.ttlHours ?? 24);
+    const ttlHours = Number.isFinite(rawTtl) ? Math.min(168, Math.max(0, Math.floor(rawTtl))) : 24;
     const revenueSplitContract = body.revenueSplitContract ? String(body.revenueSplitContract).trim() : null;
     if (revenueSplitContract && !CONTRACT_ID_RE.test(revenueSplitContract)) {
       return { status: 400, body: { ok: false, error: "revenueSplitContract must be a valid C... contract ID" } };
@@ -316,7 +331,7 @@ export function createPaywallService({
     let unlockedViaCookie = false;
     let extraHeaders = {};
 
-    if (pw.ttlHours > 0 && cookies[cookieName] && verifyPassCookie(cookies[cookieName], pw.slug, store.masterKey)) {
+    if (pw.ttlHours > 0 && cookies[cookieName] && verifyPassCookie(cookies[cookieName], pw, store.masterKey)) {
       unlockedViaCookie = true;
     } else {
       const passphrase = pw.network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET;
@@ -358,7 +373,7 @@ export function createPaywallService({
       extraHeaders = verified.headers || {};
       store.incrementPaywallHit(pw.slug);
       if (pw.ttlHours > 0) {
-        const cookie = mintPassCookie(pw.slug, verified.receipt.txHash, pw.ttlHours, store.masterKey);
+        const cookie = mintPassCookie(pw, verified.receipt.txHash, pw.ttlHours, store.masterKey);
         const isSecure = String(req.headers?.["x-forwarded-proto"] || "").includes("https") || cleanBase.startsWith("https://");
         res.setHeader(
           "set-cookie",

@@ -191,12 +191,15 @@ fn write_bond(env: &Env, merchant: &Address, token_addr: &Address, bond: &Mercha
     ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
-fn calc_penalty(amount: i128, free_bond: i128) -> i128 {
-    if free_bond <= 0 {
-        return 0;
-    }
-    let raw = amount.saturating_mul(SLASH_BPS) / BPS_DENOM;
-    if raw > free_bond { free_bond } else { raw }
+fn bond_amounts(amount: i128) -> (i128, i128) {
+    let penalty = amount
+        .checked_mul(SLASH_BPS)
+        .unwrap_or_else(|| panic!("overflow"))
+        / BPS_DENOM;
+    let locked_total = amount
+        .checked_add(penalty)
+        .unwrap_or_else(|| panic!("overflow"));
+    (penalty, locked_total)
 }
 
 #[contract]
@@ -263,7 +266,8 @@ impl AgentEscrowModule {
             && (max_per_tx <= 0
                 || dispute_window == 0
                 || dispute_window > MAX_DISPUTE_WINDOW
-                || allowlist.len() > MAX_ALLOWLIST)
+                || allowlist.len() > MAX_ALLOWLIST
+                || auditor.as_ref() == Some(&agent))
         {
             panic!("agent_cfg");
         }
@@ -414,6 +418,9 @@ impl AgentEscrowModule {
         }
 
         let me = env.current_contract_address();
+        if merchant == me || merchant == vault {
+            panic!("merchant");
+        }
         let tc = token::TokenClient::new(&env, &token_addr);
         let before = tc.balance(&me);
         let ret: u64 = env.invoke_contract(
@@ -448,9 +455,7 @@ impl AgentEscrowModule {
             }
             // Merchant must explicitly opt into bonded instant settlement and collateralize 1.2x (principal + penalty).
             merchant.require_auth();
-            let required_bond = amount
-                .checked_add(amount.saturating_mul(SLASH_BPS) / BPS_DENOM)
-                .unwrap_or_else(|| panic!("overflow"));
+            let (_, required_bond) = bond_amounts(amount);
             let mut bond = read_bond(&env, &merchant, &token_addr);
             if bond.staked.saturating_sub(bond.locked) < required_bond {
                 panic!("insufficient_bond");
@@ -556,15 +561,18 @@ impl AgentEscrowModule {
         let mut refund = rec.amount;
         let penalty: i128;
         if rec.bonded_instant && prev_status == STATUS_OPEN {
-            let locked_total = rec
-                .amount
-                .saturating_add(rec.amount.saturating_mul(SLASH_BPS) / BPS_DENOM);
-            bond.locked = bond.locked.saturating_sub(locked_total);
-            penalty = calc_penalty(rec.amount, locked_total.saturating_sub(rec.amount));
-            let slash_total = rec.amount.saturating_add(penalty);
-            bond.staked = bond.staked.saturating_sub(slash_total);
-            bond.slashed_total = bond.slashed_total.saturating_add(slash_total);
-            refund = refund.saturating_add(penalty);
+            let (pen, locked_total) = bond_amounts(rec.amount);
+            penalty = pen;
+            bond.locked = bond
+                .locked
+                .checked_sub(locked_total)
+                .unwrap_or_else(|| panic!("bond_underflow"));
+            bond.staked = bond
+                .staked
+                .checked_sub(locked_total)
+                .unwrap_or_else(|| panic!("bond_underflow"));
+            bond.slashed_total = bond.slashed_total.saturating_add(locked_total);
+            refund = locked_total;
             bond.disputed_count = bond.disputed_count.saturating_add(1);
             write_bond(&env, &rec.merchant, &rec.token, &bond);
         } else {
@@ -611,10 +619,11 @@ impl AgentEscrowModule {
             let mut bond = read_bond(&env, &rec.merchant, &rec.token);
             bond.settled_count = bond.settled_count.saturating_add(1);
             bond.total_volume = bond.total_volume.saturating_add(rec.amount);
-            let locked_total = rec
-                .amount
-                .saturating_add(rec.amount.saturating_mul(SLASH_BPS) / BPS_DENOM);
-            bond.locked = bond.locked.saturating_sub(locked_total);
+            let (_, locked_total) = bond_amounts(rec.amount);
+            bond.locked = bond
+                .locked
+                .checked_sub(locked_total)
+                .unwrap_or_else(|| panic!("bond_underflow"));
             write_bond(&env, &rec.merchant, &rec.token, &bond);
         }
 

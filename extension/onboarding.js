@@ -255,15 +255,17 @@ el("btn-ob-seed-go").addEventListener("click", async () => {
     const S = sdk();
     const secret = await deriveStellarSecretFromMnemonic(phrase, 0);
     const kp = S.Keypair.fromSecret(secret);
-    const pqSeed = await derivePqSeedFromMnemonic(phrase, 0);
-    const pq = ml_dsa44.keygen(pqSeed);
-    const derivedPqHashHex = toHex(await sha256(pq.publicKey)).toLowerCase();
+    // Legacy compatibility: only keep mnemonic-derived PQ key if an existing on-chain vault matches it.
+    const legacyPqSeed = await derivePqSeedFromMnemonic(phrase, 0);
+    const legacyPq = ml_dsa44.keygen(legacyPqSeed);
+    const derivedPqHashHex = toHex(await sha256(legacyPq.publicKey)).toLowerCase();
 
     let walletId = "";
     let mode = 0;
     let frozen = false;
     let vaultIndex = 0;
-    let discoveryNote = "Checking (G…) ready on Mainnet & Testnet · No Quantum Vault deployed yet";
+    let keepLegacyPq = false;
+    let discoveryNote = "Standard (G…) ready on Mainnet & Testnet · New ML-DSA-44 key will be generated independently";
 
     if (manualCid) {
       statusBox.textContent = `Verifying legacy contract ${manualCid.slice(0, 8)}… against your seed…`;
@@ -282,9 +284,12 @@ el("btn-ob-seed-go").addEventListener("click", async () => {
       walletId = manualCid;
       mode = Number(st?.mode || 0);
       frozen = Boolean(st?.frozen);
+      keepLegacyPq = mode === 1 && pqMatches && onChainHash === derivedPqHashHex;
       discoveryNote = pqMatches
-        ? `Manual Legacy Vault verified (Owner + ML-DSA-44 match)`
-        : `WARNING: Seed Rotated / Guardian-Managed — on-chain ML-DSA-44 key differs from this 12-word seed!`;
+        ? (keepLegacyPq
+          ? "Manual Legacy Vault verified (Owner + legacy derived ML-DSA-44 match — recommend rotating to independent key)"
+          : "Manual Vault verified (Owner match)")
+        : "Independent / Rotated PQ Key — import your .bellkey.json backup to unlock ML-DSA-44 signing!";
     } else {
       const discovered = await discoverVaultsForOwner(S, kp.publicKey(), NETWORKS.testnet);
       if (discovered.length > 0) {
@@ -295,10 +300,13 @@ el("btn-ob-seed-go").addEventListener("click", async () => {
         vaultIndex = Number(primary.vaultIndex ?? 0);
         const onChainHash = statusBytesToHex(primary.status?.mldsa_pk_hash);
         const pqMatches = mode === 0 || !onChainHash || /^0+$/.test(onChainHash) || onChainHash === derivedPqHashHex;
-        const kind = primary.deterministic ? `Deterministic v4.1.1 Vault #${vaultIndex}` : "Legacy Vault (Horizon scan)";
+        keepLegacyPq = mode === 1 && pqMatches && onChainHash === derivedPqHashHex;
+        const kind = primary.deterministic ? `Deterministic Vault #${vaultIndex}` : "Legacy Vault (Horizon scan)";
         discoveryNote = pqMatches
-          ? `Auto-discovered ${kind} (${discovered.length} found) · Owner & ML-DSA-44 verified`
-          : `Auto-discovered ${kind} · WARNING: ML-DSA-44 key was rotated on-chain (Seed Rotated)`;
+          ? (keepLegacyPq
+            ? `Auto-discovered ${kind} (${discovered.length} found) · Legacy ML-DSA-44 matched`
+            : `Auto-discovered ${kind} (${discovered.length} found)`)
+          : `Auto-discovered ${kind} · Independent/rotated ML-DSA-44 key — import .bellkey.json backup!`;
       }
     }
 
@@ -307,9 +315,9 @@ el("btn-ob-seed-go").addEventListener("click", async () => {
       walletId,
       ownerSecret: kp.secret(),
       ownerPub: kp.publicKey(),
-      pqPkHex: toHex(pq.publicKey),
-      pqSkHex: toHex(pq.secretKey),
-      pqSeedHex: toHex(pqSeed),
+      pqPkHex: keepLegacyPq ? toHex(legacyPq.publicKey) : "",
+      pqSkHex: keepLegacyPq ? toHex(legacyPq.secretKey) : "",
+      pqSeedHex: keepLegacyPq ? toHex(legacyPqSeed) : "",
       mnemonic: phrase,
       mode,
       frozen,
@@ -477,7 +485,8 @@ el("btn-s4-create").addEventListener("click", async () => {
     const S = sdk();
     const ownerSecret = await deriveStellarSecretFromMnemonic(draftMnemonic, 0);
     const kp = S.Keypair.fromSecret(ownerSecret);
-    const pqSeed = await derivePqSeedFromMnemonic(draftMnemonic, 0);
+    // Independent random ML-DSA-44 key (decoupled from the 12-word BIP-39 mnemonic).
+    const pqSeed = crypto.getRandomValues(new Uint8Array(32));
     const pq = ml_dsa44.keygen(pqSeed);
 
     const account = {
@@ -509,7 +518,8 @@ el("btn-s4-create").addEventListener("click", async () => {
       `Checking:   ${account.ownerPub}`,
       `Networks:   Stellar Mainnet & Testnet (0-TX Instant)`,
       `Vault (C…): Activate in 1 TX anytime from the popup on Testnet`,
-      `Derivation: BIP-39 12-Word · SEP-0005 (m/44'/148'/0')`,
+      `Standard:   BIP-39 12-Word · SEP-0005 (m/44'/148'/0')`,
+      `PQ Key:     Independent random ML-DSA-44 — download .bellkey.json to back up!`,
     ]);
   } catch (e) {
     errBox.classList.remove("hidden");

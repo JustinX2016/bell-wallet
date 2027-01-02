@@ -182,9 +182,24 @@ export function createChromeShim({
     const type = String(msg?.type || "");
 
     if (type === "EXT_SET_SESSION") {
-      if (msg.secret) ramSession.set("bell_session_secret", String(msg.secret));
+      const secret = msg.secret || msg.wallet?.ownerSecret;
+      if (secret) ramSession.set("bell_session_secret", String(secret));
       if (msg.passcode) ramSession.set("bell_session_passcode", String(msg.passcode));
       if (msg.duress !== undefined) ramSession.set("bell_session_duress", Boolean(msg.duress));
+      if (msg.wallet && typeof msg.wallet === "object") {
+        const { ownerSecret, pqSkHex, pqSeedHex, mnemonic, ...safeWallet } = msg.wallet;
+        ramSession.set("activeWallet", safeWallet);
+      }
+      if (Array.isArray(msg.accounts)) {
+        ramSession.set(
+          "sessionAccounts",
+          msg.accounts.map((a) => {
+            if (!a || typeof a !== "object") return a;
+            const { ownerSecret, pqSkHex, pqSeedHex, mnemonic, ...safeAcc } = a;
+            return safeAcc;
+          }),
+        );
+      }
       ramSession.set("bell_session_ts", now());
       return { ok: true };
     }

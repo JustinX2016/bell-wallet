@@ -112,7 +112,7 @@ async function main() {
   const subPayload = Buffer.concat([u16be(hb.length), hb, i128be(subLimit), u32be(17280), Buffer.from([1]), u16be(1), u16be(mb.length), mb]);
   const msg = Buffer.concat([sha256(Buffer.from(PASSPHRASE, "utf8")), Buffer.from(walletId, "utf8"), u32be(ACT_SET_SUBCARD), u64be(0n), subPayload]);
   const sig = ml_dsa44.sign(msg, pq.secretKey, { context: CONTEXT });
-  await sendTx(owner, [c.call("set_subcard", scAddr(agent.publicKey()), scI128(subLimit), scU32(17280), xdr.ScVal.scvVec([scAddr(invoice.payTo)]), scBool(true), scBytes(sig))], "issue_x402_subcard");
+  await sendTx(owner, [c.call("admin_exec", scU32(ACT_SET_SUBCARD), scBytes(subPayload), scBytes(sig), xdr.ScVal.scvVoid())], "issue_x402_subcard");
 
   console.log("=== 3. AI Agent settles HTTP 402 invoice autonomously via subcard_pay ===");
   const { hash: payHash } = await sendTx(agent, [c.call("subcard_pay", scAddr(agent.publicKey()), scAddr(invoice.payTo), scU32(ASSET_XLM), scI128(amount))], "agent_x402_subcard_pay");

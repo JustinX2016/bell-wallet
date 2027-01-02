@@ -1,13 +1,13 @@
 //! Family & AI Agent Sub-Cards with per-asset limits, spend getters, and multisig compatibility.
 
-use soroban_sdk::{Address, Bytes, BytesN, Env, Vec};
+use soroban_sdk::{Address, Bytes, Env, Vec};
 
 use crate::pending::require_unreserved;
 use crate::storage::{
-    asset_id, auth_owner_or_pq, budget_epoch, bump, enforce_untrusted_cap, only_active, push,
-    push_i128, push_u32, read_mode, read_owner, require_init, require_not_frozen, strkey_bytes,
-    vec_contains, DataKey, SubCard, SubCardPaid, ACT_SET_SUBCARD, ACT_SET_SUBCARD_LIMIT,
-    MAX_EXTRA_ASSETS, MAX_SUBCARD_MERCHANTS, MODE_SHIELD, TTL_EXTEND_TO, TTL_THRESHOLD,
+    asset_id, budget_epoch, bump, enforce_untrusted_cap, only_active, parse_address, push,
+    read_i128_be, read_mode, read_owner, read_u32_be, require_init, require_not_frozen,
+    vec_contains, DataKey, SubCard, SubCardPaid, MAX_EXTRA_ASSETS, MAX_SUBCARD_MERCHANTS,
+    MODE_SHIELD, TTL_EXTEND_TO, TTL_THRESHOLD,
 };
 
 #[inline(never)]
@@ -30,28 +30,47 @@ fn write_card(env: &Env, holder: &Address, card: &SubCard) {
     ps.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
-pub fn set_subcard(
-    env: &Env,
-    holder: Address,
-    limit: i128,
-    window_ledgers: u32,
-    allowed_recipients: Vec<Address>,
-    enabled: bool,
-    sig_mldsa: Option<BytesN<2420>>,
-) {
-    require_init(env);
-    let p = subcard_payload(
-        env,
-        &holder,
-        limit,
-        window_ledgers,
-        enabled,
-        &allowed_recipients,
-    );
-    auth_owner_or_pq(env, ACT_SET_SUBCARD, &p, sig_mldsa);
-    if enabled
-        && (limit <= 0 || window_ledgers == 0 || allowed_recipients.len() > MAX_SUBCARD_MERCHANTS)
-    {
+fn read_u16_be(b: &Bytes, off: u32) -> u32 {
+    if b.len() < off.saturating_add(2) {
+        panic!("payload");
+    }
+    ((b.get(off).unwrap() as u32) << 8) | (b.get(off + 1).unwrap() as u32)
+}
+
+pub fn apply_set_subcard(env: &Env, payload: &Bytes) {
+    let mut off = 0u32;
+    let hlen = read_u16_be(payload, off);
+    off += 2;
+    if payload.len() < off.saturating_add(hlen + 23) {
+        panic!("payload");
+    }
+    let holder = parse_address(env, &payload.slice(off..off + hlen));
+    off += hlen;
+    let limit = read_i128_be(payload, off);
+    off += 16;
+    let window_ledgers = read_u32_be(payload, off);
+    off += 4;
+    let enabled = payload.get(off).unwrap() != 0;
+    off += 1;
+    let rcnt = read_u16_be(payload, off);
+    off += 2;
+    if rcnt > MAX_SUBCARD_MERCHANTS {
+        panic!("config");
+    }
+    let mut allowed_recipients = Vec::new(env);
+    for _ in 0..rcnt {
+        let rlen = read_u16_be(payload, off);
+        off += 2;
+        if payload.len() < off.saturating_add(rlen) {
+            panic!("payload");
+        }
+        allowed_recipients.push_back(parse_address(env, &payload.slice(off..off + rlen)));
+        off += rlen;
+    }
+    if off != payload.len() {
+        panic!("payload");
+    }
+    if enabled && (limit <= 0 || window_ledgers == 0) {
         panic!("config");
     }
     let card = SubCard {
@@ -64,36 +83,31 @@ pub fn set_subcard(
         enabled,
     };
     write_card(env, &holder, &card);
-    // Clear stale per-asset spend tracking on reconfigure so prior epoch spends cannot carry over (M-04).
+    // Clear stale per-asset spend tracking & overrides on reconfigure.
     let ps = env.storage().persistent();
     for asset in 1..=(2 + MAX_EXTRA_ASSETS) {
         ps.remove(&DataKey::SubCardAssetSpent(holder.clone(), asset));
         ps.remove(&DataKey::SubCardAssetStart(holder.clone(), asset));
+        ps.remove(&DataKey::SubCardAssetLimit(holder.clone(), asset));
     }
-    bump(env);
 }
 
-pub fn set_subcard_asset_limit(
-    env: &Env,
-    holder: Address,
-    asset: u32,
-    limit: i128,
-    sig_mldsa: Option<BytesN<2420>>,
-) {
-    require_init(env);
+pub fn apply_set_subcard_asset_limit(env: &Env, payload: &Bytes) {
+    if payload.len() < 21 {
+        panic!("payload");
+    }
+    let split = payload.len() - 20;
+    let holder = parse_address(env, &payload.slice(0..split));
+    let asset = read_u32_be(payload, split);
+    let limit = read_i128_be(payload, split + 4);
     let _ = asset_id(env, asset);
     if limit < 0 {
         panic!("config");
     }
-    let mut p = strkey_bytes(&holder);
-    push_u32(&mut p, asset);
-    push_i128(&mut p, limit);
-    auth_owner_or_pq(env, ACT_SET_SUBCARD_LIMIT, &p, sig_mldsa);
     if !env.storage().persistent().has(&DataKey::SubCard(holder.clone())) {
         panic!("subcard");
     }
     write_sc_i128(env, &DataKey::SubCardAssetLimit(holder, asset), limit);
-    bump(env);
 }
 
 pub fn get_subcard_spent(env: &Env, holder: Address, asset: u32) -> i128 {
@@ -184,6 +198,7 @@ pub fn subcard_pay(env: &Env, holder: Address, to: Address, asset: u32, amount: 
     .publish(env);
 }
 
+#[cfg(test)]
 pub fn subcard_payload(
     env: &Env,
     holder: &Address,
@@ -193,15 +208,15 @@ pub fn subcard_payload(
     recipients: &Vec<Address>,
 ) -> Bytes {
     let mut out = Bytes::new(env);
-    let hb = strkey_bytes(holder);
+    let hb = crate::storage::strkey_bytes(holder);
     out.extend_from_slice(&(hb.len() as u16).to_be_bytes());
     out.append(&hb);
-    push_i128(&mut out, limit);
-    push_u32(&mut out, window);
+    crate::storage::push_i128(&mut out, limit);
+    crate::storage::push_u32(&mut out, window);
     out.extend_from_slice(&[if enabled { 1 } else { 0 }]);
     out.extend_from_slice(&(recipients.len() as u16).to_be_bytes());
     for i in 0..recipients.len() {
-        let rb = strkey_bytes(&recipients.get(i).unwrap());
+        let rb = crate::storage::strkey_bytes(&recipients.get(i).unwrap());
         out.extend_from_slice(&(rb.len() as u16).to_be_bytes());
         out.append(&rb);
     }

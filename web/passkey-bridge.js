@@ -10,10 +10,15 @@ const el = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const sid = (params.get("s") || params.get("sid") || "").trim().toLowerCase();
 const isHybridMode = params.get("hybrid") === "1";
+const initialCancelToken = (params.get("t") || params.get("token") || "").trim();
 const hashParams = new URLSearchParams(String(location.hash || "").replace(/^#/, ""));
 const submitSecret = (hashParams.get("k") || "").trim();
-if (submitSecret && window.history && typeof window.history.replaceState === "function") {
-  window.history.replaceState(null, "", `${location.pathname}${location.search}`);
+if ((submitSecret || initialCancelToken) && window.history && typeof window.history.replaceState === "function") {
+  const cleanSearch = new URLSearchParams();
+  if (sid) cleanSearch.set("s", sid);
+  if (isHybridMode) cleanSearch.set("hybrid", "1");
+  const qs = cleanSearch.toString();
+  window.history.replaceState(null, "", `${location.pathname}${qs ? `?${qs}` : ""}`);
 }
 
 let session = null;
@@ -26,6 +31,9 @@ function toHex(b) {
 
 function fromHex(h) {
   const c = String(h || "").trim();
+  if (c.length % 2 !== 0 || (c.length > 0 && !/^[0-9a-f]+$/i.test(c))) {
+    throw new Error("Invalid hex payload");
+  }
   const out = new Uint8Array(c.length / 2);
   for (let i = 0; i < out.length; i += 1) out[i] = parseInt(c.slice(i * 2, i * 2 + 2), 16);
   return out;
@@ -89,25 +97,27 @@ function extractPk65(response) {
   // Fallback for older mobile Safari: parse COSE P-256 (-2: x, -3: y) directly from authenticatorData
   if (typeof response.getAuthenticatorData === "function") {
     const ad = new Uint8Array(response.getAuthenticatorData());
-    if (ad.length > 55) {
+    if (ad.length > 55 && (ad[32] & 0x40) !== 0) {
       const credIdLen = (ad[53] << 8) | ad[54];
-      const cose = ad.slice(55 + credIdLen);
-      let x = null;
-      let y = null;
-      for (let i = 0; i < cose.length - 34; i += 1) {
-        if (cose[i] === 0x21 && cose[i + 1] === 0x58 && cose[i + 2] === 0x20) {
-          x = cose.slice(i + 3, i + 35);
+      if (55 + credIdLen < ad.length) {
+        const cose = ad.slice(55 + credIdLen);
+        let x = null;
+        let y = null;
+        for (let i = 0; i <= cose.length - 35; i += 1) {
+          if (!x && cose[i] === 0x21 && cose[i + 1] === 0x58 && cose[i + 2] === 0x20) {
+            x = cose.slice(i + 3, i + 35);
+          }
+          if (!y && cose[i] === 0x22 && cose[i + 1] === 0x58 && cose[i + 2] === 0x20) {
+            y = cose.slice(i + 3, i + 35);
+          }
         }
-        if (cose[i] === 0x22 && cose[i + 1] === 0x58 && cose[i + 2] === 0x20) {
-          y = cose.slice(i + 3, i + 35);
+        if (x && y) {
+          const out = new Uint8Array(65);
+          out[0] = 0x04;
+          out.set(x, 1);
+          out.set(y, 33);
+          return out;
         }
-      }
-      if (x && y) {
-        const out = new Uint8Array(65);
-        out[0] = 0x04;
-        out.set(x, 1);
-        out.set(y, 33);
-        return out;
       }
     }
   }
@@ -309,7 +319,7 @@ async function init() {
     if (!/^[0-9a-f]{64}$/i.test(String(d.challengeHex || ""))) {
       throw new Error("Invalid 32-byte challenge in passkey session");
     }
-    if (d.credIdHex && !/^[0-9a-f]+$/i.test(String(d.credIdHex))) {
+    if (d.credIdHex && (String(d.credIdHex).length % 2 !== 0 || String(d.credIdHex).length > 2048 || !/^[0-9a-f]+$/i.test(String(d.credIdHex)))) {
       throw new Error("Invalid credential ID format in passkey session");
     }
     session = d;
@@ -347,7 +357,7 @@ async function init() {
 
     el("btn-pk-cancel").addEventListener("click", async () => {
       try {
-        const cancelToken = (params.get("t") || params.get("token") || session?.creatorToken || "").trim();
+        const cancelToken = (initialCancelToken || session?.creatorToken || "").trim();
         await fetch(`/api/passkey-bridge/${encodeURIComponent(sid)}/cancel`, {
           method: "POST",
           headers: { "content-type": "application/json" },

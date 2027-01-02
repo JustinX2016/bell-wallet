@@ -1,5 +1,18 @@
 // Bell Wallet Content Script — Safely injects inpage.js and bridges dApp requests to Service Worker
 (() => {
+  if (window !== window.top) return;
+
+  let pageOrigin = "";
+  try {
+    const parsed = new URL(window.location.href);
+    const isLocalHttp = parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+    if (parsed.protocol !== "https:" && !isLocalHttp) return;
+    pageOrigin = parsed.origin;
+  } catch {
+    return;
+  }
+  if (!pageOrigin || pageOrigin === "null") return;
+
   const REQ_CH = "BELL_WALLET_INPAGE_REQ";
   const RES_CH = "BELL_WALLET_INPAGE_RES";
 
@@ -13,17 +26,19 @@
   } catch { /* ignore non-HTML documents */ }
 
   window.addEventListener("message", (event) => {
-    if (event.source !== window || !event.data || typeof event.data !== "object") return;
+    if (event.source !== window || event.origin !== pageOrigin || !event.data || typeof event.data !== "object") return;
     if (event.data.channel !== REQ_CH) return;
 
     const { id, method, params } = event.data;
-    if (!id || typeof method !== "string") return;
+    if (typeof id !== "string" || !id || id.length > 128) return;
+    if (typeof method !== "string" || !method || method.length > 64) return;
 
+    const safeParams = params && typeof params === "object" && !Array.isArray(params) ? params : {};
     const payload = {
       type: "DAPP_REQUEST",
       method,
-      params: params && typeof params === "object" ? params : {},
-      origin: window.location.origin,
+      params: safeParams,
+      origin: pageOrigin,
       title: document.title || window.location.hostname,
     };
 
@@ -31,16 +46,16 @@
       chrome.runtime.sendMessage(payload, (resp) => {
         const lastErr = chrome.runtime.lastError;
         if (lastErr) {
-          window.postMessage({ channel: RES_CH, id, ok: false, error: lastErr.message || "Extension unavailable" }, window.location.origin);
+          window.postMessage({ channel: RES_CH, id, ok: false, error: lastErr.message || "Extension unavailable" }, pageOrigin);
           return;
         }
         window.postMessage(
           { channel: RES_CH, id, ok: Boolean(resp && resp.ok), result: resp?.result, error: resp?.error },
-          window.location.origin
+          pageOrigin
         );
       });
     } catch (err) {
-      window.postMessage({ channel: RES_CH, id, ok: false, error: err?.message || "Bridge error" }, window.location.origin);
+      window.postMessage({ channel: RES_CH, id, ok: false, error: err?.message || "Bridge error" }, pageOrigin);
     }
   });
 })();

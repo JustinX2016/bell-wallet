@@ -153,6 +153,7 @@ export async function createStore({ dataDir, masterKeyHex } = {}) {
         escrow_supported=excluded.escrow_supported,
         last_probe_ok=excluded.last_probe_ok,
         last_probe_at=excluded.last_probe_at
+      WHERE market_tools.is_demo = 0
     `);
     const stGetTool = db.prepare("SELECT * FROM market_tools WHERE id = ?");
     const stListTools = db.prepare("SELECT * FROM market_tools ORDER BY is_demo DESC, calls DESC, created_at DESC");
@@ -252,13 +253,17 @@ export async function createStore({ dataDir, masterKeyHex } = {}) {
       deletePaywall: (slug) => stDelPw.run(slug).changes > 0,
       incrementPaywallHit: (slug) => stHitPw.run(slug),
       upsertMarketTool: (t) => {
-        const now = t.createdAt || new Date().toISOString();
+        const existing = mapTool(stGetTool.get(t.id));
+        if (existing?.isDemo) return existing;
+        const now = existing?.createdAt || t.createdAt || new Date().toISOString();
+        const immutableOwner = existing ? existing.owner : t.owner;
+        const immutableDemo = existing ? (existing.isDemo ? 1 : 0) : (t.isDemo ? 1 : 0);
         stUpsertTool.run(
           t.id, t.name, t.description, t.category, t.endpoint, t.method,
-          t.payTo, t.owner, t.amountStroops, t.priceDisplay, t.asset, t.network,
+          t.payTo, immutableOwner, t.amountStroops, t.priceDisplay, t.asset, t.network,
           JSON.stringify(t.inputSchema || { type: "object", properties: {} }),
           JSON.stringify(t.sampleArgs || {}),
-          t.escrowSupported ? 1 : 0, t.isDemo ? 1 : 0, Number(t.calls || 0),
+          t.escrowSupported ? 1 : 0, immutableDemo, Number(t.calls || 0),
           t.lastProbeOk === undefined || t.lastProbeOk === null ? null : (t.lastProbeOk ? 1 : 0),
           t.lastProbeAt || null, now,
         );
@@ -344,9 +349,12 @@ export async function createStore({ dataDir, masterKeyHex } = {}) {
     },
     upsertMarketTool: (t) => {
       const existing = state.marketTools[t.id];
+      if (existing?.isDemo) return { ...existing };
       state.marketTools[t.id] = {
         ...existing,
         ...t,
+        owner: existing ? existing.owner : t.owner,
+        isDemo: existing ? Boolean(existing.isDemo) : Boolean(t.isDemo),
         calls: existing ? existing.calls : Number(t.calls || 0),
         createdAt: existing ? existing.createdAt : (t.createdAt || new Date().toISOString()),
       };
@@ -373,6 +381,10 @@ export async function createStore({ dataDir, masterKeyHex } = {}) {
       }
     },
     issueChallenge: (nonce, address, message, exp) => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      for (const [k, v] of Object.entries(state.challenges)) {
+        if (Number(v?.exp || 0) < nowSec) delete state.challenges[k];
+      }
       state.challenges[nonce] = { nonce, address, message, exp };
       flush();
     },

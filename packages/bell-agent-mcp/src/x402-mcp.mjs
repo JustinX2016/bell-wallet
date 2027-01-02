@@ -6,6 +6,7 @@ import {
   DEFAULT_ESCROW_ID,
   decimalToStroops,
   normalizeX402Network,
+  redactSecrets,
   resolveTokenSac,
   stroopsToDecimal,
   toCaip2Network,
@@ -64,6 +65,10 @@ export function paidTool(spec, handler) {
     persistFile: spec.persistFile,
     requireSubcard: Boolean(spec.requireSubcard),
     allowedWalletIds: spec.allowedWalletIds,
+    requireInvoiceBinding: Boolean(spec.requireInvoiceBinding),
+    invoiceSecret: spec.invoiceSecret,
+    maxAgeLedgers: spec.maxAgeLedgers,
+    maxTrackedInvoices: spec.maxTrackedInvoices,
     description: spec.description || `Paid MCP tool ${spec.name} (${amountDisplay})`,
   });
 
@@ -128,11 +133,18 @@ export function withBellX402Mcp({
   }
 
   async function handleRpc(msg, httpHeaders = {}) {
-    if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
+    if (!msg || typeof msg !== "object" || Array.isArray(msg) || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
       return {
         httpStatus: 400,
         headers: {},
         body: { jsonrpc: "2.0", id: msg?.id ?? null, error: { code: -32600, message: "Invalid JSON-RPC 2.0 request" } },
+      };
+    }
+    if (msg.id === null) {
+      return {
+        httpStatus: 400,
+        headers: {},
+        body: { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request: id must not be null" } },
       };
     }
     if (msg.id === undefined || msg.method.startsWith("notifications/")) {
@@ -218,7 +230,7 @@ export function withBellX402Mcp({
               id,
               result: {
                 isError: true,
-                content: [{ type: "text", text: JSON.stringify({ ok: false, error: err?.message || String(err) }) }],
+                content: [{ type: "text", text: JSON.stringify({ ok: false, error: redactSecrets(err?.message || String(err)) }) }],
               },
             },
           };
@@ -237,6 +249,9 @@ export function withBellX402Mcp({
         }
         if (metaPay.xPayment && !mergedHeaders["x-payment"]) {
           mergedHeaders["x-payment"] = String(metaPay.xPayment);
+        }
+        if (metaPay.invoiceId && !mergedHeaders["x-payment-invoice"]) {
+          mergedHeaders["x-payment-invoice"] = String(metaPay.invoiceId);
         }
       }
 
@@ -289,7 +304,7 @@ export function withBellX402Mcp({
                   type: "text",
                   text: JSON.stringify({
                     ok: false,
-                    error: err?.message || String(err),
+                    error: redactSecrets(err?.message || String(err)),
                     disputeRecommended: Boolean(tool.descriptor?._meta?.x402?.escrow),
                   }),
                 },

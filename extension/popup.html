@@ -332,9 +332,24 @@
             <span id="send-avail" class="field-hint tabular">0.00 XLM</span>
           </div>
           <div class="input-with-addon">
-            <input id="send-amt" type="number" step="0.1" min="0.01" value="2">
+            <input id="send-amt" type="number" step="any" min="0.0000001" value="2">
             <button type="button" id="btn-send-max" class="max-pill" data-i18n="send_max">Max</button>
           </div>
+        </div>
+
+        <div class="field" id="send-memo-wrap">
+          <div class="field-head">
+            <label for="send-memo" data-i18n="send_memo_lbl">Memo (Optional / Exchange Tag)</label>
+            <div class="row-gap">
+              <span id="send-memo-count" class="field-hint mono tabular">0/28 B</span>
+              <select id="send-memo-type" class="compact-select" aria-label="Memo type">
+                <option value="text">Text</option>
+                <option value="id">ID</option>
+                <option value="hash">Hash</option>
+              </select>
+            </div>
+          </div>
+          <input id="send-memo" type="text" placeholder="Optional memo / tag (required by CEX)" data-i18n-ph="send_memo_ph" spellcheck="false" autocomplete="off">
         </div>
 
         <div class="pf-box">
@@ -992,6 +1007,18 @@
           </div>
         </div>
       </div>
+
+      <!-- 2-of-3 Guardian Recovery Setup -->
+      <div class="card mt-sm stagger-2">
+        <div class="row-between mb-xs">
+          <strong class="item-title" data-i18n="grd_h">2-of-3 Guardian Recovery</strong>
+          <span id="grd-badge" class="row-badge">1-of-1</span>
+        </div>
+        <p class="muted card-desc" data-i18n="grd_p">Upgrade your Quantum Vault from single-key to 2-of-3 ML-DSA-44 multisig recovery with a 24-hour timelock. Downloads Guardian #2 &amp; #3 keys offline immediately.</p>
+        <button type="button" id="btn-rec-setup-guardians" class="btn secondary pill-btn full" data-i18n="grd_btn">Upgrade to 2-of-3 Guardians</button>
+        <input type="file" id="grd-pack-in" accept=".json,application/json" class="hidden">
+        <button type="button" id="btn-rec-run-guardian" class="btn ghost pill-btn full mt-xs" data-i18n="grd_rec_btn">Recover with 2-of-3 Guardian File</button>
+      </div>
     </section>
 
     <!-- SETTINGS SUB-VIEW: ADDRESS BOOK (Deletes call set_trusted_contact(addr, false) on-chain!) -->
@@ -1254,13 +1281,13 @@
       <div id="vos-ops-card" class="card stagger-3">
         <h3 data-i18n="vos_ops_h">Vault OS Funding, Caps &amp; Cold Signer</h3>
         <div class="grid2">
-          <div class="field"><label for="vos-dep-amt" data-i18n="vos_dep_lbl">Deposit (XLM)</label><input id="vos-dep-amt" type="number" min="0.1" step="0.5" value="2"></div>
+          <div class="field"><label for="vos-dep-amt" data-i18n="vos_dep_lbl">Deposit (XLM)</label><input id="vos-dep-amt" type="number" min="0.0000001" step="any" value="2"></div>
           <div class="field vos-align-end"><button type="button" id="btn-vos-deposit" class="btn secondary pill-btn sm full" data-i18n="vos_btn_deposit">Deposit XLM</button></div>
         </div>
         <div class="cap-divider mt-sm">
           <div class="field"><label for="vos-cap-mod" data-i18n="vos_cap_mod_lbl">Module Contract (C…)</label><input id="vos-cap-mod" type="text" placeholder="C… module ID" data-i18n-ph="vos_cap_mod_ph" spellcheck="false"></div>
           <div class="grid2">
-            <div class="field"><label for="vos-cap-xlm" data-i18n="vos_cap_xlm_lbl">24h Cap (XLM)</label><input id="vos-cap-xlm" type="number" min="0" step="1" value="10"></div>
+            <div class="field"><label for="vos-cap-xlm" data-i18n="vos_cap_xlm_lbl">24h Cap (XLM)</label><input id="vos-cap-xlm" type="number" min="0" step="any" value="10"></div>
             <div class="field vos-align-end"><button type="button" id="btn-vos-set-cap" class="btn secondary pill-btn sm full" data-i18n="vos_btn_set_cap">Set Spend Cap</button></div>
           </div>
         </div>

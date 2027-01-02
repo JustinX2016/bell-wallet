@@ -24,7 +24,7 @@ function isSafeHttpsOriginUrl(rawUrl) {
   }
   if (u.protocol !== "https:") return false;
   if (u.username || u.password) return false;
-  const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const host = u.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
   if (!host) return false;
   if (
     host === "localhost" ||
@@ -42,18 +42,34 @@ function isSafeHttpsOriginUrl(rawUrl) {
   const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4) {
     const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
     if (a === 169 && b === 254) return false;
     if (a === 172 && b >= 16 && b <= 31) return false;
     if (a === 192 && b === 168) return false;
     if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 198 && (b === 18 || b === 19)) return false;
   }
   if (host.includes(":")) {
-    if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:") || host.startsWith("::ffff:")) {
+    if (
+      host.startsWith("::") ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      /^fe[89ab][0-9a-f]:/.test(host)
+    ) {
       return false;
     }
   }
   return true;
+}
+
+function formatStroopsExact(rawStroops, minDecimals = 5) {
+  const clean = String(rawStroops || "0").trim();
+  if (!/^\d+$/.test(clean)) return "0.00000";
+  const s = BigInt(clean);
+  const whole = s / 10_000_000n;
+  let frac = (s % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
+  if (minDecimals > 0 && frac.length < minDecimals) frac = frac.padEnd(minDecimals, "0");
+  return frac ? `${whole.toString()}.${frac}` : whole.toString();
 }
 
 /**
@@ -179,7 +195,7 @@ export async function simulateDappTransaction({ xdr, network = "testnet", fetchI
       return { ok: false, minResourceFee: "", costSummary: "", error: String(sim.error) };
     }
     const fee = String(sim.minResourceFee || "0");
-    const xlm = (Number(fee) / 1e7).toFixed(5);
+    const xlm = formatStroopsExact(fee, 5);
     return {
       ok: true,
       minResourceFee: fee,

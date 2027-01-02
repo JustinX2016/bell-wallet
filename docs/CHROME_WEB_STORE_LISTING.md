@@ -1,6 +1,6 @@
-# Bell Wallet v4.7.0 - Chrome Web Store Submission Guide (Copy-Paste Ready)
+# Bell Wallet v4.7.1 - Chrome Web Store Submission Guide (Copy-Paste Ready)
 
-> Upload package: **`dist/bell-wallet-extension-v4.7.0-cws.zip`** (`608,236 bytes`, also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.0-cws.zip`, SHA-256 `76A9E62827AEE419BD541297CFC4EA71CFB279BF8CA049430001381BE2A6CF83`).
+> Upload package: **`dist/bell-wallet-extension-v4.7.1-cws.zip`** (`622,178 bytes`, also mirrored at `https://bell.astroteam.site/wallet/downloads/bell-wallet-extension-v4.7.1-cws.zip`, SHA-256 `65DD30A5813AA10957D4747CE316DC42BB9274980F68D5CE1225A6B47E581B09`).
 > Graphic assets folder: **`store-assets/`** (24-bit RGB PNG, zero alpha on screenshots & promo tiles).
 
 ---
@@ -20,7 +20,7 @@
 ### Detailed Description (Copy-Paste into Chrome Web Store)
 
 ```text
-Bell Wallet v4.7.0 is an open-source, 100% self-custodial Guarded Stellar Wallet for Stellar Mainnet and Soroban Protocol 30 Testnet Preview.
+Bell Wallet v4.7.1 is an open-source, 100% self-custodial Guarded Stellar Wallet for Stellar Mainnet and Soroban Protocol 30 Testnet Preview.
 
 Combine fast everyday Checking (G…) on Mainnet & Testnet with an opt-in Quantum Vault (C…) enforcing NIST FIPS 204 ML-DSA-44 signatures and per-asset anti-phishing caps.
 

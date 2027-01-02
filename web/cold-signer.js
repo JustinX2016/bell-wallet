@@ -237,9 +237,12 @@ function parseAndValidateRequest() {
     throw new Error("nonce must be a non-negative integer string or number.");
   }
   const nonce = BigInt(req.nonce);
+  if (nonce < 0n || nonce > 0xffffffffffffffffn) {
+    throw new Error("nonce exceeds 64-bit unsigned integer range.");
+  }
   const payloadHex = String(req.payloadHex || "").trim().toLowerCase();
-  if (payloadHex && !/^[0-9a-f]+$/.test(payloadHex)) {
-    throw new Error("payloadHex must be valid hex.");
+  if (payloadHex && (payloadHex.length % 2 !== 0 || payloadHex.length > 16384 || !/^[0-9a-f]+$/.test(payloadHex))) {
+    throw new Error("payloadHex must be valid even-length hex (max 8,192 bytes).");
   }
   return {
     mode,
@@ -253,8 +256,18 @@ function parseAndValidateRequest() {
   };
 }
 
+const HIGH_RISK_ACTIONS = new Set([2, 3, 7, 8, 11, 13, 14]);
+function formatColdReviewSummary(p) {
+  if (p.mode === "p256-raw-tag1") {
+    return `REVIEW P-256 Tag 0x01 | ${p.network.toUpperCase()} | Vault ${p.vaultId.slice(0, 6)}…${p.vaultId.slice(-6)} | digest ${p.digestHex.slice(0, 16)}…`;
+  }
+  const riskTag = HIGH_RISK_ACTIONS.has(p.action) ? " [HIGH-PRIVILEGE]" : "";
+  return `REVIEW ML-DSA-44${riskTag} | ${p.network.toUpperCase()} | Vault ${p.vaultId.slice(0, 6)}…${p.vaultId.slice(-6)} | ${p.actionLabel} (#${p.action}) | nonce ${p.nonce.toString()}${p.payloadHex ? ` | payload ${p.payloadHex.length / 2}B` : ""}`;
+}
+
 el("btn-cs-lang")?.addEventListener("click", () => applyLang(lang === "en" ? "vi" : "en"));
 window.addEventListener("pagehide", wipeKeysAndUi);
+window.addEventListener("beforeunload", wipeKeysAndUi);
 
 el("btn-cs-gen")?.addEventListener("click", async () => {
   showError("");
@@ -318,9 +331,7 @@ el("btn-cs-review")?.addEventListener("click", () => {
   try {
     const p = parseAndValidateRequest();
     if (box) {
-      box.textContent = p.mode === "p256-raw-tag1"
-        ? `REVIEW P-256 Tag 0x01 | ${p.network.toUpperCase()} | Vault ${p.vaultId.slice(0, 6)}…${p.vaultId.slice(-6)} | digest ${p.digestHex.slice(0, 16)}…`
-        : `REVIEW ML-DSA-44 | ${p.network.toUpperCase()} | Vault ${p.vaultId.slice(0, 6)}…${p.vaultId.slice(-6)} | ${p.actionLabel} (#${p.action}) | nonce ${p.nonce.toString()}${p.payloadHex ? ` | payload ${p.payloadHex.length / 2}B` : ""}`;
+      box.textContent = formatColdReviewSummary(p);
       box.classList.remove("hidden");
     }
   } catch (err) {
@@ -334,6 +345,11 @@ el("btn-cs-sign")?.addEventListener("click", async () => {
   try {
     if (!keys) throw new Error("Generate offline keys first.");
     const parsed = parseAndValidateRequest();
+    const preBox = el("cs-pre-review");
+    if (preBox) {
+      preBox.textContent = formatColdReviewSummary(parsed);
+      preBox.classList.remove("hidden");
+    }
     const netId = await sha256(enc.encode(parsed.passphrase));
 
     let envelopeHashHex = "";

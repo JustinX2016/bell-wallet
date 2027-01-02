@@ -22,6 +22,11 @@ const ALLOWED_RPCS = new Set([
   "https://mainnet.sorobanrpc.com",
   "https://rpc-futurenet.stellar.org",
 ]);
+const RPC_BY_PASSPHRASE = {
+  "Test SDF Network ; September 2015": "https://soroban-testnet.stellar.org",
+  "Public Global Stellar Network ; September 2015": "https://mainnet.sorobanrpc.com",
+  "Test SDF Future Network ; October 2022": "https://rpc-futurenet.stellar.org",
+};
 const EXPLORER_BY_PASSPHRASE = {
   "Test SDF Network ; September 2015": "https://stellar.expert/explorer/testnet",
   "Public Global Stellar Network ; September 2015": "https://stellar.expert/explorer/public",
@@ -229,15 +234,26 @@ function currentSignerPub() {
 }
 
 async function computeProofRoot(entry) {
-  if (!entry || !entry.heir || !entry.share_bps) {
-    throw new Error("ClaimKit entry missing heir address or share_bps");
+  const heirAddr = String(entry?.heir || "").trim();
+  const shareBps = Number(entry?.share_bps ?? entry?.shareBps ?? 0);
+  if (!/^G[A-Z2-7]{55}$/.test(heirAddr) || !Number.isInteger(shareBps) || shareBps < 1 || shareBps > 10_000) {
+    throw new Error("ClaimKit entry requires a valid G… heir address and integer share_bps (1..10000)");
   }
-  const shareBps = Number(entry.share_bps ?? entry.shareBps ?? 0);
   const sides = Number(entry.sides ?? 0);
+  if (!Number.isInteger(sides) || sides < 0 || sides > 0xffffffff) {
+    throw new Error("ClaimKit entry has invalid Merkle sides bitmask");
+  }
   const siblings = Array.isArray(entry.siblings) ? entry.siblings : [];
-  let node = await sha256(concatBytes(enc.encode("bell-heir-v1"), enc.encode(String(entry.heir).trim()), u32be(shareBps)));
+  if (siblings.length > 32) {
+    throw new Error("ClaimKit Merkle proof exceeds maximum tree depth (32)");
+  }
+  let node = await sha256(concatBytes(enc.encode("bell-heir-v1"), enc.encode(heirAddr), u32be(shareBps)));
   for (let i = 0; i < siblings.length; i += 1) {
-    const sib = fromHex(siblings[i]);
+    const sibHex = String(siblings[i] || "").trim();
+    if (!/^[0-9a-f]{64}$/i.test(sibHex)) {
+      throw new Error(`ClaimKit Merkle sibling #${i + 1} must be a 32-byte (64-hex) SHA-256 hash`);
+    }
+    const sib = fromHex(sibHex);
     const isRight = ((sides >>> i) & 1) === 1;
     node = await sha256(concatBytes(enc.encode("bell-node-v1"), isRight ? sib : node, isRight ? node : sib));
   }
@@ -263,7 +279,7 @@ async function submitWithSigner(ops, label) {
   const pub = currentSignerPub();
   if (!pub) throw new Error("Connect Bell Wallet Extension or enter heir secret (S…) first");
   const acc = await server.getAccount(pub);
-  const built = new sdk.TransactionBuilder(acc, { fee: "25000000", networkPassphrase: state.networkPassphrase });
+  const built = new sdk.TransactionBuilder(acc, { fee: "1000000", networkPassphrase: state.networkPassphrase });
   for (const op of ops) built.addOperation(op);
   const tx = built.setTimeout(180).build();
   const sim = await server.simulateTransaction(tx);
@@ -325,7 +341,7 @@ function updateActionButtons() {
 
   if (btnUnwind) btnUnwind.disabled = state.busy || !needUnwind || !signerPub;
   if (btnClaim) btnClaim.disabled = state.busy || !hasVault || !entry || !state.proofValid || !signerMatches || !(phase === PHASE_CLAIMABLE || phase === PHASE_STREAMING);
-  if (btnDrip) btnDrip.disabled = state.busy || !hasVault || !entry || !signerMatches || phase !== PHASE_STREAMING;
+  if (btnDrip) btnDrip.disabled = state.busy || !hasVault || !entry || !state.proofValid || !signerMatches || phase !== PHASE_STREAMING;
   if (btnTtl) btnTtl.disabled = state.busy || !hasVault || !entry;
 
   const note = el("ck-signer-note");
@@ -539,20 +555,24 @@ function populateKit(kit) {
   const params = new URLSearchParams(location.search);
   const queryVault = params.get("vault") || "";
   state.vaultId = String(kit.walletId || kit.vaultId || queryVault || WALLET_CONFIG.walletId || "").trim();
-  if (kit.rpc) {
-    const rpcCandidate = String(kit.rpc).trim().replace(/\/+$/, "");
-    if (ALLOWED_RPCS.has(rpcCandidate)) {
-      state.rpcUrl = rpcCandidate;
-    } else {
-      logLine(`⚠ Ignored untrusted RPC endpoint from ClaimKit: ${rpcCandidate}`);
-    }
-  }
+  state.networkPassphrase = WALLET_CONFIG.networkPassphrase;
+  state.rpcUrl = WALLET_CONFIG.rpc;
   if (kit.networkPassphrase) {
     const passCandidate = String(kit.networkPassphrase).trim();
-    if (EXPLORER_BY_PASSPHRASE[passCandidate]) {
+    if (EXPLORER_BY_PASSPHRASE[passCandidate] && RPC_BY_PASSPHRASE[passCandidate]) {
       state.networkPassphrase = passCandidate;
+      state.rpcUrl = RPC_BY_PASSPHRASE[passCandidate];
     } else {
       logLine("⚠ Ignored unknown networkPassphrase from ClaimKit.");
+    }
+  }
+  if (kit.rpc) {
+    const rpcCandidate = String(kit.rpc).trim().replace(/\/+$/, "");
+    const pinnedRpc = RPC_BY_PASSPHRASE[state.networkPassphrase];
+    if (ALLOWED_RPCS.has(rpcCandidate) && (!pinnedRpc || rpcCandidate === pinnedRpc)) {
+      state.rpcUrl = rpcCandidate;
+    } else {
+      logLine(`⚠ Ignored untrusted or cross-network RPC endpoint from ClaimKit: ${rpcCandidate}`);
     }
   }
 
@@ -712,10 +732,10 @@ el("btn-ck-unwind-yield")?.addEventListener("click", () => runAction(async () =>
     lo: sdk.xdr.Uint64.fromString((amt & ((1n << 64n) - 1n)).toString()),
   }));
   try {
-    await submitWithSigner([contract.call("yield_recall", scU32(ASSET_XLM), amtSc)], "yield_recall(XLM unwind)");
+    await submitWithSigner([contract.call("yield_recall", scU32(ASSET_XLM), amtSc, sdk.xdr.ScVal.scvVoid())], "yield_recall(XLM unwind)");
   } catch (err) {
     if (!/yield_asset/i.test(String(err?.message || ""))) throw err;
-    await submitWithSigner([contract.call("yield_recall", scU32(ASSET_PRIMARY), amtSc)], "yield_recall(USDC unwind)");
+    await submitWithSigner([contract.call("yield_recall", scU32(ASSET_PRIMARY), amtSc, sdk.xdr.ScVal.scvVoid())], "yield_recall(USDC unwind)");
   }
   toast("Yield pool unwound!");
 }));
@@ -725,6 +745,7 @@ el("btn-ck-claim")?.addEventListener("click", () => runAction(async () => {
   const entry = activeEntry();
   if (!entry) throw new Error("Load a ClaimKit first");
   if (!state.proofValid) throw new Error("Merkle proof is not verified against on-chain root");
+  if (currentSignerPub() !== entry.heir) throw new Error("Active wallet signer does not match selected heir address");
   const contract = new sdk.Contract(state.vaultId);
   const siblingsSc = sdk.xdr.ScVal.scvVec((entry.siblings || []).map((hex) => scBytes(fromHex(hex))));
   await submitWithSigner([
@@ -743,6 +764,8 @@ el("btn-ck-withdraw-drip")?.addEventListener("click", () => runAction(async () =
   const sdk = getSdk();
   const entry = activeEntry();
   if (!entry) throw new Error("Load a ClaimKit first");
+  if (!state.proofValid) throw new Error("Merkle proof is not verified against on-chain root");
+  if (currentSignerPub() !== entry.heir) throw new Error("Active wallet signer does not match selected heir address");
   const contract = new sdk.Contract(state.vaultId);
   await submitWithSigner([contract.call("withdraw_drip", scAddr(entry.heir))], "withdraw_drip()");
   toast("Vested drip withdrawn!");

@@ -195,10 +195,35 @@ export function createMarketplaceService({
       return { status: 400, body: { ok: false, error: err?.message || "Invalid or unsafe endpoint URL" } };
     }
 
+    const existing = store.getMarketTool(id);
+    if (existing?.isDemo) {
+      return { status: 403, body: { ok: false, error: "Built-in demo tools cannot be overwritten" } };
+    }
+
     const authHeader = String(headers.authorization || "");
     const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
     let owner = String(body.owner || (payTo.startsWith("G") ? payTo : "")).trim();
-    if (body.signatureBase64 || bearer) {
+    if (existing) {
+      const claimedOwner = body.owner ? String(body.owner).trim() : "";
+      const auth = verifyOwnerSignature(store, {
+        address: existing.owner,
+        nonce: body.nonce,
+        signatureBase64: body.signatureBase64,
+        adminToken: bearer,
+        expectedAdminToken: adminToken,
+      });
+      if (!auth.ok) {
+        const status = claimedOwner && claimedOwner !== existing.owner && (body.signatureBase64 || bearer) ? 403 : 401;
+        return {
+          status,
+          body: { ok: false, error: `Existing tool "${id}" requires owner Ed25519 signature auth (${auth.error})` },
+        };
+      }
+      if (auth.mode !== "admin" && claimedOwner && claimedOwner !== existing.owner) {
+        return { status: 403, body: { ok: false, error: "Tool owner cannot be reassigned" } };
+      }
+      owner = existing.owner;
+    } else if (body.signatureBase64 || bearer) {
       const auth = verifyOwnerSignature(store, {
         address: owner || payTo,
         nonce: body.nonce,

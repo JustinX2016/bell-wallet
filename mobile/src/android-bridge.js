@@ -40,7 +40,7 @@ export function isSafeHttpsUrl(rawUrl) {
   if (u.protocol !== "https:") return false;
   if (u.username || u.password) return false;
 
-  const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const host = u.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
   if (!host) return false;
   if (
     host === "localhost" ||
@@ -57,24 +57,40 @@ export function isSafeHttpsUrl(rawUrl) {
   // Block single-integer decimal / hex IPv4 tricks
   if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) return false;
 
-  // IPv4 private / loopback / link-local / CGNAT / unspecified ranges
+  // IPv4 private / loopback / link-local / CGNAT / multicast / reserved / unspecified ranges
   const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4) {
     const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
     if (a === 169 && b === 254) return false;
     if (a === 172 && b >= 16 && b <= 31) return false;
     if (a === 192 && b === 168) return false;
     if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 198 && (b === 18 || b === 19)) return false;
   }
 
-  // IPv6 unique-local, link-local, and IPv4-mapped ranges
+  // IPv6 unique-local, link-local (fe80::/10), unspecified/loopback/IPv4-compatible & IPv4-mapped ranges
   if (host.includes(":")) {
-    if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:") || host.startsWith("::ffff:")) {
+    if (
+      host.startsWith("::") ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      /^fe[89ab][0-9a-f]:/.test(host)
+    ) {
       return false;
     }
   }
   return true;
+}
+
+function formatStroopsExact(stroopsBigInt, minDecimals = 0) {
+  const s = BigInt(stroopsBigInt);
+  const whole = s / 10_000_000n;
+  let frac = (s % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
+  if (minDecimals > 0 && frac.length < minDecimals) {
+    frac = frac.padEnd(minDecimals, "0");
+  }
+  return frac ? `${whole.toString()}.${frac}` : whole.toString();
 }
 
 function normalizeNetworkName(raw) {
@@ -108,7 +124,7 @@ function validateInvoicePick(pick, url, x402Version, fallbackDesc) {
     x402Version,
     payTo,
     amountStroops: stroops,
-    amountDisplay: pick.amountDisplay || `${(Number(stroops) / 1e7).toFixed(2)} ${asset}`,
+    amountDisplay: pick.amountDisplay || `${formatStroopsExact(val, 2)} ${asset}`,
     asset,
     network: net.raw,
     normalizedNetwork: net.normalized,
@@ -166,10 +182,15 @@ export function parseBellQr(raw) {
       const dest = (params.get("destination") || "").trim();
       const amt = (params.get("amount") || "").trim();
       const asset = (params.get("asset_code") || "XLM").trim().toUpperCase();
+      const memo = (params.get("memo") || "").trim();
+      const rawMemoType = (params.get("memo_type") || "").trim().toLowerCase();
       if (!/^[GC][A-Z2-7]{55}$/.test(dest)) return null;
-      if (amt !== "" && (!/^\d+(?:\.\d{1,7})?$/.test(amt) || Number(amt) <= 0)) return null;
+      if (amt !== "" && (!/^\d+(?:\.\d{1,7})?$/.test(amt) || BigInt(amt.replace(".", "")) <= 0n)) return null;
       if (!/^[A-Z0-9]{1,12}$/.test(asset)) return null;
-      return { kind: "sep7", destination: dest, amount: amt, asset };
+      const memoType = rawMemoType === "memo_id" || rawMemoType === "id"
+        ? "id"
+        : (rawMemoType === "memo_hash" || rawMemoType === "hash" || rawMemoType === "memo_return" || rawMemoType === "return" ? "hash" : "text");
+      return { kind: "sep7", destination: dest, amount: amt, asset, ...(memo ? { memo, memoType } : {}) };
     } catch {
       return null;
     }

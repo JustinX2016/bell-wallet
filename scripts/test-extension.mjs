@@ -272,7 +272,7 @@ assertI18nParity(path.join(webDir, "x402.html"), path.join(webDir, "x402.js"), "
 assertI18nParity(path.join(webDir, "claim.html"), path.join(webDir, "claim.js"), "CLAIM_PORTAL");
 assertI18nParity(path.join(webDir, "docs", "index.html"), path.join(webDir, "docs", "docs.js"), "DOCS");
 // Version drift guards
-assert.ok(readFileSync(path.join(webDir, "landing.js"), "utf8").includes('WALLET_VERSION = "4.7.0"'), "landing.js WALLET_VERSION must be 4.7.0");
+assert.ok(readFileSync(path.join(webDir, "landing.js"), "utf8").includes('WALLET_VERSION = "4.7.1"'), "landing.js WALLET_VERSION must be 4.7.1");
 assert.ok(!readFileSync(path.join(webDir, "docs", "index.html"), "utf8").includes("DOCUMENTATION · v4.5.1"), "docs/index.html kicker must not stay at v4.5.1");
 // Extension i18n parity check (EN default -> VI)
 {

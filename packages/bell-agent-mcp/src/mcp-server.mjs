@@ -313,8 +313,9 @@ export function createMcpHandler({ env = process.env, clientFactory, serverPath,
 
       if (name === "bell_market_search") {
         const base = String(args.marketplace_url || env.BELL_MARKETPLACE_URL || DEFAULT_MARKETPLACE_URL).replace(/\/+$/, "");
-        const allowPriv = String(env.BELL_ALLOW_PRIVATE_HOSTS || "") === "1" || fetchImpl !== globalThis.fetch;
-        await assertSafePublicUrl(base, { allowPrivateHosts: allowPriv });
+        const isMockFetch = fetchImpl !== globalThis.fetch;
+        const allowPriv = String(env.BELL_ALLOW_PRIVATE_HOSTS || "") === "1";
+        await assertSafePublicUrl(base, { allowPrivateHosts: allowPriv, skipDnsLookup: isMockFetch });
         const qs = new URLSearchParams();
         if (args.query) qs.set("q", String(args.query));
         if (args.category) qs.set("category", String(args.category));
@@ -322,7 +323,11 @@ export function createMcpHandler({ env = process.env, clientFactory, serverPath,
         if (args.max_price !== undefined) qs.set("max_price", String(args.max_price));
         if (args.bonded_only) qs.set("bonded_only", "1");
         const url = `${base}/market/tools${qs.toString() ? `?${qs.toString()}` : ""}`;
-        const resp = await fetchImpl(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
+        const resp = await fetchImpl(url, {
+          headers: { accept: "application/json" },
+          redirect: "error",
+          signal: AbortSignal.timeout(12_000),
+        });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
           return toolJson({ ok: false, status: resp.status, error: data.error || "Marketplace search failed" }, true, safeRedact);
@@ -335,10 +340,12 @@ export function createMcpHandler({ env = process.env, clientFactory, serverPath,
           return toolJson({ ok: false, error: "Missing required argument: tool_id" }, true, safeRedact);
         }
         const base = String(args.marketplace_url || env.BELL_MARKETPLACE_URL || DEFAULT_MARKETPLACE_URL).replace(/\/+$/, "");
-        const allowPriv = String(env.BELL_ALLOW_PRIVATE_HOSTS || "") === "1" || fetchImpl !== globalThis.fetch;
-        await assertSafePublicUrl(base, { allowPrivateHosts: allowPriv });
+        const isMockFetch = fetchImpl !== globalThis.fetch;
+        const allowPriv = String(env.BELL_ALLOW_PRIVATE_HOSTS || "") === "1";
+        await assertSafePublicUrl(base, { allowPrivateHosts: allowPriv, skipDnsLookup: isMockFetch });
         const detailResp = await fetchImpl(`${base}/market/tools/${encodeURIComponent(String(args.tool_id))}`, {
           headers: { accept: "application/json" },
+          redirect: "error",
           signal: AbortSignal.timeout(12_000),
         });
         const detailJson = await detailResp.json().catch(() => ({}));
@@ -376,6 +383,9 @@ export function createMcpHandler({ env = process.env, clientFactory, serverPath,
           dryRun: Boolean(args.dry_run),
           allowPrivateHosts: allowPriv,
           allowInsecureHttp: allowPriv,
+          expectedPayTo: tool.payTo || undefined,
+          expectedAsset: tool.asset || undefined,
+          maxInvoiceStroops: tool.amountStroops || undefined,
         });
         const disputeRecommended = Boolean(res.paid || res.txHash) && Number(res.status) >= 500;
         return toolJson(

@@ -1,9 +1,9 @@
-import { WALLET_CONFIG } from "./config.js?v=4.7.0";
+import { WALLET_CONFIG } from "./config.js?v=4.7.1";
 
 const el = (id) => document.getElementById(id);
 const EXPERT_BASE = "https://stellar.expert/explorer/testnet";
 const LANG_KEY = "bell_wallet_lang";
-const WALLET_VERSION = "4.7.0";
+const WALLET_VERSION = "4.7.1";
 
 let currentLang = (() => {
   try {
@@ -17,7 +17,7 @@ let currentPreview = "vault";
 
 const I18N = {
   vi: {
-    page_title: "Bell Wallet v4.7.0 - Ví Stellar Modular Quantum Vault OS",
+    page_title: "Bell Wallet v4.7.1 - Ví Stellar Modular Quantum Vault OS",
     nav_plugins: "Plugin Store",
     nav_scanner: "Quét ví",
     nav_x402: "x402",
@@ -25,11 +25,12 @@ const I18N = {
     nav_cold: "Cold Signer",
     nav_docs: "Tài liệu",
     nav_cta: "Thêm vào Chrome",
-    hero_kicker: "Bell Wallet v4.7.0: Modular Quantum Vault OS",
+    hero_kicker: "Bell Wallet v4.7.1: Modular Quantum Vault OS",
     hero_h1_a: "Ví Stellar có khiên bảo vệ,",
     hero_h1_b: "vững trước kỷ nguyên lượng tử.",
     hero_sub: "Tốc độ Standard (G…) cho chi tiêu hằng ngày, kết hợp Quantum Vault OS (C…) dạng module với chữ ký hậu lượng tử ML-DSA-44, 10 plugin Vault OS, Vault Swap nguyên tử và kế thừa không cần niềm tin.",
-    cta_ext: "Thêm vào Chrome (v4.7.0)",
+    cta_ext: "Thêm vào Chrome (v4.7.1)",
+    cta_ext_zip: "Tải bản ZIP (v4.7.1)",
     cta_plugins: "Khám phá Plugin Store",
     cta_scan: "Quét sức khoẻ ví",
     hero_trust: "Vault tham chiếu đang chạy trên Testnet",
@@ -100,7 +101,7 @@ const I18N = {
     c5_d: "Bắt buộc chờ tối thiểu 24 giờ và bảo vệ đồng thuận Guardians.",
     chk_docs: "Đọc Kiến trúc Bảo mật →",
     lab_audit: "Báo cáo Kiểm toán ↗",
-    dl_tag: "TẢI BELL WALLET v4.7.0",
+    dl_tag: "TẢI BELL WALLET v4.7.1",
     dl_h2: "Cài đặt Extension trong 30 giây.",
     dl_lead: "Extension Manifest V3 chủ lực cho Chrome, Brave và Edge. Không tracker, không code từ xa, tự quản 100%.",
     dl1_s1: "Mở trang Bell Wallet trên Chrome Web Store.",
@@ -123,14 +124,14 @@ const I18N = {
     foot_tag: "Ví Stellar có khiên bảo vệ",
     ft_docs: "Tài liệu",
     ft_priv: "Quyền riêng tư",
-    ext_idle: "Cài Extension v4.7.0 rồi bấm \"Kết nối thử\" để mở hộp thoại duyệt.",
+    ext_idle: "Cài Extension v4.7.1 rồi bấm \"Kết nối thử\" để mở hộp thoại duyệt.",
     ext_found: "Đã phát hiện Bell Wallet Extension v{v}. Bấm \"Kết nối thử\" để kiểm tra.",
     ext_missing: "Chưa phát hiện Extension. Cài Bell Wallet từ Chrome Web Store rồi tải lại trang.",
     ext_opening: "Đang mở hộp thoại duyệt trên Bell Wallet Extension…",
     ext_ok: "ĐÃ KẾT NỐI:\n",
   },
   en: {
-    page_title: "Bell Wallet v4.7.0 - Modular Quantum Vault OS on Stellar",
+    page_title: "Bell Wallet v4.7.1 - Modular Quantum Vault OS on Stellar",
     nav_plugins: "Plugins",
     nav_scanner: "Scanner",
     nav_x402: "x402",
@@ -138,11 +139,12 @@ const I18N = {
     nav_cold: "Cold Signer",
     nav_docs: "Docs",
     nav_cta: "Add to Chrome",
-    hero_kicker: "Bell Wallet v4.7.0: Modular Quantum Vault OS",
+    hero_kicker: "Bell Wallet v4.7.1: Modular Quantum Vault OS",
     hero_h1_a: "The Guarded Stellar Wallet,",
     hero_h1_b: "built for the quantum era.",
     hero_sub: "Everyday Standard (G…) speed paired with a modular Quantum Vault OS (C…) enforcing post-quantum ML-DSA-44, 10 Vault OS plugins, atomic Vault Swap, and zero-trust inheritance.",
-    cta_ext: "Add to Chrome (v4.7.0)",
+    cta_ext: "Add to Chrome (v4.7.1)",
+    cta_ext_zip: "Download ZIP (v4.7.1)",
     cta_plugins: "Explore Plugin Store",
     cta_scan: "Scan Wallet Health",
     hero_trust: "Reference vault live on Testnet",
@@ -213,7 +215,7 @@ const I18N = {
     c5_d: "Minimum 24h exit cooldown and 2-of-3 Guardian protection.",
     chk_docs: "Read Security Architecture →",
     lab_audit: "Security Audit Report ↗",
-    dl_tag: "GET BELL WALLET v4.7.0",
+    dl_tag: "GET BELL WALLET v4.7.1",
     dl_h2: "Install the Extension in 30 seconds.",
     dl_lead: "Flagship Manifest V3 extension for Chrome, Brave, and Edge. Zero trackers, zero remote code, 100% self-custodial.",
     dl1_s1: "Open Bell Wallet on the Chrome Web Store.",
@@ -236,7 +238,7 @@ const I18N = {
     foot_tag: "The Guarded Stellar Wallet",
     ft_docs: "Docs",
     ft_priv: "Privacy",
-    ext_idle: "Install Extension v4.7.0, then click \"Test Connect\" to trigger the live approval dialog.",
+    ext_idle: "Install Extension v4.7.1, then click \"Test Connect\" to trigger the live approval dialog.",
     ext_found: "Bell Wallet Extension v{v} detected. Click \"Test Connect\" to test dApp signing.",
     ext_missing: "Extension not detected in this browser. Install Bell Wallet from the Chrome Web Store, then refresh.",
     ext_opening: "Opening Bell Wallet approval dialog…",

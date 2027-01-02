@@ -3,11 +3,21 @@
 
 const body = document.body;
 const slug = body.dataset.slug || "";
-const baseUrl = (body.dataset.base || "/402").replace(/\/+$/, "");
-const payTo = body.dataset.payTo || "";
-const amountStroops = body.dataset.amountStroops || "0";
-const asset = body.dataset.asset || "XLM";
+const rawBaseUrl = (body.dataset.base || "/402").replace(/\/+$/, "");
+const baseUrl = /^\/[A-Za-z0-9/_-]*$/.test(rawBaseUrl) ? rawBaseUrl : "/402";
+const payTo = (body.dataset.payTo || "").trim();
+const amountStroops = (body.dataset.amountStroops || "0").trim();
+const asset = (body.dataset.asset || "XLM").trim().toUpperCase();
 const invoiceId = body.dataset.invoice || "";
+
+function formatStroopsExact(rawStroops) {
+  if (!/^\d+$/.test(rawStroops)) throw new Error("Invalid invoice amount (stroops).");
+  const s = BigInt(rawStroops);
+  if (s <= 0n) throw new Error("Invoice amount must be greater than zero.");
+  const whole = s / 10_000_000n;
+  const frac = (s % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
+  return frac ? `${whole.toString()}.${frac}` : whole.toString();
+}
 
 const statusNode = document.getElementById("co-status");
 const unlockedWrap = document.getElementById("co-unlocked");
@@ -66,8 +76,11 @@ payBtn?.addEventListener("click", async () => {
   }
   try {
     setStatus("Requesting access from Bell Wallet Extension...", "is-warn");
+    if (!/^[GC][A-Z2-7]{55}$/.test(payTo)) {
+      throw new Error("Invalid merchant Stellar destination address.");
+    }
+    const amountDecimal = formatStroopsExact(amountStroops);
     await provider.requestAccess();
-    const amountDecimal = (Number(amountStroops) / 1e7).toFixed(7).replace(/0+$/, "").replace(/\.$/, "");
     if (typeof provider.sendPayment === "function") {
       const res = await provider.sendPayment({ destination: payTo, amount: amountDecimal, asset });
       if (res?.txHash) {

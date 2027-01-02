@@ -1,14 +1,14 @@
 //! Multi-slot Undo Send queue (`MAX_PENDING_SENDS = 4`) stored in a single instance `Vec<PendingSend>`.
 
-use soroban_sdk::{auth::Context, Address, Bytes, Env, Symbol, TryFromVal, Vec};
+use soroban_sdk::{auth::Context, Address, Bytes, BytesN, Env, Symbol, TryFromVal, Vec};
 
 use crate::storage::{
     asset_id, authorize_guardian, budget_epoch, bump, current_window_start, inst_del, only_active,
     passive_checkin, push, push_i128, push_u32, read_mode, read_owner, read_u32, read_u32_or,
     require_init, require_not_frozen, require_shield, require_solo, set_i128, set_u64,
     strkey_bytes, token_balance, verify_passkey_webauthn, CancelAuth, DataKey, PendingSend,
-    PendingSendEvent, SentEvent, WalletAuthError, ACT_CANCEL_PENDING, ASSET_XLM,
-    MAX_PENDING_SENDS, MODE_SHIELD,
+    PendingSendEvent, SentEvent, WalletAuthError, ACT_CANCEL_PENDING, ACT_EXEC_PENDING_PQ,
+    ASSET_XLM, CHANNEL_SEND_PQ, MAX_PENDING_SENDS, MODE_SHIELD,
 };
 
 #[inline(never)]
@@ -182,6 +182,30 @@ pub fn finalize_or_queue_send(
         .publish(env);
         return;
     }
+    queue_send_with_delay(
+        env,
+        to,
+        asset,
+        amount,
+        channel,
+        mode_shield,
+        counted_untrusted,
+        delay,
+    );
+}
+
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+pub fn queue_send_with_delay(
+    env: &Env,
+    to: Address,
+    asset: u32,
+    amount: i128,
+    channel: u32,
+    mode_shield: bool,
+    counted_untrusted: bool,
+    delay: u32,
+) {
     let mut list = read_all(env);
     if list.len() >= MAX_PENDING_SENDS {
         panic!("pending_full");
@@ -313,6 +337,9 @@ pub fn execute_slot(env: &Env, send_id: u64) {
     require_not_frozen(env);
     let mut list = read_all(env);
     let (idx, p) = find_slot(&list, send_id);
+    if p.channel == CHANNEL_SEND_PQ {
+        panic!("sig");
+    }
     if read_mode(env) == MODE_SHIELD {
         only_active(env);
         if p.channel != 0 {
@@ -343,6 +370,44 @@ pub fn execute_slot(env: &Env, send_id: u64) {
     .publish(env);
 }
 
-pub fn oldest_id(env: &Env) -> u64 {
-    get_oldest(env).unwrap_or_else(|| panic!("no_pending")).id
+#[inline(never)]
+pub fn execute_slot_pq(env: &Env, send_id: u64, sig_mldsa: &BytesN<2420>) {
+    require_init(env);
+    require_not_frozen(env);
+    require_shield(env);
+    require_solo(env);
+    only_active(env);
+    let mut list = read_all(env);
+    let (idx, p) = find_slot(&list, send_id);
+    if p.channel != CHANNEL_SEND_PQ {
+        panic!("channel");
+    }
+    if env.ledger().sequence() < p.execute_after {
+        panic!("undo_wait");
+    }
+    let mut payload = Bytes::new(env);
+    payload.extend_from_slice(&p.id.to_be_bytes());
+    payload.extend_from_slice(&[p.asset as u8]);
+    push_i128(&mut payload, p.amount);
+    payload.append(&strkey_bytes(&p.to));
+    authorize_guardian(env, 0, ACT_EXEC_PENDING_PQ, &payload, sig_mldsa);
+    list.remove(idx);
+    write_all(env, &list);
+    push(env, p.asset, &p.to, p.amount);
+    bump(env);
+    SentEvent {
+        to: p.to.clone(),
+        asset: p.asset,
+        amount: p.amount,
+        channel: p.channel,
+    }
+    .publish(env);
+    PendingSendEvent {
+        state: 2,
+        to: p.to,
+        asset: p.asset,
+        amount: p.amount,
+        execute_after: p.execute_after,
+    }
+    .publish(env);
 }

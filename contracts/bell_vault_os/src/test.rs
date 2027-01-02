@@ -1459,3 +1459,330 @@ fn test_p0a_blind01_validator_cannot_call_module_or_non_sep41() {
     assert_eq!(vault.status().owner, g2);
     assert!(!vault.status().pq_enabled);
 }
+
+#[contract]
+struct OwnerStepUpHook;
+
+#[contractimpl]
+impl OwnerStepUpHook {
+    pub fn manifest(env: Env) -> ModuleManifest {
+        ModuleManifest {
+            abi_version: VAULT_OS_ABI_VERSION,
+            id: Symbol::new(&env, "ownstep"),
+            version: 1,
+            kind_mask: MODULE_KIND_POLICY_HOOK,
+            requested_caps: CAP_PRE_EXEC_HOOK,
+        }
+    }
+
+    pub fn on_install(_env: Env, vault: Address, _config: Bytes) {
+        vault.require_auth();
+    }
+
+    pub fn on_uninstall(_env: Env, vault: Address) {
+        vault.require_auth();
+    }
+
+    pub fn pre_check(_env: Env, _vault: Address, _caller: Address, _action: ActionSummary) -> PolicyVerdict {
+        PolicyVerdict::RequireStepUp(bell_vault_sdk::AUTH_TIER_OWNER)
+    }
+}
+
+#[test]
+fn test_vos_01_pending_action_module_tier_pause_uninstall_purge_and_rotation_cleanup() {
+    let env = Env::default();
+    env.mock_all_auths();
+    set_seq(&env, 1_000);
+
+    let owner = Address::generate(&env);
+    let new_owner = Address::generate(&env);
+    let to = Address::generate(&env);
+    let tok = setup_token(&env, &owner);
+    let tc = token::TokenClient::new(&env, &tok);
+
+    let vault_id = env.register(BellVaultOs, ());
+    let vault = BellVaultOsClient::new(&env, &vault_id);
+    vault.init(&owner, &None, &None, &false);
+    mint(&env, &tok, &vault_id, 5_000);
+
+    let exec_id = env.register(MockExecutor, ());
+    let exec_client = MockExecutorClient::new(&env, &exec_id);
+    vault.install_module(&exec_id, &CAP_EXEC_TRANSFER, &Bytes::new(&env), &None);
+    vault.set_module_spend_cap(&exec_id, &tok, &2_000, &500, &None);
+
+    let adapt_id = env.register(AdaptivePolicyModule, ());
+    vault.install_module(
+        &adapt_id,
+        &(CAP_PRE_EXEC_HOOK | CAP_POST_EXEC_HOOK),
+        &encode_policy_cfg(&env, 100, 1_000, 20),
+        &None,
+    );
+
+    let step_id = env.register(OwnerStepUpHook, ());
+    vault.install_module(&step_id, &CAP_PRE_EXEC_HOOK, &Bytes::new(&env), &None);
+    vault.set_module_enabled(&step_id, &false, &None);
+
+    // 1. Module queues 200 (> soft 100) and Owner queues 200
+    let qid_mod = exec_client.pull_and_send(&vault_id, &tok, &to, &200);
+    let qid_own = vault.transfer(&tok, &to, &200, &None);
+    assert!(qid_mod > 0 && qid_own > 0);
+
+    // Enable OwnerStepUpHook (requires AUTH_TIER_OWNER): module-queued action MUST fail ("step_up_required")
+    // while owner-queued action succeeds!
+    vault.set_module_enabled(&step_id, &true, &None);
+    set_seq(&env, 1_025);
+    assert!(vault.try_execute_pending(&qid_mod).is_err());
+    vault.execute_pending(&qid_own);
+    assert_eq!(tc.balance(&to), 200);
+
+    // 2. Disable OwnerStepUpHook, pause MockExecutor via set_module_enabled(false) -> execute_pending MUST fail ("mod_disabled")!
+    vault.set_module_enabled(&step_id, &false, &None);
+    vault.set_module_enabled(&exec_id, &false, &None);
+    assert!(vault.try_execute_pending(&qid_mod).is_err());
+    // Re-enabling MockExecutor allows execution
+    vault.set_module_enabled(&exec_id, &true, &None);
+    vault.execute_pending(&qid_mod);
+    assert_eq!(tc.balance(&to), 400);
+
+    // 3. uninstall_module purges only the removed module's queued PendingActions (leaves owner's intact)
+    let qid_mod2 = exec_client.pull_and_send(&vault_id, &tok, &to, &150);
+    let qid_own2 = vault.transfer(&tok, &to, &150, &None);
+    assert_eq!(vault.get_pending_actions().len(), 2);
+    vault.uninstall_module(&exec_id, &None);
+    let rem = vault.get_pending_actions();
+    assert_eq!(rem.len(), 1);
+    assert_eq!(rem.get(0).unwrap().id, qid_own2);
+    set_seq(&env, 1_060);
+    assert!(vault.try_execute_pending(&qid_mod2).is_err());
+
+    // 4. Self-owner rotation is rejected, and valid rotate_owner purges PendingActions, PendingInstall, & PendingUpgrade
+    assert!(vault.try_rotate_owner(&vault_id, &None).is_err());
+    vault.propose_module_install(&exec_id, &CAP_EXEC_TRANSFER, &Bytes::new(&env), &None);
+    vault.propose_upgrade(&BytesN::from_array(&env, &[5u8; 32]), &2, &None);
+    assert!(vault.get_pending_install().is_some());
+    assert!(vault.get_pending_upgrade().is_some());
+    vault.rotate_owner(&new_owner, &None);
+    assert!(vault.get_pending_actions().is_empty());
+    assert!(vault.get_pending_install().is_none());
+    assert!(vault.get_pending_upgrade().is_none());
+}
+
+#[test]
+fn test_vos_02_malformed_and_negative_sep41_amt_rejected_and_batch_approve_reservation() {
+    let env = Env::default();
+    env.mock_all_auths();
+    set_seq(&env, 500);
+
+    let owner = Address::generate(&env);
+    let spender = Address::generate(&env);
+    let to = Address::generate(&env);
+    let tok = setup_token(&env, &owner);
+
+    let vault_id = env.register(BellVaultOs, ());
+    let vault = BellVaultOsClient::new(&env, &vault_id);
+    vault.init(&owner, &None, &None, &false);
+    mint(&env, &tok, &vault_id, 1_000);
+
+    let adapt_id = env.register(AdaptivePolicyModule, ());
+    vault.install_module(
+        &adapt_id,
+        &(CAP_PRE_EXEC_HOOK | CAP_POST_EXEC_HOOK),
+        &encode_policy_cfg(&env, 100, 900, 20),
+        &None,
+    );
+
+    // 1. Malformed non-i128 amount, missing amount, and negative i128 amount in SEP-41 call MUST panic ("bad_sep41_amt")!
+    let bad_sym_call = Execution {
+        target: tok.clone(),
+        fn_name: Symbol::new(&env, "transfer"),
+        args: vec![
+            &env,
+            vault_id.clone().into_val(&env),
+            to.clone().into_val(&env),
+            Symbol::new(&env, "nan").into_val(&env),
+        ],
+    };
+    let missing_amt_call = Execution {
+        target: tok.clone(),
+        fn_name: Symbol::new(&env, "transfer"),
+        args: vec![&env, vault_id.clone().into_val(&env), to.clone().into_val(&env)],
+    };
+    let neg_amt_call = Execution {
+        target: tok.clone(),
+        fn_name: Symbol::new(&env, "transfer"),
+        args: vec![
+            &env,
+            vault_id.clone().into_val(&env),
+            to.clone().into_val(&env),
+            (-25i128).into_val(&env),
+        ],
+    };
+    assert!(vault.try_execute(&bad_sym_call, &None).is_err());
+    assert!(vault.try_execute(&missing_amt_call, &None).is_err());
+    assert!(vault.try_execute(&neg_amt_call, &None).is_err());
+
+    // 2. Queue 400 in PendingAction -> 600 unreserved out of 1,000.
+    // Batching approve(90) + approve(90) + ... or approve(80) + transfer(80) when avail < sum MUST fail ("reserved")!
+    let _q1 = vault.transfer(&tok, &to, &450, &None);
+    let _q2 = vault.transfer(&tok, &to, &450, &None);
+    // Available balance is now 1000 - 900 = 100 (and <= soft_limit 100/2 = 50 for untrusted so pre_check allows 50).
+    AdaptivePolicyModuleClient::new(&env, &adapt_id).set_trusted(&vault_id, &spender, &true);
+    AdaptivePolicyModuleClient::new(&env, &adapt_id).set_trusted(&vault_id, &to, &true);
+
+    let batch_over_reserve = vec![
+        &env,
+        Execution {
+            target: tok.clone(),
+            fn_name: Symbol::new(&env, "approve"),
+            args: vec![
+                &env,
+                vault_id.clone().into_val(&env),
+                spender.into_val(&env),
+                80i128.into_val(&env),
+                9_000u32.into_val(&env),
+            ],
+        },
+        Execution {
+            target: tok.clone(),
+            fn_name: Symbol::new(&env, "transfer"),
+            args: vec![
+                &env,
+                vault_id.clone().into_val(&env),
+                to.into_val(&env),
+                80i128.into_val(&env),
+            ],
+        },
+    ];
+    assert!(vault.try_execute_batch(&batch_over_reserve, &None).is_err());
+}
+
+#[test]
+fn test_vos_03_04_05_velocity_queue_cap_social_recovery_epoch_and_escrow_hardening() {
+    let env = Env::default();
+    env.mock_all_auths();
+    set_seq(&env, 1_000);
+
+    let owner = Address::generate(&env);
+    let g1 = Address::generate(&env);
+    let g2 = Address::generate(&env);
+    let g3 = Address::generate(&env);
+    let alice = Address::generate(&env);
+    let mallory = Address::generate(&env);
+    let agent = Address::generate(&env);
+    let auditor = Address::generate(&env);
+    let merchant = Address::generate(&env);
+    let to = Address::generate(&env);
+    let tok = setup_token(&env, &owner);
+    let tc = token::TokenClient::new(&env, &tok);
+
+    let vault_id = env.register(BellVaultOs, ());
+    let vault = BellVaultOsClient::new(&env, &vault_id);
+    vault.init(&owner, &None, &None, &false);
+    mint(&env, &tok, &vault_id, 5_000);
+
+    // --- VOS-03: VelocityGuard rolling max_volume blocks parallel PendingAction queue drain ---
+    let adapt_id = env.register(AdaptivePolicyModule, ());
+    vault.install_module(
+        &adapt_id,
+        &(CAP_PRE_EXEC_HOOK | CAP_POST_EXEC_HOOK),
+        &encode_policy_cfg(&env, 50, 1_000, 20),
+        &None,
+    );
+    let vel_id = env.register(VelocityGuardModule, ());
+    let vel = VelocityGuardModuleClient::new(&env, &vel_id);
+    let mut vcfg = Bytes::new(&env);
+    vcfg.extend_from_slice(&200u32.to_be_bytes()); // window = 200
+    vcfg.extend_from_slice(&10u32.to_be_bytes()); // max_tx_count = 10
+    vcfg.extend_from_slice(&250i128.to_be_bytes()); // max_volume = 250
+    vcfg.extend_from_slice(&20u32.to_be_bytes()); // cooldown = 20
+    vault.install_module(&vel_id, &(CAP_PRE_EXEC_HOOK | CAP_POST_EXEC_HOOK), &vcfg, &None);
+
+    // Queue 4 parallel PendingActions of 100 each (400 total > max_volume 250)
+    let q1 = vault.transfer(&tok, &to, &100, &None);
+    let q2 = vault.transfer(&tok, &to, &100, &None);
+    let q3 = vault.transfer(&tok, &to, &100, &None);
+    let q4 = vault.transfer(&tok, &to, &100, &None);
+    set_seq(&env, 1_020);
+    vault.execute_pending(&q1); // vol = 100
+    vault.execute_pending(&q2); // vol = 200
+    vault.execute_pending(&q3); // vol = 300 >= 250 (boundary crossing)
+    // 4th queued transfer MUST be hard-blocked ("step_up_required") once volume >= max_volume!
+    assert!(vault.try_execute_pending(&q4).is_err());
+    assert_eq!(tc.balance(&to), 300);
+
+    // Uninstall + reinstall VelocityGuard clears TokenState via generation bump
+    assert!(vel.get_token_state(&vault_id, &tok).is_some());
+    vault.cancel_pending(&q4, &None);
+    vault.uninstall_module(&vel_id, &None);
+    vault.install_module(&vel_id, &(CAP_PRE_EXEC_HOOK | CAP_POST_EXEC_HOOK), &vcfg, &None);
+    assert!(vel.get_token_state(&vault_id, &tok).is_none());
+
+    // --- VOS-04: SocialRecovery finalize_recovery bumps Gen to invalidate concurrent proposals & digests ---
+    let sr_id = env.register(SocialRecoveryModule, ());
+    let sr = SocialRecoveryModuleClient::new(&env, &sr_id);
+    let mut scfg = Bytes::new(&env);
+    scfg.extend_from_slice(&2u32.to_be_bytes());
+    scfg.extend_from_slice(&10u32.to_be_bytes());
+    scfg.extend_from_slice(&[3u8]);
+    scfg.append(&strkey_bytes(&g1));
+    scfg.append(&strkey_bytes(&g2));
+    scfg.append(&strkey_bytes(&g3));
+    vault.install_module(
+        &sr_id,
+        &(CAP_EMERGENCY_FREEZE | CAP_VALIDATE_AUTH | bell_vault_sdk::CAP_RECOVERY),
+        &scfg,
+        &None,
+    );
+
+    let dig = BytesN::from_array(&env, &[0xDDu8; 32]);
+    let p_dig = sr.propose_recovery(&vault_id, &g1, &alice, &Some(dig.clone()));
+    sr.approve_recovery(&vault_id, &p_dig, &g2, &alice, &Some(dig.clone()));
+
+    let p_mallory = sr.propose_recovery(&vault_id, &g2, &mallory, &None);
+    sr.approve_recovery(&vault_id, &p_mallory, &g3, &mallory, &None);
+
+    let p_alice = sr.propose_recovery(&vault_id, &g1, &alice, &None);
+    sr.approve_recovery(&vault_id, &p_alice, &g2, &alice, &None);
+
+    set_seq(&env, 1_040);
+    assert_eq!(sr.finalize_recovery(&vault_id, &p_alice), alice);
+    assert_eq!(vault.status().owner, alice);
+
+    // Concurrent p_mallory AND p_dig MUST now both be dead!
+    assert!(sr.try_finalize_recovery(&vault_id, &p_mallory).is_err());
+    let mut marker = Bytes::from_slice(&env, VALIDATOR_MARKER);
+    marker.extend_from_slice(&p_dig.to_be_bytes());
+    let empty_ctx: Vec<Context> = vec![&env];
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultAuthError>(
+            &vault_id,
+            &dig,
+            VaultAuthSig::Validator(sr_id.clone(), marker).into_val(&env),
+            &empty_ctx,
+        ),
+        Err(Ok(VaultAuthError::ValidatorRejected))
+    );
+
+    // --- VOS-05: AgentEscrow rejects self-auditor, self/vault merchant, & huge bond overflow ---
+    let esc_id = env.register(AgentEscrowModule, ());
+    let esc = AgentEscrowModuleClient::new(&env, &esc_id);
+    vault.install_module(&esc_id, &(CAP_EXEC_TRANSFER | CAP_PRE_EXEC_HOOK), &Bytes::new(&env), &None);
+    vault.set_module_spend_cap(&esc_id, &tok, &i128::MAX, &500, &None);
+
+    // Self-auditor (auditor == Some(agent)) MUST fail ("agent_cfg")
+    assert!(esc
+        .try_set_agent(&vault_id, &agent, &i128::MAX, &30, &Some(agent.clone()), &vec![&env], &true)
+        .is_err());
+
+    esc.set_agent(&vault_id, &agent, &i128::MAX, &30, &Some(auditor), &vec![&env], &true);
+    let memo = BytesN::from_array(&env, &[7u8; 32]);
+    // Self-escrow merchant (esc_id) and vault merchant (vault_id) MUST fail ("merchant")
+    assert!(esc.try_propose_payment(&vault_id, &agent, &tok, &esc_id, &50, &memo).is_err());
+    assert!(esc.try_propose_payment(&vault_id, &agent, &tok, &vault_id, &50, &memo).is_err());
+    // Overflowing bonded-instant amount (> i128::MAX / SLASH_BPS) MUST fail ("overflow") even if vault had balance
+    mint(&env, &tok, &merchant, 1_000);
+    esc.stake_bond(&merchant, &tok, &1_000);
+    assert!(esc
+        .try_propose_bonded_payment(&vault_id, &agent, &tok, &merchant, &(i128::MAX / 2), &memo, &true)
+        .is_err());
+}

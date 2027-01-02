@@ -44,9 +44,20 @@ mod DataKey {
         (2, vault)
     }
     #[inline(always)]
-    pub fn TokenState(vault: Address, token: Address) -> (u32, Address, Address) {
-        (3, vault, token)
+    pub fn TokenState(vault: Address, gen: u32, token: Address) -> (u32, Address, u32, Address) {
+        (3, vault, gen, token)
     }
+    #[inline(always)]
+    pub fn Gen(vault: Address) -> (u32, Address) {
+        (4, vault)
+    }
+}
+
+fn read_gen(env: &Env, vault: &Address) -> u32 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Gen(vault.clone()))
+        .unwrap_or(0u32)
 }
 
 fn validate_cfg(window_ledgers: u32, max_tx_count: u32, max_volume: i128, cooldown_ledgers: u32) {
@@ -93,11 +104,12 @@ fn effective_state_for(
     window_ledgers: u32,
 ) -> (u32, u32, i128) {
     let now = env.ledger().sequence();
+    let gen = read_gen(env, vault);
     let stored: Option<VelocityState> = match token {
         Some(t) => env
             .storage()
             .persistent()
-            .get(&DataKey::TokenState(vault.clone(), t.clone())),
+            .get(&DataKey::TokenState(vault.clone(), gen, t.clone())),
         None => env
             .storage()
             .persistent()
@@ -139,7 +151,11 @@ impl VelocityGuardModule {
         vault.require_auth();
         let ps = env.storage().persistent();
         ps.remove(&DataKey::Config(vault.clone()));
-        ps.remove(&DataKey::State(vault));
+        ps.remove(&DataKey::State(vault.clone()));
+        let next_gen = read_gen(&env, &vault).wrapping_add(1);
+        let gkey = DataKey::Gen(vault);
+        ps.set(&gkey, &next_gen);
+        ps.extend_ttl(&gkey, TTL_THRESHOLD, TTL_EXTEND_TO);
     }
 
     pub fn extend(env: Env, vault: Address) {
@@ -148,9 +164,13 @@ impl VelocityGuardModule {
         if ps.has(&ckey) {
             ps.extend_ttl(&ckey, TTL_THRESHOLD, TTL_EXTEND_TO);
         }
-        let skey = DataKey::State(vault);
+        let skey = DataKey::State(vault.clone());
         if ps.has(&skey) {
             ps.extend_ttl(&skey, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+        let gkey = DataKey::Gen(vault);
+        if ps.has(&gkey) {
+            ps.extend_ttl(&gkey, TTL_THRESHOLD, TTL_EXTEND_TO);
         }
     }
 
@@ -187,9 +207,10 @@ impl VelocityGuardModule {
     }
 
     pub fn get_token_state(env: Env, vault: Address, token: Address) -> Option<VelocityState> {
+        let gen = read_gen(&env, &vault);
         env.storage()
             .persistent()
-            .get(&DataKey::TokenState(vault, token))
+            .get(&DataKey::TokenState(vault, gen, token))
     }
 
     pub fn pre_check(
@@ -209,6 +230,12 @@ impl VelocityGuardModule {
         let (_, tx_count, volume) =
             effective_state_for(&env, &vault, action.token.as_ref(), cfg.window_ledgers);
         if tx_count.saturating_add(1) > cfg.max_tx_count {
+            return PolicyVerdict::RequireStepUp(AUTH_TIER_PQ);
+        }
+        // VOS-03: Once rolling window volume reaches/exceeds max_volume, hard-lock further
+        // queued PendingAction executions in this window to PQ step-up so parallel PendingActions
+        // cannot drain multiple times max_volume via execute_pending.
+        if volume >= cfg.max_volume {
             return PolicyVerdict::RequireStepUp(AUTH_TIER_PQ);
         }
         let next_vol = volume.saturating_add(action.amount);
@@ -231,10 +258,11 @@ impl VelocityGuardModule {
             None => return,
         };
         let ps = env.storage().persistent();
+        let gen = read_gen(&env, &vault);
         if let Some(ref tok) = action.token {
             let (win_start, tx_count, volume) =
                 effective_state_for(&env, &vault, Some(tok), cfg.window_ledgers);
-            let tkey = DataKey::TokenState(vault.clone(), tok.clone());
+            let tkey = DataKey::TokenState(vault.clone(), gen, tok.clone());
             ps.set(
                 &tkey,
                 &VelocityState {

@@ -29,6 +29,63 @@ let alertsEnabled = false;
 let lastUndoActive = false;
 let lastCapAlertPct = 0;
 
+function formatStroopsToDecimal(rawStroops) {
+  const clean = String(rawStroops ?? "0").trim();
+  if (!/^\d+$/.test(clean)) throw new Error("Invalid stroops amount.");
+  const s = BigInt(clean);
+  const whole = s / 10_000_000n;
+  const frac = (s % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
+  return frac ? `${whole.toString()}.${frac}` : whole.toString();
+}
+
+function isWalletUiLocked() {
+  const lockView = el("view-lock");
+  return Boolean(lockView && !lockView.classList.contains("hidden"));
+}
+
+function promptPasscodeModal({ title, desc, label, okLabel }) {
+  return new Promise((resolve) => {
+    const bd = el("ext-modal");
+    const form = el("modal-form");
+    const in1 = el("modal-in1");
+    const f2 = el("modal-f2");
+    const okBtn = el("modal-ok");
+    const cancelBtn = el("modal-cancel");
+    if (!bd || !form || !in1 || !okBtn || !cancelBtn) {
+      resolve(null);
+      return;
+    }
+    if (el("modal-title")) el("modal-title").textContent = title;
+    if (el("modal-desc")) {
+      el("modal-desc").textContent = desc;
+      el("modal-desc").classList.toggle("hidden", !desc);
+    }
+    if (el("modal-lbl1")) el("modal-lbl1").textContent = label;
+    in1.type = "password";
+    in1.placeholder = "Enter passcode or PIN…";
+    in1.value = "";
+    f2?.classList.add("hidden");
+    okBtn.textContent = okLabel || "Confirm";
+    bd.classList.remove("hidden");
+    setTimeout(() => in1.focus(), 20);
+
+    const cleanup = (val) => {
+      bd.classList.add("hidden");
+      form.removeEventListener("submit", onSubmit);
+      cancelBtn.removeEventListener("click", onCancel);
+      in1.value = "";
+      resolve(val);
+    };
+    const onSubmit = (ev) => {
+      ev.preventDefault();
+      cleanup(in1.value.trim());
+    };
+    const onCancel = () => cleanup(null);
+    form.addEventListener("submit", onSubmit);
+    cancelBtn.addEventListener("click", onCancel);
+  });
+}
+
 function showToast(msg) {
   const t = el("toast");
   if (!t) return;
@@ -53,8 +110,9 @@ function goView(viewId) {
 
 async function getActiveNetwork() {
   try {
-    const stored = await globalThis.chrome?.storage?.local?.get("bell_network");
-    return stored?.bell_network === "mainnet" ? "mainnet" : "testnet";
+    const stored = await globalThis.chrome?.storage?.local?.get(["bellNetwork", "bell_network"]);
+    const net = stored?.bellNetwork || stored?.bell_network;
+    return net === "mainnet" ? "mainnet" : "testnet";
   } catch {
     return "testnet";
   }
@@ -70,11 +128,18 @@ function selectSendAsset(assetCode) {
   if (target) target.click();
 }
 
-function fillSendForm({ destination, amount, asset }) {
+function fillSendForm({ destination, amount, asset, memo = "", memoType = "text" }) {
   goView("send");
   if (asset) selectSendAsset(asset);
   const toInput = el("send-to") || document.querySelector("#v-send input[type='text']");
   const amtInput = el("send-amt") || document.querySelector("#v-send input[type='number']");
+  const memoTypeSel = el("send-memo-type");
+  const memoInput = el("send-memo");
+  if (memoTypeSel) memoTypeSel.value = ["text", "id", "hash"].includes(memoType) ? memoType : "text";
+  if (memoInput) {
+    memoInput.value = memo || "";
+    memoInput.dispatchEvent(new Event("input", { bubbles: true }));
+  }
   if (toInput && destination) {
     toInput.value = destination;
     toInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -120,7 +185,7 @@ async function openX402Sheet(invoice) {
   if (confirmBtn) confirmBtn.disabled = mismatched;
 
   modal.dataset.payTo = invoice.payTo;
-  modal.dataset.amount = String(Number(invoice.amountStroops) / 1e7);
+  modal.dataset.amount = formatStroopsToDecimal(invoice.amountStroops);
   modal.dataset.asset = invoice.asset;
   modal.dataset.network = invoice.normalizedNetwork || activeNet;
   modal.classList.remove("hidden");
@@ -164,7 +229,13 @@ async function openDappRequest(rawUri) {
     warnEl.textContent = "";
     warnEl.classList.add("hidden");
   }
-  if (approveBtn) approveBtn.disabled = false;
+  const locked = isWalletUiLocked();
+  // Fail-closed by default for dApp signing or when wallet is locked
+  if (approveBtn) approveBtn.disabled = locked || req.kind === "dapp_sign";
+  if (locked && warnEl) {
+    warnEl.textContent = "Unlock Bell Wallet first before approving dApp requests.";
+    warnEl.classList.remove("hidden");
+  }
 
   if (req.kind === "wc2_pair") {
     if (tagEl) tagEl.textContent = "WALLETCONNECT V2";
@@ -193,14 +264,24 @@ async function openDappRequest(rawUri) {
         warnEl.classList.remove("hidden");
       }
       if (approveBtn) approveBtn.disabled = true;
-    } else if (simEl) {
-      simEl.textContent = "Simulating transaction via Soroban RPC…";
-      simEl.classList.remove("hidden");
+    } else {
+      if (simEl) {
+        simEl.textContent = "Simulating transaction via Soroban RPC…";
+        simEl.classList.remove("hidden");
+      }
       const sim = await simulateDappTransaction({ xdr: req.xdr, network: req.network });
-      simEl.textContent = sim.ok ? `RPC OK · ${sim.costSummary}` : `Simulation warning: ${sim.error}`;
-      if (!sim.ok && warnEl) {
-        warnEl.textContent = "RPC simulation failed. Review carefully before approving.";
-        warnEl.classList.remove("hidden");
+      if (simEl) {
+        simEl.textContent = sim.ok ? `RPC OK · ${sim.costSummary}` : `Simulation blocked: ${sim.error}`;
+        simEl.classList.remove("hidden");
+      }
+      if (!sim.ok) {
+        if (warnEl) {
+          warnEl.textContent = "RPC simulation failed — approval blocked to prevent blind signing.";
+          warnEl.classList.remove("hidden");
+        }
+        if (approveBtn) approveBtn.disabled = true;
+      } else if (!locked && approveBtn) {
+        approveBtn.disabled = false;
       }
     }
   }
@@ -289,15 +370,21 @@ async function refreshBiometricUi() {
 }
 
 el("btn-unlock-bio")?.addEventListener("click", async () => {
+  const pinInput = el("unlock-pin");
+  const goBtn = el("btn-unlock-go");
   try {
     const res = await unlockWithHardwareBiometric("Unlock Bell Wallet");
-    const pinInput = el("unlock-pin");
-    const goBtn = el("btn-unlock-go");
-    if (res?.secret && pinInput && goBtn) {
-      pinInput.value = res.secret;
+    const wrappedPass = String(res?.secret || "");
+    if (!wrappedPass || /^S[A-Z2-7]{55}$/.test(wrappedPass)) {
+      throw new Error("Invalid StrongBox unlock credential — re-enroll with your wallet passcode.");
+    }
+    if (pinInput && goBtn) {
+      pinInput.value = wrappedPass;
       goBtn.click();
+      setTimeout(() => { pinInput.value = ""; }, 50);
     }
   } catch (err) {
+    if (pinInput) pinInput.value = "";
     showToast(err?.message || "Biometric unlock cancelled.");
   }
 });
@@ -310,13 +397,29 @@ el("btn-m-bio-toggle")?.addEventListener("click", async () => {
     await refreshBiometricUi();
     return;
   }
+  if (isWalletUiLocked()) {
+    showToast("Unlock wallet with passcode first to enroll biometrics.");
+    return;
+  }
   try {
-    const sess = await globalThis.chrome?.runtime?.sendMessage({ type: "EXT_GET_SESSION_SECRET" });
-    if (!sess?.ok || !sess?.secret) {
-      showToast("Unlock wallet with passcode first to enroll biometrics.");
+    const enteredPass = await promptPasscodeModal({
+      title: "Enroll StrongBox Biometrics",
+      desc: "Confirm your Bell Wallet passcode to wrap it inside Android StrongBox / Keystore.",
+      label: "Wallet Passcode or PIN",
+      okLabel: "Verify & Enroll",
+    });
+    if (!enteredPass) return;
+    if (/^S[A-Z2-7]{55}$/.test(enteredPass)) {
+      showToast("Enter your wallet passcode, never a Stellar secret key.");
       return;
     }
-    const res = await enrollHardwareBiometric(sess.secret);
+    const { verifyPinVaultPasscode } = await import("./crypto-ux.js");
+    const valid = await verifyPinVaultPasscode(enteredPass);
+    if (!valid) {
+      showToast("Incorrect passcode — biometric enrollment cancelled.");
+      return;
+    }
+    const res = await enrollHardwareBiometric(enteredPass);
     showToast(res?.strongBox ? "Enrolled in Android StrongBox." : "Enrolled in Android Keystore.");
     await refreshBiometricUi();
   } catch (err) {
@@ -365,16 +468,23 @@ el("mdapp-reject")?.addEventListener("click", async () => {
 el("mdapp-approve")?.addEventListener("click", async () => {
   const req = pendingDappReq;
   const approveBtn = el("mdapp-approve");
-  if (!req || approveBtn?.disabled) return;
+  if (!req || approveBtn?.disabled || isWalletUiLocked()) return;
   closeDappModal();
   triggerHaptic("medium");
   if (req.kind === "wc2_pair") {
     showToast("WalletConnect v2 pairing validated.");
     return;
   }
-  const addrEl = el("chk-addr-short");
-  const stored = await globalThis.chrome?.storage?.local?.get("bell_pub").catch(() => ({}));
-  const resultVal = req.kind === "dapp_connect" ? stored?.bell_pub || addrEl?.textContent || "" : "pending_native_sign";
+  const stored = await globalThis.chrome?.storage?.local?.get(["bell_pub", "bellAccountsMeta", "activeAccountKey"]).catch(() => ({}));
+  const fullRecvPub = (el("recv-pub")?.textContent || "").trim();
+  const metaList = Array.isArray(stored?.bellAccountsMeta) ? stored.bellAccountsMeta : [];
+  const metaPub = String(metaList[0]?.ownerPub || "").trim();
+  const resolvedPub = [stored?.bell_pub, fullRecvPub, metaPub].find((p) => /^G[A-Z2-7]{55}$/.test(String(p || "").trim())) || "";
+  if (req.kind === "dapp_connect" && !resolvedPub) {
+    showToast("No unlocked Standard (G…) account available to connect.");
+    return;
+  }
+  const resultVal = req.kind === "dapp_connect" ? resolvedPub : "pending_native_sign";
   const url = buildDappCallbackUrl({
     callback: req.callback,
     requestId: req.requestId,

@@ -236,7 +236,7 @@ export function createMcpHttpServer({
         res.setHeader("content-type", "application/json; charset=utf-8");
         return res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: res.statusCode === 413 ? -32600 : -32700, message: err.message } }));
       }
-      if (!body || typeof body !== "object") {
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
         res.statusCode = 400;
         res.setHeader("content-type", "application/json; charset=utf-8");
         return res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } }));
