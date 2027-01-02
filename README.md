@@ -116,7 +116,7 @@ All contracts below are live on **Stellar Testnet (Protocol 30 Preview)** and sy
 
 | Contract | Role | Live Testnet Contract ID | WASM Hash (prefix) |
 | --- | --- | --- | --- |
-| `bell_wallet` (`v4.7.0`) | Reference Quantum Vault (`64,312 B`) | [`CBWKKM...ROVLTS`](https://stellar.expert/explorer/testnet/contract/CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS) | `b13a65f85e8e` |
+| `bell_wallet` (`v4.7.1`) | Reference Quantum Vault (`63,839 B`) | [`CCOGKP...CO6M`](https://stellar.expert/explorer/testnet/contract/CCOGKPK3R3PPVS2B5DRULKXYHTUZQYYP46USSAWHAZ2K6XRHUJQFCO6M) | `2a51ccf13165` |
 | `BellSwapRouter` | Constant-product AMM router (`100 XLM / 20 USDC` seeded) | [`CAJITF...O2NKR`](https://stellar.expert/explorer/testnet/contract/CAJITF73MKY5NWYTIL7FOJ3UGK2MJ25IKRHZMCWTOV3UWADNGHTO2NKR) | `7e7d9832b20c` |
 | `BellYieldPool` | Per-depositor yield adapter (test contract) | [`CB5OTM...PJEO6F`](https://stellar.expert/explorer/testnet/contract/CB5OTM5CDXHPX5YQGMO6ESHKWI6LWBS2CQMGAAAZ5WE3HOOYBBPJEO6F) | `2e4464f9e65e` |
 | `BellVaultOs` (`v1.1.0`) | Modular smart account micro-kernel (`33,576 B`) | [`CBIJR2...HDD72U`](https://stellar.expert/explorer/testnet/contract/CBIJR25ECCD3QXLBXW34I4BRYMPTAHSOLG46QGBWRWWAYVYV2IHDD72U) | `0de714c81ba2` |
@@ -201,12 +201,12 @@ python -m http.server 8080 -d web
 ### Option 3: Run the AI Agent Wallet (`bell-agent-mcp`) & Local x402 Demo
 No secrets are required to inspect the live Testnet reference vault or run the local demo server:
 ```bash
-# Probe live v4.7.0 Quantum Vault status on Testnet
-BELL_WALLET_ID=CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS \
+# Probe live v4.7.1 Quantum Vault status on Testnet
+BELL_WALLET_ID=CCOGKPK3R3PPVS2B5DRULKXYHTUZQYYP46USSAWHAZ2K6XRHUJQFCO6M \
   npx -y -p bell-agent-mcp bell-agent status
 
 # PowerShell equivalent:
-# $env:BELL_WALLET_ID='CBWKKMSENIXTSM7SO2TXOD3H6WBAD7WDRWTVCAREPHPKLVMPB3ROVLTS'
+# $env:BELL_WALLET_ID='CCOGKPK3R3PPVS2B5DRULKXYHTUZQYYP46USSAWHAZ2K6XRHUJQFCO6M'
 # npx -y -p bell-agent-mcp bell-agent status
 
 # Generate safe MCP config for Claude Desktop, Cursor, or Antigravity

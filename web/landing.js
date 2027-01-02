@@ -259,7 +259,7 @@ const PREVIEWS = {
       ],
     },
     vault: {
-      addr: "CBWKKM…VLTS",
+      addr: "CCOGKP…CO6M",
       badge: "PQ SHIELD (ML-DSA-44)",
       badgeClass: "wd-badge",
       rows: [
@@ -269,7 +269,7 @@ const PREVIEWS = {
       ],
     },
     coldpq: {
-      addr: "CBWKKM…VLTS",
+      addr: "CCOGKP…CO6M",
       badge: "COLD-PQ (ISOLATED)",
       badgeClass: "wd-badge",
       rows: [
@@ -291,7 +291,7 @@ const PREVIEWS = {
       ],
     },
     vault: {
-      addr: "CBWKKM…VLTS",
+      addr: "CCOGKP…CO6M",
       badge: "PQ SHIELD (ML-DSA-44)",
       badgeClass: "wd-badge",
       rows: [
@@ -301,7 +301,7 @@ const PREVIEWS = {
       ],
     },
     coldpq: {
-      addr: "CBWKKM…VLTS",
+      addr: "CCOGKP…CO6M",
       badge: "COLD-PQ (ISOLATED)",
       badgeClass: "wd-badge",
       rows: [
